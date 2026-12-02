@@ -6,6 +6,7 @@ import { GestaoAvancadaView } from './components/gestao/GestaoAvancadaView';
 import { LoginPortal } from './components/portal/LoginPortal';
 import { OperationalShell, PortalTab } from './components/portal/OperationalShell';
 import { ExcelBatchUploader } from './components/importacao/ExcelBatchUploader';
+import { BackgroundVideo } from './components/portal/BackgroundVideo';
 import { useAuthSession } from './hooks/useAuthSession';
 
 export function App() {
@@ -13,32 +14,37 @@ export function App() {
   const [activeTab, setActiveTab] = useState<PortalTab>('inicio');
   const [emAndamentoCount, setEmAndamentoCount] = useState(0);
 
-  if (!session) {
-    return <LoginPortal onLogin={login} />;
-  }
-
   return (
-    <OperationalShell
-      session={session}
-      activeTab={activeTab}
-      onSelectTab={setActiveTab}
-      onChangeGalpao={updateGalpao}
-      onLogout={logout}
-      emAndamentoCount={emAndamentoCount}
-    >
-      {activeTab === 'dashboard' && (
-        <DashboardView onEmAndamentoChange={setEmAndamentoCount} />
-      )}
-      {activeTab === 'patio' && <PatioView />}
-      {activeTab === 'importacao' && (
-        <ExcelBatchUploader
-          autor={session.usuario}
-          onImportSuccess={() => setActiveTab('dashboard')}
-        />
-      )}
-      {activeTab === 'cadastros' && <CadastrosView />}
-      {activeTab === 'gestao' && <GestaoAvancadaView />}
-    </OperationalShell>
+    <>
+      <BackgroundVideo />
+      <div className="relative z-10">
+        {!session ? (
+          <LoginPortal onLogin={login} />
+        ) : (
+          <OperationalShell
+            session={session}
+            activeTab={activeTab}
+            onSelectTab={setActiveTab}
+            onChangeGalpao={updateGalpao}
+            onLogout={logout}
+            emAndamentoCount={emAndamentoCount}
+          >
+            {activeTab === 'dashboard' && (
+              <DashboardView onEmAndamentoChange={setEmAndamentoCount} />
+            )}
+            {activeTab === 'patio' && <PatioView />}
+            {activeTab === 'importacao' && (
+              <ExcelBatchUploader
+                autor={session.usuario}
+                onImportSuccess={() => setActiveTab('dashboard')}
+              />
+            )}
+            {activeTab === 'cadastros' && <CadastrosView />}
+            {activeTab === 'gestao' && <GestaoAvancadaView />}
+          </OperationalShell>
+        )}
+      </div>
+    </>
   );
 }
 

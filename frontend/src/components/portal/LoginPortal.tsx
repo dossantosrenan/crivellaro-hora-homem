@@ -46,7 +46,7 @@ export const LoginPortal: React.FC<LoginPortalProps> = ({ onLogin }) => {
   };
 
   return (
-    <div className="min-h-screen flex flex-col lg:flex-row bg-[#F4F7F6]">
+    <div className="min-h-screen flex flex-col lg:flex-row bg-transparent">
       {/* Painel Esquerdo: Identidade & Economia Circular */}
       <div className="lg:w-1/2 bg-gradient-to-br from-[#063729] via-[#084232] to-[#0B4F3B] text-white p-8 lg:p-14 flex flex-col justify-between relative overflow-hidden">
         <div className="absolute -right-24 -top-24 w-72 h-72 rounded-full bg-emerald-400/10 blur-3xl pointer-events-none" />

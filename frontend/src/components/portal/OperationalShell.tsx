@@ -244,7 +244,7 @@ export const OperationalShell: React.FC<OperationalShellProps> = ({
   );
 
   return (
-    <div className="min-h-screen flex bg-[#F4F7F6]">
+    <div className="min-h-screen flex bg-transparent">
       {/* Sidebar Desktop */}
       <aside
         className={`hidden lg:block shrink-0 transition-all duration-200 ${
