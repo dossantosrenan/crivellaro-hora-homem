@@ -7,6 +7,7 @@ import { LoginPortal } from './components/portal/LoginPortal';
 import { OperationalShell, PortalTab } from './components/portal/OperationalShell';
 import { ExcelBatchUploader } from './components/importacao/ExcelBatchUploader';
 import { BackgroundVideo } from './components/portal/BackgroundVideo';
+import { CacambaProcessoForm } from './components/processo/CacambaProcessoForm';
 import { useAuthSession } from './hooks/useAuthSession';
 
 export function App() {
@@ -31,6 +32,13 @@ export function App() {
           >
             {activeTab === 'dashboard' && (
               <DashboardView onEmAndamentoChange={setEmAndamentoCount} />
+            )}
+            {activeTab === 'processo' && (
+              <CacambaProcessoForm
+                galpao={session.galpao}
+                autor={session.usuario}
+                onOpenDashboard={() => setActiveTab('dashboard')}
+              />
             )}
             {activeTab === 'patio' && <PatioView />}
             {activeTab === 'importacao' && (

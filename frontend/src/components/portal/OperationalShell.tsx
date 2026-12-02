@@ -14,12 +14,14 @@ import {
   Menu,
   X,
   ArrowUpRight,
+  Truck,
 } from 'lucide-react';
 import { Logo02 } from './Logo02';
 import { AuthSession, GalpaoOption } from '../../hooks/useAuthSession';
 
 export type PortalTab =
   | 'inicio'
+  | 'processo'
   | 'patio'
   | 'importacao'
   | 'cadastros'
@@ -38,6 +40,7 @@ interface OperationalShellProps {
 
 const MENU_ITEMS: { id: PortalTab; label: string; desc: string; icon: React.FC<{ className?: string }> }[] = [
   { id: 'inicio', label: 'Início / Central', desc: 'Visão modular e alertas de auditoria', icon: Home },
+  { id: 'processo', label: 'Iniciar Processo (Caçamba)', desc: 'Lançar caçamba, turnos e gerar processo', icon: Truck },
   { id: 'patio', label: 'Apontamento Pátio', desc: 'Lançamento e controle em tempo real', icon: ClipboardList },
   { id: 'importacao', label: 'Importar Planilha Excel', desc: 'Carga em lote com auditoria prévia', icon: FileSpreadsheet },
   { id: 'cadastros', label: 'Cadastros Mestres', desc: 'Ruas, máquinas, colaboradores e atividades', icon: Database },
@@ -74,10 +77,18 @@ export const OperationalShell: React.FC<OperationalShellProps> = ({
               Selecione um módulo abaixo para iniciar os apontamentos, importar planilhas ou consultar o BI.
             </p>
           </div>
-          <div className="flex items-center gap-3 bg-white/10 border border-white/15 rounded-xl px-4 py-3">
-            <div>
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => onSelectTab('processo')}
+              className="inline-flex items-center gap-2 px-4 py-3 rounded-xl bg-[#10B981] hover:bg-[#059669] text-white text-sm font-bold shadow-lg transition-all"
+            >
+              <Truck className="w-4 h-4" />
+              Iniciar Processo de Caçamba
+            </button>
+            <div className="bg-white/10 border border-white/15 rounded-xl px-4 py-2.5">
               <div className="text-[11px] uppercase tracking-wider text-emerald-200">Em Andamento</div>
-              <div className="text-2xl font-extrabold">{emAndamentoCount}</div>
+              <div className="text-xl font-extrabold">{emAndamentoCount}</div>
             </div>
           </div>
         </div>
