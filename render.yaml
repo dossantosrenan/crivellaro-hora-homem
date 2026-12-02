@@ -2,9 +2,8 @@ services:
   - type: web
     name: crivellaro-hora-homem-api
     runtime: node
-    rootDir: backend
-    buildCommand: npm install --include=dev && npx prisma generate && npm run build
-    startCommand: npm start
+    buildCommand: cd frontend && npm install --include=dev && npm run build && cd ../backend && npm install --include=dev && npm run build
+    startCommand: cd backend && npm start
     envVars:
       - key: DATABASE_URL
         value: file:./dev.db

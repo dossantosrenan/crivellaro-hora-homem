@@ -1,5 +1,7 @@
 import express, { Request, Response, NextFunction } from 'express';
 import cors from 'cors';
+import fs from 'node:fs';
+import path from 'node:path';
 import { ZodError } from 'zod';
 import routes from './routes/index.js';
 import gestaoAvancadaRoutes from './routes/gestaoAvancadaRoutes.js';
@@ -16,6 +18,16 @@ app.get('/health', (_req, res) => {
 
 app.use('/api', routes);
 app.use('/api/avancado', gestaoAvancadaRoutes);
+
+// Servir frontend estático em produção (SPA)
+const frontendDistPath = path.resolve(process.cwd(), '../frontend/dist');
+if (fs.existsSync(frontendDistPath)) {
+  app.use(express.static(frontendDistPath));
+  app.get('*', (req, res, next) => {
+    if (req.path.startsWith('/api')) return next();
+    res.sendFile(path.join(frontendDistPath, 'index.html'));
+  });
+}
 
 // Tratamento global de erros
 app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
