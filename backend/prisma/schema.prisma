@@ -1,0 +1,106 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Rua {
+  id           String        @id @default(cuid())
+  codigo       String        @unique // Ex: "2.1", "2.10" (normalizado, sem duplicidade)
+  nome         String
+  setor        String
+  ativo        Boolean       @default(true)
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  apontamentos Apontamento[]
+}
+
+model Maquina {
+  id           String        @id @default(cuid())
+  codigo       String        @unique
+  nome         String
+  tipo         String        // Ex: "Empilhadeira", "Prensa", "Esteira", "Balança"
+  ativo        Boolean       @default(true)
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  apontamentos Apontamento[]
+}
+
+model Colaborador {
+  id           String        @id @default(cuid())
+  matricula    String        @unique
+  nome         String        // Padronizado, sem texto livre no apontamento
+  cargo        String
+  turno        String        // "MANHA", "TARDE", "NOITE"
+  ativo        Boolean       @default(true)
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  apontamentos Apontamento[]
+}
+
+model Atividade {
+  id            String        @id @default(cuid())
+  codigo        String        @unique
+  nome          String
+  unidadeMedida String        // "KG" | "UNID"
+  metaPorHH     Float         // Meta SLA esperada (ex: kg/HH ou unid/HH)
+  ativo         Boolean       @default(true)
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+  apontamentos  Apontamento[]
+}
+
+model Apontamento {
+  id                String             @id @default(cuid())
+  colaboradorId     String
+  ruaId             String
+  maquinaId         String?
+  atividadeId       String
+  inicio            DateTime
+  fim               DateTime?          // Null enquanto em andamento; obrigatório para encerrar
+  almocoDeduzidoMin Int                @default(0) // Minutos de almoço/refeição deduzidos
+  quantidade        Float              @default(0) // Peso (kg) ou Peças (unid)
+  status            String             @default("EM_ANDAMENTO") // "EM_ANDAMENTO" | "CONCLUIDO" | "CANCELADO"
+  observacao        String?
+  hhBruto           Float              @default(0)
+  hhRateado         Float              @default(0) // Calculado via Sweep-Line Engine
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+
+  colaborador Colaborador        @relation(fields: [colaboradorId], references: [id])
+  rua         Rua                @relation(fields: [ruaId], references: [id])
+  maquina     Maquina?           @relation(fields: [maquinaId], references: [id])
+  atividade   Atividade          @relation(fields: [atividadeId], references: [id])
+  pausas      PausaApontamento[]
+
+  @@index([colaboradorId, inicio, fim])
+  @@index([ruaId, inicio])
+  @@index([status])
+}
+
+model PausaApontamento {
+  id            String      @id @default(cuid())
+  apontamentoId String
+  inicio        DateTime
+  fim           DateTime
+  motivo        String      // "ALMOCO", "BANHEIRO", "MANUTENCAO", "OUTROS"
+  createdAt     DateTime    @default(now())
+
+  apontamento Apontamento @relation(fields: [apontamentoId], references: [id], onDelete: Cascade)
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  entidade   String   // "Rua", "Maquina", "Colaborador", "Atividade", "Apontamento"
+  entidadeId String
+  acao       String   // "CREATE", "UPDATE", "SOFT_DELETE", "CLOSE", "SWEEP_RECALC"
+  payload    String   // JSON serializado imutável
+  autor      String   @default("SISTEMA")
+  createdAt  DateTime @default(now())
+
+  @@index([entidade, entidadeId])
+  @@index([createdAt])
+}

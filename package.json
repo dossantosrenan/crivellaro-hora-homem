@@ -1,0 +1,17 @@
+{
+  "name": "app_hora_homem",
+  "version": "1.0.0",
+  "description": "Sistema de Horas-Homem e Telemetria - Crivellaro Ambiental",
+  "main": "backend/src/server.ts",
+  "scripts": {
+    "install:all": "npm install && cd backend && npm install && cd ../frontend && npm install",
+    "db:push": "cd backend && npx prisma db push && npx prisma db seed",
+    "build": "cd backend && npx prisma generate && npm run build && cd ../frontend && npm run build",
+    "start": "cd backend && npm start",
+    "dev:backend": "cd backend && npm run dev",
+    "dev:frontend": "cd frontend && npm run dev"
+  },
+  "keywords": [],
+  "author": "Renan Santos - Crivellaro Ambiental",
+  "license": "ISC"
+}
