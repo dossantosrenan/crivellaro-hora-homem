@@ -26,10 +26,7 @@ const CICLO_ETAPAS = [
   { label: 'Consumidor', icon: Users },
 ];
 
-const GALPOES: GalpaoOption[] = ['G2 - Piloto', 'G1', 'G3', 'G4'];
-
 export const LoginPortal: React.FC<LoginPortalProps> = ({ onLogin }) => {
-  const [galpao, setGalpao] = useState<GalpaoOption>('G2 - Piloto');
   const [usuario, setUsuario] = useState('');
   const [senha, setSenha] = useState('');
   const [erro, setErro] = useState('');
@@ -40,7 +37,7 @@ export const LoginPortal: React.FC<LoginPortalProps> = ({ onLogin }) => {
       setErro('Informe usuário e senha.');
       return;
     }
-    const res = onLogin(usuario.trim(), senha, galpao);
+    const res = onLogin(usuario.trim(), senha, 'G2 - Piloto');
     if (!res.ok) {
       setErro(res.error || 'Credenciais inválidas.');
       return;
@@ -51,7 +48,7 @@ export const LoginPortal: React.FC<LoginPortalProps> = ({ onLogin }) => {
   return (
     <div className="min-h-screen flex flex-col lg:flex-row bg-transparent">
       {/* Painel Esquerdo: Identidade & Economia Circular */}
-      <div className="lg:w-1/2 bg-gradient-to-br from-[#063729] via-[#084232] to-[#0B4F3B] text-white p-8 lg:p-14 flex flex-col justify-between relative overflow-hidden">
+      <div className="lg:w-1/2 bg-gradient-to-br from-[#063729]/85 via-[#084232]/85 to-[#0B4F3B]/85 text-white p-8 lg:p-14 flex flex-col justify-between relative overflow-hidden">
         <div className="absolute -right-24 -top-24 w-72 h-72 rounded-full bg-emerald-400/10 blur-3xl pointer-events-none" />
         <div className="absolute -left-24 -bottom-24 w-72 h-72 rounded-full bg-emerald-500/10 blur-3xl pointer-events-none" />
 
@@ -124,28 +121,6 @@ export const LoginPortal: React.FC<LoginPortalProps> = ({ onLogin }) => {
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-5">
-            <div>
-              <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-2">
-                Galpão de Operação
-              </label>
-              <div className="grid grid-cols-2 gap-2">
-                {GALPOES.map((g) => (
-                  <button
-                    key={g}
-                    type="button"
-                    onClick={() => setGalpao(g)}
-                    className={`px-3 py-2 rounded-xl text-xs font-semibold border transition-all ${
-                      galpao === g
-                        ? 'bg-[#064E3B] text-white border-[#064E3B] shadow-sm'
-                        : 'bg-[#F4F7F6] text-slate-700 border-slate-200 hover:border-emerald-400'
-                    }`}
-                  >
-                    {g}
-                  </button>
-                ))}
-              </div>
-            </div>
-
             <div>
               <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">
                 Usuário / Matrícula
