@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: crivellaro-hora-homem-api
+    runtime: node
+    rootDir: backend
+    buildCommand: npm install && npx prisma generate && npm run build
+    startCommand: npm start
+    envVars:
+      - key: DATABASE_URL
+        value: file:./dev.db
+      - key: PORT
+        value: 3001
