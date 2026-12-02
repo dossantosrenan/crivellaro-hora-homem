@@ -25,6 +25,7 @@ import {
   trocarRuaEmTempoReal,
 } from '../controllers/apontamentosController.js';
 import { getAnalyticsDashboard } from '../controllers/analyticsController.js';
+import importacaoRoutes from './importacaoRoutes.js';
 
 const router = Router();
 
@@ -61,5 +62,8 @@ router.post('/apontamentos/:id/trocar-rua', trocarRuaEmTempoReal);
 
 // Analytics
 router.get('/analytics/dashboard', getAnalyticsDashboard);
+
+// Importação em lote (Excel)
+router.use('/importacao', importacaoRoutes);
 
 export default router;

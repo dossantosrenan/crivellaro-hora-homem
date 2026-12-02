@@ -1,4 +1,4 @@
-services:
+  services:
   - type: web
     name: crivellaro-hora-homem-api
     runtime: node
