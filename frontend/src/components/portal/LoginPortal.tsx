@@ -11,10 +11,10 @@ import {
   CheckCircle2,
 } from 'lucide-react';
 import { Logo02 } from './Logo02';
-import { GalpaoOption, AuthSession } from '../../hooks/useAuthSession';
+import { GalpaoOption } from '../../hooks/useAuthSession';
 
 interface LoginPortalProps {
-  onLogin: (usuario: string, galpao: GalpaoOption, perfil: AuthSession['perfil']) => void;
+  onLogin: (usuario: string, senha: string, galpao: GalpaoOption) => { ok: boolean; error?: string };
 }
 
 const CICLO_ETAPAS = [
@@ -32,17 +32,20 @@ export const LoginPortal: React.FC<LoginPortalProps> = ({ onLogin }) => {
   const [galpao, setGalpao] = useState<GalpaoOption>('G2 - Piloto');
   const [usuario, setUsuario] = useState('');
   const [senha, setSenha] = useState('');
-  const [perfil, setPerfil] = useState<AuthSession['perfil']>('Supervisor');
   const [erro, setErro] = useState('');
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!usuario.trim()) {
-      setErro('Informe seu usuário ou matrícula operacional.');
+    if (!usuario.trim() || !senha.trim()) {
+      setErro('Informe usuário e senha.');
+      return;
+    }
+    const res = onLogin(usuario.trim(), senha, galpao);
+    if (!res.ok) {
+      setErro(res.error || 'Credenciais inválidas.');
       return;
     }
     setErro('');
-    onLogin(usuario.trim(), galpao, perfil);
   };
 
   return (
@@ -141,21 +144,6 @@ export const LoginPortal: React.FC<LoginPortalProps> = ({ onLogin }) => {
                   </button>
                 ))}
               </div>
-            </div>
-
-            <div>
-              <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">
-                Perfil de Acesso
-              </label>
-              <select
-                value={perfil}
-                onChange={(e) => setPerfil(e.target.value as AuthSession['perfil'])}
-                className="w-full rounded-xl border border-slate-200 bg-[#F4F7F6] px-3.5 py-2.5 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-              >
-                <option value="Supervisor">Supervisor de Pátio</option>
-                <option value="Operador">Operador</option>
-                <option value="Auditoria">Auditoria / BI</option>
-              </select>
             </div>
 
             <div>

@@ -8,10 +8,11 @@ import { OperationalShell, PortalTab } from './components/portal/OperationalShel
 import { ExcelBatchUploader } from './components/importacao/ExcelBatchUploader';
 import { BackgroundVideo } from './components/portal/BackgroundVideo';
 import { CacambaProcessoForm } from './components/processo/CacambaProcessoForm';
+import { AccessManagement } from './components/portal/AccessManagement';
 import { useAuthSession } from './hooks/useAuthSession';
 
 export function App() {
-  const { session, login, updateGalpao, logout } = useAuthSession();
+  const { session, users, login, updateGalpao, logout, upsertUser } = useAuthSession();
   const [activeTab, setActiveTab] = useState<PortalTab>('inicio');
   const [emAndamentoCount, setEmAndamentoCount] = useState(0);
 
@@ -49,6 +50,9 @@ export function App() {
             )}
             {activeTab === 'cadastros' && <CadastrosView />}
             {activeTab === 'gestao' && <GestaoAvancadaView />}
+            {activeTab === 'acessos' && session.perfil === 'Master' && (
+              <AccessManagement users={users} onSaveUser={upsertUser} />
+            )}
           </OperationalShell>
         )}
       </div>

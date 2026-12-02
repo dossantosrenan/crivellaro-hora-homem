@@ -15,6 +15,7 @@ import {
   X,
   ArrowUpRight,
   Truck,
+  Shield,
 } from 'lucide-react';
 import { Logo02 } from './Logo02';
 import { AuthSession, GalpaoOption } from '../../hooks/useAuthSession';
@@ -26,7 +27,8 @@ export type PortalTab =
   | 'importacao'
   | 'cadastros'
   | 'gestao'
-  | 'dashboard';
+  | 'dashboard'
+  | 'acessos';
 
 interface OperationalShellProps {
   session: AuthSession;
@@ -46,6 +48,7 @@ const MENU_ITEMS: { id: PortalTab; label: string; desc: string; icon: React.FC<{
   { id: 'cadastros', label: 'Cadastros Mestres', desc: 'Ruas, máquinas, colaboradores e atividades', icon: Database },
   { id: 'gestao', label: 'Gestão & Vínculos', desc: 'Regras operacionais e vínculos', icon: Link2 },
   { id: 'dashboard', label: 'BI Executivo', desc: 'Indicadores de HH e produtividade', icon: BarChart3 },
+  { id: 'acessos', label: 'Gestão de Acessos', desc: 'Usuários, senhas e perfis (Master)', icon: Shield },
 ];
 
 const GALPOES: GalpaoOption[] = ['G2 - Piloto', 'G1', 'G3', 'G4'];
@@ -206,7 +209,7 @@ export const OperationalShell: React.FC<OperationalShellProps> = ({
 
       {/* Menu Modular */}
       <nav className="flex-1 p-3 space-y-1 overflow-y-auto">
-        {MENU_ITEMS.map((item) => {
+        {MENU_ITEMS.filter((item) => item.id !== 'acessos' || session.perfil === 'Master').map((item) => {
           const Icon = item.icon;
           const isActive = activeTab === item.id;
           return (
