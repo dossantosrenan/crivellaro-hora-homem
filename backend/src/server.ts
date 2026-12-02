@@ -20,8 +20,13 @@ app.use('/api', routes);
 app.use('/api/avancado', gestaoAvancadaRoutes);
 
 // Servir frontend estático em produção (SPA)
-const frontendDistPath = path.resolve(process.cwd(), '../frontend/dist');
-if (fs.existsSync(frontendDistPath)) {
+const frontendDistCandidates = [
+  path.resolve(__dirname, '../../frontend/dist'),
+  path.resolve(process.cwd(), '../frontend/dist'),
+  path.resolve(process.cwd(), 'frontend/dist'),
+];
+const frontendDistPath = frontendDistCandidates.find((p) => fs.existsSync(p));
+if (frontendDistPath) {
   app.use(express.static(frontendDistPath));
   app.get('*', (req, res, next) => {
     if (req.path.startsWith('/api')) return next();
