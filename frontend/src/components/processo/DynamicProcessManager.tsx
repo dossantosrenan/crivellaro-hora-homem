@@ -1,0 +1,576 @@
+import React, { useState, useMemo } from 'react';
+import {
+  Plus,
+  Play,
+  Pause,
+  CheckCircle2,
+  AlertTriangle,
+  Users,
+  MapPin,
+  Package,
+  Building2,
+  Droplets,
+  UserPlus,
+} from 'lucide-react';
+import {
+  CLIENTES_OFICIAIS,
+  MATERIAIS_DESTAQUE,
+  RUAS_PRODUCAO,
+  MOTIVOS_PARADA,
+  ProcessoCacamba,
+  AlocacaoOperador,
+  ProcessClosingReport,
+  calcSessionNetMinutes,
+  formatMinutesToHHMM,
+} from '../../services/sessionAllocationEngine';
+import { useProcessSessions } from '../../hooks/useProcessSessions';
+import { ProcessClosingModal } from './ProcessClosingModal';
+
+export const DynamicProcessManager: React.FC = () => {
+  const {
+    processos,
+    alocacoes,
+    createProcesso,
+    findActiveAllocation,
+    addOperatorToProcess,
+    stopOperatorSession,
+    updateSessionManual,
+    finalizeProcesso,
+  } = useProcessSessions();
+
+  // Form state for new process
+  const [numeroProcesso, setNumeroProcesso] = useState('');
+  const [clienteSearch, setClienteSearch] = useState('');
+  const [clienteId, setClienteId] = useState(CLIENTES_OFICIAIS[0]);
+  const [cacamba, setCacamba] = useState('');
+  const [material, setMaterial] = useState<string>('MISTA');
+  const [customMaterial, setCustomMaterial] = useState('');
+  const [showCustomMaterial, setShowCustomMaterial] = useState(false);
+  const [pesoKg, setPesoKg] = useState('');
+  const [rua, setRua] = useState<string>('2.01');
+  const [molhado, setMolhado] = useState(false);
+
+  // Active process selection & operator input
+  const [selectedProcessId, setSelectedProcessId] = useState<string | null>(null);
+  const [novoOperador, setNovoOperador] = useState('');
+  const [almocoMin, setAlmocoMin] = useState(0);
+
+  // Anti-duplicity transfer confirmation
+  const [transferPrompt, setTransferPrompt] = useState<{
+    operador: string;
+    currentRua: string;
+    currentProcNum: string;
+    targetProcId: string;
+    targetRua: string;
+  } | null>(null);
+
+  // Stop reason modal/inline state
+  const [stoppingAlocId, setStoppingAlocId] = useState<string | null>(null);
+  const [motivoSelecionado, setMotivoSelecionado] = useState<string>(MOTIVOS_PARADA[0]);
+
+  // Closing report modal
+  const [closingReport, setClosingReport] = useState<ProcessClosingReport | null>(null);
+
+  const filteredClientes = useMemo(() => {
+    const q = clienteSearch.trim().toLowerCase();
+    if (!q) return CLIENTES_OFICIAIS;
+    return CLIENTES_OFICIAIS.filter(c => c.toLowerCase().includes(q));
+  }, [clienteSearch]);
+
+  const activeProcessos = useMemo(
+    () => processos.filter(p => p.status !== 'FINALIZADO'),
+    [processos]
+  );
+
+  const selectedProcesso: ProcessoCacamba | null = useMemo(() => {
+    if (selectedProcessId) {
+      return processos.find(p => p.id === selectedProcessId) ?? activeProcessos[0] ?? null;
+    }
+    return activeProcessos[0] ?? null;
+  }, [processos, activeProcessos, selectedProcessId]);
+
+  const activeOpsByRua = useMemo(() => {
+    const map: Record<string, AlocacaoOperador[]> = {};
+    for (const r of RUAS_PRODUCAO) map[r] = [];
+    for (const a of alocacoes) {
+      if (a.status === 'ATIVO') {
+        if (!map[a.rua]) map[a.rua] = [];
+        map[a.rua].push(a);
+      }
+    }
+    return map;
+  }, [alocacoes]);
+
+  const handleCreateProcesso = (e: React.FormEvent) => {
+    e.preventDefault();
+    const finalMaterial = showCustomMaterial ? customMaterial.trim() || 'OUTRO' : material;
+    const novo = createProcesso({
+      numero_processo: numeroProcesso.trim() || String(Math.floor(215000 + Math.random() * 900)),
+      cliente_id: clienteId,
+      cacamba: cacamba.trim() || '001',
+      material: finalMaterial,
+      peso_kg: Number(pesoKg) || 0,
+      rua,
+      molhado,
+    });
+    setSelectedProcessId(novo.id);
+    setNumeroProcesso('');
+    setCacamba('');
+    setPesoKg('');
+  };
+
+  const handleAddOperator = () => {
+    if (!selectedProcesso || !novoOperador.trim()) return;
+    const nome = novoOperador.trim();
+    const existing = findActiveAllocation(nome);
+    if (existing) {
+      setTransferPrompt({
+        operador: nome,
+        currentRua: existing.alocacao.rua,
+        currentProcNum: existing.processo?.numero_processo ?? 'N/A',
+        targetProcId: selectedProcesso.id,
+        targetRua: selectedProcesso.rua,
+      });
+      return;
+    }
+    addOperatorToProcess(selectedProcesso.id, selectedProcesso.rua, nome, almocoMin, false);
+    setNovoOperador('');
+  };
+
+  const confirmTransfer = () => {
+    if (!transferPrompt) return;
+    addOperatorToProcess(
+      transferPrompt.targetProcId,
+      transferPrompt.targetRua,
+      transferPrompt.operador,
+      almocoMin,
+      true
+    );
+    setTransferPrompt(null);
+    setNovoOperador('');
+  };
+
+  const processAlocacoes = useMemo(
+    () => (selectedProcesso ? alocacoes.filter(a => a.processo_id === selectedProcesso.id) : []),
+    [alocacoes, selectedProcesso]
+  );
+
+  return (
+    <div className="space-y-6">
+      {/* Anti-Duplicity Transfer Alert */}
+      {transferPrompt && (
+        <div className="bg-amber-500/15 border border-amber-400/50 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0" />
+            <p className="text-xs sm:text-sm text-amber-100 font-semibold">
+              Operador <strong>{transferPrompt.operador}</strong> está ativo na{' '}
+              <strong>Rua {transferPrompt.currentRua}</strong> (Processo #{transferPrompt.currentProcNum}).
+              Deseja transferi-lo agora para a <strong>Rua {transferPrompt.targetRua}</strong>?
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={confirmTransfer}
+              className="px-3.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black"
+            >
+              Confirmar Transferência
+            </button>
+            <button
+              type="button"
+              onClick={() => setTransferPrompt(null)}
+              className="px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-slate-300 text-xs font-bold"
+            >
+              Cancelar
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* 1. Iniciar Processo (Caçamba) */}
+      <form
+        onSubmit={handleCreateProcesso}
+        className="bg-slate-900/90 border border-emerald-500/25 rounded-2xl p-5 space-y-5 shadow-xl"
+      >
+        <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+          <div className="flex items-center gap-2">
+            <Package className="w-5 h-5 text-emerald-400" />
+            <h2 className="text-base font-black text-white">Iniciar Processo (Caçamba)</h2>
+          </div>
+          <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-300">
+            Sessões Dinâmicas por Operador
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+          <div>
+            <label className="block text-[11px] font-bold uppercase text-slate-400 mb-1">
+              Nº Processo
+            </label>
+            <input
+              type="text"
+              value={numeroProcesso}
+              onChange={e => setNumeroProcesso(e.target.value)}
+              placeholder="Ex: 215318"
+              className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white focus:outline-none focus:border-emerald-400"
+            />
+          </div>
+
+          <div>
+            <label className="block text-[11px] font-bold uppercase text-slate-400 mb-1">
+              Caçamba
+            </label>
+            <input
+              type="text"
+              value={cacamba}
+              onChange={e => setCacamba(e.target.value)}
+              placeholder="Ex: 327"
+              className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white focus:outline-none focus:border-emerald-400"
+            />
+          </div>
+
+          <div>
+            <label className="block text-[11px] font-bold uppercase text-slate-400 mb-1">
+              Peso (kg)
+            </label>
+            <input
+              type="number"
+              value={pesoKg}
+              onChange={e => setPesoKg(e.target.value)}
+              placeholder="Ex: 4500"
+              className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white focus:outline-none focus:border-emerald-400"
+            />
+          </div>
+
+          <div className="flex items-end">
+            <button
+              type="button"
+              onClick={() => setMolhado(v => !v)}
+              className={`w-full py-2 px-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-2 transition-all ${
+                molhado
+                  ? 'bg-sky-500/20 border-sky-400 text-sky-200'
+                  : 'bg-slate-950 border-slate-800 text-slate-300'
+              }`}
+            >
+              <Droplets className="w-4 h-4" />
+              <span>{molhado ? 'Material Molhado' : 'Material Seco'}</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Cliente Searchable Dropdown */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div>
+            <label className="block text-[11px] font-bold uppercase text-slate-400 mb-1">
+              <Building2 className="w-3.5 h-3.5 inline mr-1 text-emerald-400" />
+              Cliente (27 Oficiais)
+            </label>
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={clienteSearch}
+                onChange={e => setClienteSearch(e.target.value)}
+                placeholder="Buscar cliente..."
+                className="w-1/3 px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white focus:outline-none focus:border-emerald-400"
+              />
+              <select
+                value={clienteId}
+                onChange={e => setClienteId(e.target.value)}
+                className="w-2/3 px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white focus:outline-none focus:border-emerald-400"
+              >
+                {filteredClientes.map(c => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          {/* Material Quick Pills */}
+          <div>
+            <label className="block text-[11px] font-bold uppercase text-slate-400 mb-1">
+              Material
+            </label>
+            <div className="flex flex-wrap items-center gap-2">
+              {MATERIAIS_DESTAQUE.map(m => (
+                <button
+                  key={m}
+                  type="button"
+                  onClick={() => {
+                    setMaterial(m);
+                    setShowCustomMaterial(false);
+                  }}
+                  className={`px-3.5 py-2 rounded-xl text-xs font-bold border transition-all ${
+                    !showCustomMaterial && material === m
+                      ? 'bg-emerald-500/25 border-emerald-400 text-emerald-200'
+                      : 'bg-slate-950 border-slate-800 text-slate-300 hover:border-emerald-500/40'
+                  }`}
+                >
+                  {m}
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={() => setShowCustomMaterial(v => !v)}
+                className={`px-3 py-2 rounded-xl text-xs font-bold border transition-all ${
+                  showCustomMaterial
+                    ? 'bg-amber-500/25 border-amber-400 text-amber-200'
+                    : 'bg-slate-950 border-slate-800 text-slate-300'
+                }`}
+              >
+                + Outro material
+              </button>
+              {showCustomMaterial && (
+                <input
+                  type="text"
+                  value={customMaterial}
+                  onChange={e => setCustomMaterial(e.target.value)}
+                  placeholder="Digite o material..."
+                  className="px-3 py-2 rounded-xl bg-slate-950 border border-amber-500/40 text-xs text-white focus:outline-none"
+                />
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* 12 Ruas Selector with Active Operator Badges */}
+        <div>
+          <label className="block text-[11px] font-bold uppercase text-slate-400 mb-2">
+            <MapPin className="w-3.5 h-3.5 inline mr-1 text-emerald-400" />
+            Rua de Produção (2.01 a 2.12)
+          </label>
+          <div className="grid grid-cols-3 sm:grid-cols-6 lg:grid-cols-12 gap-2">
+            {RUAS_PRODUCAO.map(r => {
+              const activeCount = activeOpsByRua[r]?.length ?? 0;
+              const isSelected = rua === r;
+              return (
+                <button
+                  key={r}
+                  type="button"
+                  onClick={() => setRua(r)}
+                  className={`relative p-2 rounded-xl border text-xs font-black transition-all flex flex-col items-center ${
+                    isSelected
+                      ? 'bg-emerald-500/25 border-emerald-400 text-white'
+                      : 'bg-slate-950 border-slate-800 text-slate-300 hover:border-emerald-500/40'
+                  }`}
+                >
+                  <span>{r}</span>
+                  <span
+                    className={`mt-1 text-[10px] px-1.5 py-0.2 rounded-full ${
+                      activeCount > 0
+                        ? 'bg-emerald-500/30 text-emerald-300'
+                        : 'bg-slate-800 text-slate-500'
+                    }`}
+                  >
+                    {activeCount} op
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="flex justify-end">
+          <button
+            type="submit"
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black shadow-lg"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Abrir Processo na Rua {rua}</span>
+          </button>
+        </div>
+      </form>
+
+      {/* 2. Equipe em Campo (Operadores no Processo) */}
+      {selectedProcesso && (
+        <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-5 space-y-4 shadow-xl">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-3">
+            <div>
+              <h3 className="text-sm font-black text-white flex items-center gap-2">
+                <Users className="w-4 h-4 text-emerald-400" />
+                <span>
+                  Equipe em Campo — Processo #{selectedProcesso.numero_processo} (Rua{' '}
+                  {selectedProcesso.rua} • {selectedProcesso.cliente_id})
+                </span>
+              </h3>
+              <p className="text-xs text-slate-400 mt-0.5">
+                Caçamba {selectedProcesso.cacamba} • {selectedProcesso.material} •{' '}
+                {selectedProcesso.peso_kg} kg
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                const rep = finalizeProcesso(selectedProcesso.id);
+                if (rep) setClosingReport(rep);
+              }}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black"
+            >
+              <CheckCircle2 className="w-4 h-4" />
+              <span>Finalizar Processo & Gerar Rateio HH/kg</span>
+            </button>
+          </div>
+
+          {/* Add N Operators */}
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              type="text"
+              value={novoOperador}
+              onChange={e => setNovoOperador(e.target.value)}
+              placeholder="Nome do operador..."
+              className="flex-1 min-w-[200px] px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white focus:outline-none focus:border-emerald-400"
+            />
+            <input
+              type="number"
+              value={almocoMin}
+              onChange={e => setAlmocoMin(Number(e.target.value) || 0)}
+              placeholder="Almoço (min)"
+              title="Desconto de almoço (min)"
+              className="w-28 px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white focus:outline-none focus:border-emerald-400"
+            />
+            <button
+              type="button"
+              onClick={handleAddOperator}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold"
+            >
+              <UserPlus className="w-4 h-4" />
+              <span>+ Adicionar Operador</span>
+            </button>
+          </div>
+
+          {/* Operator Sessions List */}
+          <div className="space-y-2">
+            {processAlocacoes.length === 0 ? (
+              <p className="text-xs text-slate-400 py-4 text-center">
+                Nenhum operador alocado neste processo ainda. Adicione acima.
+              </p>
+            ) : (
+              processAlocacoes.map(aloc => {
+                const netMin = calcSessionNetMinutes(aloc);
+                return (
+                  <div
+                    key={aloc.id}
+                    className="p-3 rounded-xl bg-slate-950/80 border border-slate-800 flex flex-wrap items-center justify-between gap-3"
+                  >
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-black text-white">{aloc.operador_nome}</span>
+                        <span
+                          className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${
+                            aloc.status === 'ATIVO'
+                              ? 'bg-emerald-500/20 text-emerald-300'
+                              : aloc.status === 'TRANSFERIDO'
+                              ? 'bg-amber-500/20 text-amber-300'
+                              : 'bg-slate-800 text-slate-300'
+                          }`}
+                        >
+                          {aloc.status}
+                        </span>
+                        <span className="text-[11px] font-bold text-emerald-400">
+                          {formatMinutesToHHMM(netMin)}
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-slate-400 mt-1 flex flex-wrap gap-3">
+                        <span>
+                          Início: {new Date(aloc.data_hora_inicio).toLocaleTimeString('pt-BR')}
+                        </span>
+                        {aloc.data_hora_fim && (
+                          <span>
+                            Fim: {new Date(aloc.data_hora_fim).toLocaleTimeString('pt-BR')}
+                          </span>
+                        )}
+                        <span>Almoço: {aloc.desconto_almoco_min}m</span>
+                        {aloc.motivo_parada && (
+                          <span className="text-amber-300">Motivo: {aloc.motivo_parada}</span>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      {aloc.status === 'ATIVO' ? (
+                        stoppingAlocId === aloc.id ? (
+                          <div className="flex items-center gap-1.5">
+                            <select
+                              value={motivoSelecionado}
+                              onChange={e => setMotivoSelecionado(e.target.value)}
+                              className="px-2 py-1 rounded-lg bg-slate-900 border border-slate-700 text-[11px] text-white"
+                            >
+                              {MOTIVOS_PARADA.map(m => (
+                                <option key={m} value={m}>
+                                  {m}
+                                </option>
+                              ))}
+                            </select>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                stopOperatorSession(aloc.id, motivoSelecionado, 'PAUSADO');
+                                setStoppingAlocId(null);
+                              }}
+                              className="px-2.5 py-1 rounded-lg bg-amber-500 text-slate-950 text-[11px] font-bold"
+                            >
+                              Confirmar
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setStoppingAlocId(aloc.id)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-500/20 border border-amber-500/40 text-amber-300 text-[11px] font-bold"
+                          >
+                            <Pause className="w-3 h-3" />
+                            <span>Pausar / Parar Hora</span>
+                          </button>
+                        )
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            addOperatorToProcess(
+                              selectedProcesso.id,
+                              selectedProcesso.rua,
+                              aloc.operador_nome,
+                              0,
+                              true
+                            )
+                          }
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-[11px] font-bold"
+                        >
+                          <Play className="w-3 h-3" />
+                          <span>Retomar / Reentrar</span>
+                        </button>
+                      )}
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const min = prompt(
+                            'Desconto de almoço (minutos):',
+                            String(aloc.desconto_almoco_min)
+                          );
+                          if (min !== null) {
+                            updateSessionManual(aloc.id, {
+                              desconto_almoco_min: Number(min) || 0,
+                            });
+                          }
+                        }}
+                        className="px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300 hover:text-white text-[11px] font-bold"
+                      >
+                        Editar Almoço
+                      </button>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Closing Report Modal */}
+      <ProcessClosingModal report={closingReport} onClose={() => setClosingReport(null)} />
+    </div>
+  );
+};
