@@ -1,6 +1,6 @@
 import { useState, useCallback } from 'react';
 
-export type GalpaoOption = 'G2 - Piloto' | 'G1' | 'G3' | 'G4';
+export type GalpaoOption = string;
 export type UserPerfil = 'Master' | 'Supervisor' | 'Operador' | 'Auditoria';
 
 export interface UserAccount {

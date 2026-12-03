@@ -18,6 +18,7 @@ import {
   Shield,
 } from 'lucide-react';
 import { Logo02 } from './Logo02';
+import { useGalpoesAreas } from '../../hooks/useGalpoesAreas';
 import { AuthSession, GalpaoOption } from '../../hooks/useAuthSession';
 
 export type PortalTab =
@@ -64,6 +65,7 @@ export const OperationalShell: React.FC<OperationalShellProps> = ({
 }) => {
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const { galpoes, addGalpaoArea } = useGalpoesAreas();
 
   const renderCentralOperacional = () => (
     <div className="space-y-6">
@@ -198,12 +200,25 @@ export const OperationalShell: React.FC<OperationalShellProps> = ({
             onChange={(e) => onChangeGalpao(e.target.value as GalpaoOption)}
             className="w-full bg-[#06261C] border border-emerald-500/30 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-white focus:outline-none focus:ring-1 focus:ring-emerald-400"
           >
-            {GALPOES.map((g) => (
+            {galpoes.map((g) => (
               <option key={g} value={g}>
                 {g}
               </option>
             ))}
           </select>
+          <button
+            type="button"
+            onClick={() => {
+              const nova = prompt('Nome do novo Galpão ou Área (ex: Doca, Manutenção, G5):');
+              if (nova && nova.trim()) {
+                addGalpaoArea(nova.trim());
+                onChangeGalpao(nova.trim());
+              }
+            }}
+            className="mt-1.5 w-full text-left text-[11px] font-bold text-emerald-300 hover:text-emerald-200 transition-colors"
+          >
+            + Adicionar Galpão / Área
+          </button>
         </div>
       )}
 
