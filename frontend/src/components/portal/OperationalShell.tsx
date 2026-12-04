@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import {
   Home,
   ClipboardList,
+  Settings2,
   FileSpreadsheet,
   Database,
   Link2,
