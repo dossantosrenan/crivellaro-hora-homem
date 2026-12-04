@@ -345,19 +345,32 @@ export const DynamicProcessManager: React.FC = () => {
           <div className="grid grid-cols-3 sm:grid-cols-6 lg:grid-cols-12 gap-2">
             {RUAS_PRODUCAO.map(r => {
               const activeCount = activeOpsByRua[r]?.length ?? 0;
+              const procNaRua = activeProcessos.find(p => p.rua === r);
               const isSelected = rua === r;
               return (
                 <div key={r} className="flex flex-col gap-1">
                   <button
                     type="button"
-                    onClick={() => setRua(r)}
+                    onClick={() => {
+                      setRua(r);
+                      if (procNaRua) setSelectedProcessId(procNaRua.id);
+                    }}
                     className={`relative p-2 rounded-xl border text-xs font-black transition-all flex flex-col items-center ${
                       isSelected
-                        ? 'bg-emerald-500/25 border-emerald-400 text-white'
-                        : 'bg-slate-950 border-slate-800 text-slate-300 hover:border-emerald-500/40'
+                        ? 'bg-emerald-500/25 border-emerald-400 text-white ring-2 ring-emerald-400/30'
+                        : procNaRua
+                        ? 'bg-slate-900 border-emerald-500/40 text-emerald-100 hover:border-emerald-400'
+                        : 'bg-slate-950 border-slate-800 text-slate-400 hover:border-emerald-500/40'
                     }`}
                   >
                     <span>{r}</span>
+                    {procNaRua ? (
+                      <span className="mt-0.5 text-[9px] font-bold text-emerald-300 truncate max-w-full">
+                        #{procNaRua.numero_processo}
+                      </span>
+                    ) : (
+                      <span className="mt-0.5 text-[9px] text-slate-600">Livre</span>
+                    )}
                     <span
                       className={`mt-1 text-[10px] px-1.5 py-0.2 rounded-full ${
                         activeCount > 0
@@ -370,10 +383,14 @@ export const DynamicProcessManager: React.FC = () => {
                   </button>
                   <button
                     type="button"
-                    onClick={() => setDrawerRua(r)}
+                    onClick={() => {
+                      setRua(r);
+                      if (procNaRua) setSelectedProcessId(procNaRua.id);
+                      setDrawerRua(r);
+                    }}
                     className="text-[10px] font-bold text-emerald-400 hover:text-emerald-300 text-center"
                   >
-                    Ver Operação
+                    Abrir Rua
                   </button>
                 </div>
               );
