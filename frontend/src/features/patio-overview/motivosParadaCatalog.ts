@@ -18,6 +18,7 @@ export const MOTIVOS_PARADA_CATALOGO: MotivoParadaCategoria[] = [
     categoria: 'Manutenção / Equipamento',
     motivos: [
       'Manutenção corretiva em máquina/prensa',
+      'Parceria / Apoio Técnico',
       'Falta de energia / sistema',
       'Limpeza e organização (5S)',
     ],

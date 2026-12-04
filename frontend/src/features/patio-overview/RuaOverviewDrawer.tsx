@@ -11,6 +11,7 @@ import {
   Edit3,
   Check,
   Truck,
+  ArrowLeft,
 } from 'lucide-react';
 import {
   ProcessoCacamba,
@@ -19,6 +20,7 @@ import {
   formatMinutesToHHMM,
 } from '../../services/sessionAllocationEngine';
 import { PauseReasonModal } from './PauseReasonModal';
+import { LiveCameraModal } from './LiveCameraModal';
 
 interface RuaPhoto {
   id: string;
@@ -56,7 +58,7 @@ export const RuaOverviewDrawer: React.FC<RuaOverviewDrawerProps> = ({
   const [isEditing, setIsEditing] = useState(false);
   const [editPeso, setEditPeso] = useState('');
   const [photos, setPhotos] = useState<RuaPhoto[]>([]);
-  const cameraInputRef = useRef<HTMLInputElement>(null);
+  const [cameraOpen, setCameraOpen] = useState(false);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -121,6 +123,14 @@ export const RuaOverviewDrawer: React.FC<RuaOverviewDrawerProps> = ({
       {/* Top Full-Screen Command Bar */}
       <div className="px-6 py-4 bg-gradient-to-r from-emerald-950 via-slate-900 to-slate-950 border-b border-emerald-500/30 flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={onClose}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 border border-slate-700 hover:border-emerald-400 text-white text-xs font-black"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            <span>Voltar</span>
+          </button>
           <div className="w-11 h-11 rounded-2xl bg-emerald-500/20 border border-emerald-400/40 flex items-center justify-center">
             <MapPin className="w-6 h-6 text-emerald-400" />
           </div>
@@ -152,18 +162,10 @@ export const RuaOverviewDrawer: React.FC<RuaOverviewDrawerProps> = ({
             </div>
           )}
 
-          {/* Camera-Only Photo Button */}
-          <input
-            ref={cameraInputRef}
-            type="file"
-            accept="image/*"
-            capture="environment"
-            onChange={handleCapturePhoto}
-            className="hidden"
-          />
+          {/* Camera-Only Photo Button (Live WebRTC, no file upload) */}
           <button
             type="button"
-            onClick={() => cameraInputRef.current?.click()}
+            onClick={() => setCameraOpen(true)}
             className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-black shadow-lg"
           >
             <Camera className="w-4 h-4" />
@@ -377,6 +379,18 @@ export const RuaOverviewDrawer: React.FC<RuaOverviewDrawerProps> = ({
           }
         }}
         onClose={() => setPauseTarget(null)}
+      />
+
+      <LiveCameraModal
+        isOpen={cameraOpen}
+        rua={rua}
+        onCapture={(dataUrl, timestamp, location) => {
+          setPhotos(prev => [
+            { id: `foto-${Date.now()}`, dataUrl, timestamp, location, rua },
+            ...prev,
+          ]);
+        }}
+        onClose={() => setCameraOpen(false)}
       />
     </div>
   );
