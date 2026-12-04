@@ -598,6 +598,12 @@ export const DynamicProcessManager: React.FC = () => {
             addOperatorToProcess(targetProc.id, drawerRua, operadorNome, 0, true);
           }
         }}
+        onAddOperator={(operadorNome) => {
+          const targetProc = activeProcessos.find(p => p.rua === drawerRua);
+          if (targetProc && drawerRua) {
+            addOperatorToProcess(targetProc.id, drawerRua, operadorNome, 0, true);
+          }
+        }}
       />
     </div>
   );
