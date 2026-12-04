@@ -53,6 +53,7 @@ export const DynamicProcessManager: React.FC = () => {
 
   // Active process selection & operator input
   const [selectedProcessId, setSelectedProcessId] = useState<string | null>(null);
+  const [visibleRuaPanel, setVisibleRuaPanel] = useState<string | null>(null);
   const [novoOperador, setNovoOperador] = useState('');
   const [almocoMin, setAlmocoMin] = useState(0);
 
@@ -85,11 +86,17 @@ export const DynamicProcessManager: React.FC = () => {
   );
 
   const selectedProcesso: ProcessoCacamba | null = useMemo(() => {
+    if (!visibleRuaPanel) return null;
     if (selectedProcessId) {
-      return processos.find(p => p.id === selectedProcessId) ?? activeProcessos[0] ?? null;
+      return processos.find(p => p.id === selectedProcessId) ?? activeProcessos.find(p => p.rua === visibleRuaPanel) ?? null;
     }
-    return activeProcessos[0] ?? null;
-  }, [processos, activeProcessos, selectedProcessId]);
+    return activeProcessos.find(p => p.rua === visibleRuaPanel) ?? null;
+  }, [processos, activeProcessos, selectedProcessId, visibleRuaPanel]);
+
+  const procNaRuaForm = useMemo(
+    () => activeProcessos.find(p => p.rua === rua) ?? null,
+    [activeProcessos, rua]
+  );
 
   const activeOpsByRua = useMemo(() => {
     const map: Record<string, AlocacaoOperador[]> = {};
@@ -105,6 +112,7 @@ export const DynamicProcessManager: React.FC = () => {
 
   const handleCreateProcesso = (e: React.FormEvent) => {
     e.preventDefault();
+    if (procNaRuaForm) return; // Trava: não cria processo duplicado em rua já ativa
     const finalMaterial = showCustomMaterial ? customMaterial.trim() || 'OUTRO' : material;
     const novo = createProcesso({
       numero_processo: numeroProcesso.trim() || String(Math.floor(215000 + Math.random() * 900)),
@@ -116,6 +124,7 @@ export const DynamicProcessManager: React.FC = () => {
       molhado,
     });
     setSelectedProcessId(novo.id);
+    setVisibleRuaPanel(rua);
     setNumeroProcesso('');
     setCacamba('');
     setPesoKg('');
@@ -353,10 +362,16 @@ export const DynamicProcessManager: React.FC = () => {
                     type="button"
                     onClick={() => {
                       setRua(r);
-                      if (procNaRua) setSelectedProcessId(procNaRua.id);
+                      if (visibleRuaPanel === r) {
+                        setVisibleRuaPanel(null);
+                        setSelectedProcessId(null);
+                      } else {
+                        setVisibleRuaPanel(r);
+                        setSelectedProcessId(procNaRua ? procNaRua.id : null);
+                      }
                     }}
                     className={`relative p-2 rounded-xl border text-xs font-black transition-all flex flex-col items-center ${
-                      isSelected
+                      visibleRuaPanel === r
                         ? 'bg-emerald-500/25 border-emerald-400 text-white ring-2 ring-emerald-400/30'
                         : procNaRua
                         ? 'bg-slate-900 border-emerald-500/40 text-emerald-100 hover:border-emerald-400'
@@ -399,13 +414,19 @@ export const DynamicProcessManager: React.FC = () => {
         </div>
 
         <div className="flex justify-end">
-          <button
-            type="submit"
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black shadow-lg"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Abrir Processo na Rua {rua}</span>
-          </button>
+          {procNaRuaForm ? (
+            <div className="px-4 py-2 rounded-xl bg-amber-500/15 border border-amber-500/40 text-amber-200 text-xs font-bold">
+              Rua {rua} já possui Processo #{procNaRuaForm.numero_processo} ativo (travado contra duplicidade)
+            </div>
+          ) : (
+            <button
+              type="submit"
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black shadow-lg"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Abrir Processo na Rua {rua}</span>
+            </button>
+          )}
         </div>
       </form>
 
