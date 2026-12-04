@@ -25,6 +25,7 @@ export type PortalTab =
   | 'inicio'
   | 'processo'
   | 'patio'
+  | 'maquinas'
   | 'importacao'
   | 'cadastros'
   | 'gestao'
@@ -45,6 +46,7 @@ const MENU_ITEMS: { id: PortalTab; label: string; desc: string; icon: React.FC<{
   { id: 'inicio', label: 'Início / Central', desc: 'Visão modular e alertas de auditoria', icon: Home },
   { id: 'processo', label: 'Iniciar Processo (Caçamba)', desc: 'Lançar caçamba, turnos e gerar processo', icon: Truck },
   { id: 'patio', label: 'Apontamento Pátio', desc: 'Lançamento e controle em tempo real', icon: ClipboardList },
+  { id: 'maquinas', label: 'Máquinas e Equipamentos', desc: 'Prensas, empilhadeiristas e tratoristas', icon: Settings2 },
   { id: 'importacao', label: 'Importar Planilha Excel', desc: 'Carga em lote com auditoria prévia', icon: FileSpreadsheet },
   { id: 'cadastros', label: 'Cadastros Mestres', desc: 'Ruas, máquinas, colaboradores e atividades', icon: Database },
   { id: 'gestao', label: 'Gestão & Vínculos', desc: 'Regras operacionais e vínculos', icon: Link2 },

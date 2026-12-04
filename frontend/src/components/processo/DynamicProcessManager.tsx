@@ -25,6 +25,7 @@ import {
 } from '../../services/sessionAllocationEngine';
 import { useProcessSessions } from '../../hooks/useProcessSessions';
 import { ProcessClosingModal } from './ProcessClosingModal';
+import { RuaOverviewDrawer } from '../../features/patio-overview/RuaOverviewDrawer';
 
 export const DynamicProcessManager: React.FC = () => {
   const {
@@ -70,6 +71,7 @@ export const DynamicProcessManager: React.FC = () => {
 
   // Closing report modal
   const [closingReport, setClosingReport] = useState<ProcessClosingReport | null>(null);
+  const [drawerRua, setDrawerRua] = useState<string | null>(null);
 
   const filteredClientes = useMemo(() => {
     const q = clienteSearch.trim().toLowerCase();
@@ -345,27 +347,35 @@ export const DynamicProcessManager: React.FC = () => {
               const activeCount = activeOpsByRua[r]?.length ?? 0;
               const isSelected = rua === r;
               return (
-                <button
-                  key={r}
-                  type="button"
-                  onClick={() => setRua(r)}
-                  className={`relative p-2 rounded-xl border text-xs font-black transition-all flex flex-col items-center ${
-                    isSelected
-                      ? 'bg-emerald-500/25 border-emerald-400 text-white'
-                      : 'bg-slate-950 border-slate-800 text-slate-300 hover:border-emerald-500/40'
-                  }`}
-                >
-                  <span>{r}</span>
-                  <span
-                    className={`mt-1 text-[10px] px-1.5 py-0.2 rounded-full ${
-                      activeCount > 0
-                        ? 'bg-emerald-500/30 text-emerald-300'
-                        : 'bg-slate-800 text-slate-500'
+                <div key={r} className="flex flex-col gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setRua(r)}
+                    className={`relative p-2 rounded-xl border text-xs font-black transition-all flex flex-col items-center ${
+                      isSelected
+                        ? 'bg-emerald-500/25 border-emerald-400 text-white'
+                        : 'bg-slate-950 border-slate-800 text-slate-300 hover:border-emerald-500/40'
                     }`}
                   >
-                    {activeCount} op
-                  </span>
-                </button>
+                    <span>{r}</span>
+                    <span
+                      className={`mt-1 text-[10px] px-1.5 py-0.2 rounded-full ${
+                        activeCount > 0
+                          ? 'bg-emerald-500/30 text-emerald-300'
+                          : 'bg-slate-800 text-slate-500'
+                      }`}
+                    >
+                      {activeCount} op
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDrawerRua(r)}
+                    className="text-[10px] font-bold text-emerald-400 hover:text-emerald-300 text-center"
+                  >
+                    Ver Operação
+                  </button>
+                </div>
               );
             })}
           </div>
@@ -571,6 +581,24 @@ export const DynamicProcessManager: React.FC = () => {
 
       {/* Closing Report Modal */}
       <ProcessClosingModal report={closingReport} onClose={() => setClosingReport(null)} />
+
+      {/* Rua Overview Drawer */}
+      <RuaOverviewDrawer
+        isOpen={Boolean(drawerRua)}
+        rua={drawerRua || '2.01'}
+        processo={
+          activeProcessos.find(p => p.rua === drawerRua) ?? null
+        }
+        alocacoes={alocacoes.filter(a => a.rua === drawerRua)}
+        onClose={() => setDrawerRua(null)}
+        onPauseOperator={(id, motivo) => stopOperatorSession(id, motivo, 'PAUSADO')}
+        onResumeOperator={(operadorNome) => {
+          const targetProc = activeProcessos.find(p => p.rua === drawerRua);
+          if (targetProc && drawerRua) {
+            addOperatorToProcess(targetProc.id, drawerRua, operadorNome, 0, true);
+          }
+        }}
+      />
     </div>
   );
 };
