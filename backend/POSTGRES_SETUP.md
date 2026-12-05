@@ -1,47 +1,40 @@
-# PostgreSQL production setup
+# Free pilot deployment
 
-The Render blueprint declares a private managed PostgreSQL database on the `0.5c-1g` plan and an always-on `0.5c-512mb` web service. Render's pricing page checked on 2026-12-05 lists these at about US$19/month and US$7/month respectively (about US$26/month total), before usage-based bandwidth, storage overages, or taxes. Confirm the price in Render before syncing the Blueprint. The Hobby workspace tier itself is listed at US$0/month.
+The current free setup is a public Render Web Service plus Neon Free PostgreSQL. It provides an HTTPS `onrender.com` link reachable from phones and other networks, but it is a pilot tier, not production-grade availability.
 
-Render's current pricing lists a 3-day point-in-time recovery window for Hobby workspaces and logical exports for paid Postgres instances. After provisioning, verify that PITR is enabled in the database dashboard and perform a restore to a separate database before production use. This restore test cannot be performed until the Render database exists. Keep the SQLite and browser copies until the restored/central data has been compared.
+As checked on 2026-12-05, Neon Free includes 1 GB of database storage, 100 compute-hours and 5 GB of egress per project. Compute scales to zero after inactivity and wakes on the next query. Render Free sleeps after 15 minutes without traffic and can take about one minute to wake. Both limits can suspend access when exceeded.
 
-## Render secrets
+## Important data limits
 
-The Blueprint connects `DATABASE_URL` to the private Postgres service and asks Render to generate both secrets automatically:
+Neon Free has no scheduled backups; it includes only one manual snapshot and a short history window. Render Free's filesystem is ephemeral. This deployment therefore does not meet the earlier requirement for scheduled backups and a verified restore, and should not be the sole record for production operations. For that, use paid database hosting with managed backups/PITR, then test a restore to a separate database.
 
-- `SESSION_SECRET`: generated automatically by Render as a random secret.
-- `INITIAL_ADMIN_PASSWORD`: generated automatically by Render. The backend hashes this value before storing the first Master account. The login name is `master`; reveal the generated environment value in the Render Dashboard for the initial sign-in, then change the password in account management.
+## Provision the public link
 
-Set `CORS_ORIGIN` only to the exact trusted origins that need browser access. Never put real passwords, tokens, or database URLs in this repository. Local values belong in `backend/.env`, which is ignored by Git; start from `backend/.env.example`.
+1. Create a Neon Free project and copy its pooled PostgreSQL connection string.
+2. In Render, create a Blueprint from the GitHub repository's `main` branch and select `render.yaml`.
+3. Provide the Neon connection string for `DATABASE_URL` when Render prompts for the unsynced secret. Keep it private; do not put it in Git or chat.
+4. Render generates `SESSION_SECRET` and `INITIAL_ADMIN_PASSWORD`. The first login name is `master`; reveal `INITIAL_ADMIN_PASSWORD` in the Render service's Environment settings for the initial sign-in, then change it in account management.
+5. After deploy, open the service's public `onrender.com` URL. The API health check is `/health`, and schema migrations run before the service starts.
 
-## Deployment order
+## Existing data
 
-1. Review the estimated US$26/month base compute cost and create/sync the Blueprint. The web service runs `prisma migrate deploy` before starting the API.
-2. Render generates the two secret values during the initial Blueprint setup. Do not paste them into GitHub, source files, or chat. Without them the API intentionally refuses to start.
-3. Confirm `/health`, sign in as `master`, and verify that the application status says it is synchronized with the central database.
-4. Use account management to create individual accounts. Passwords must be at least 12 characters; password hashes are never returned to the browser.
-5. Export a report and verify its process, date, street, collaborator-hour, productivity, and evidence totals before relying on it for management decisions.
-
-## Import existing data
-
-The import is additive and uses `skipDuplicates`. It never deletes or edits the original SQLite file. First make sure the PostgreSQL schema has been deployed. Then place a private PostgreSQL `DATABASE_URL` in the ignored `backend/.env` file and run:
+The SQLite importer is additive, read-only on the source file, and uses `skipDuplicates`. Put the private Neon connection string in the ignored `backend/.env`, make sure migrations have run, then execute:
 
 ```powershell
 npm run migrate:sqlite --prefix backend
 ```
 
-By default, the script reads `backend/prisma/dev.db` in read-only mode and imports `Rua`, `Maquina`, `Colaborador`, `Atividade`, `Apontamento`, `PausaApontamento`, and `AuditLog`. Change `LEGACY_SQLITE_PATH` in the local environment if the source file is elsewhere. Review the printed imported row counts and compare them with the source before removing or archiving any file.
+By default it reads `backend/prisma/dev.db` and imports `Rua`, `Maquina`, `Colaborador`, `Atividade`, `Apontamento`, `PausaApontamento`, and `AuditLog`. It does not erase the SQLite file.
 
-Operational processes and worker sessions previously stored in browser `localStorage` are merged into PostgreSQL when the updated app next runs at that same browser origin and the API is available. Evidence images in IndexedDB are uploaded when their street/process is opened. Do not clear browser storage until the central status is synchronized and the expected records and photos have been verified. Data in a different browser profile or device must be opened and migrated separately.
+Processes and sessions from browser `localStorage`, and photos from IndexedDB, are imported when the updated app opens them while connected to the database. Browser data is isolated by origin: migrate it from the existing `http://localhost:5173` browser before switching to the Render URL. Do not clear browser storage or remove the SQLite file until the central status is synchronized and report totals and photos have been compared. Data in other browser profiles/devices must be migrated separately.
 
 ## Local development
 
-Create `backend/.env` from the example, use a PostgreSQL database, and set a private `SESSION_SECRET` and `INITIAL_ADMIN_PASSWORD`. Start the API and frontend in separate terminals:
+Create `backend/.env` from `.env.example` with a PostgreSQL URL and private secrets, then run in separate terminals:
 
 ```powershell
 npm run dev --prefix backend
 npm run dev --prefix frontend
 ```
 
-The local API requires the PostgreSQL schema to exist first. Apply checked-in Prisma migrations with `npx prisma migrate deploy --schema backend/prisma/schema.prisma`.
-
-The demonstration `prisma:seed` command clears and repopulates tables. Do not run it against production or any database containing business data.
+The demonstration `prisma:seed` command clears and repopulates tables. Never run it against a database containing business data.
