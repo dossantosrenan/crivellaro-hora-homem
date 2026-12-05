@@ -12,22 +12,35 @@ import {
   Check,
   Truck,
   ArrowLeft,
+  CheckCircle2,
+  PauseCircle,
+  ChevronLeft,
+  ChevronRight,
+  Trash2,
 } from 'lucide-react';
+import { api } from '../../api/client';
 import {
   ProcessoCacamba,
   AlocacaoOperador,
   calcSessionNetMinutes,
+  calcProcessActiveMinutes,
+  getCollaboratorRole,
   formatMinutesToHHMM,
 } from '../../services/sessionAllocationEngine';
 import { PauseReasonModal } from './PauseReasonModal';
-import { LiveCameraModal } from './LiveCameraModal';
+import { EVIDENCE_CATEGORIES, EvidenceCategory, LiveCameraModal } from './LiveCameraModal';
 
 interface RuaPhoto {
   id: string;
+  ownerKey: string;
+  processoId: string | null;
   dataUrl: string;
   timestamp: string;
+  createdAt: number;
   location: string;
   rua: string;
+  category?: EvidenceCategory;
+  observation?: string;
 }
 
 interface RuaOverviewDrawerProps {
@@ -37,8 +50,163 @@ interface RuaOverviewDrawerProps {
   alocacoes: AlocacaoOperador[];
   onClose: () => void;
   onPauseOperator: (alocacaoId: string, motivo: string) => void;
+  onPauseOperation: (motivo: string) => void;
+  onResumeOperation: () => void;
+  onFinalizeProcess: () => void;
   onResumeOperator: (operadorNome: string) => void;
+  onEditCollaborator: (oldName: string, newName: string) => void;
+  onRemoveCollaborator: (collaboratorName: string) => void;
   onAddOperator?: (operadorNome: string) => void;
+}
+
+const EVIDENCE_DB_NAME = 'crivellaro-operational-evidence';
+const EVIDENCE_STORE_NAME = 'photos';
+
+interface StoredEvidence {
+  id: string;
+  processoId: string | null;
+  rua: string;
+  categoria: EvidenceCategory;
+  observacao: string;
+  dataUrl: string;
+  localizacao: string;
+  capturadaEm: string;
+}
+
+function openEvidenceDatabase(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    if (!window.indexedDB) {
+      reject(new Error('Armazenamento de evidências indisponível neste navegador.'));
+      return;
+    }
+
+    const request = window.indexedDB.open(EVIDENCE_DB_NAME, 1);
+    request.onupgradeneeded = () => {
+      const database = request.result;
+      if (!database.objectStoreNames.contains(EVIDENCE_STORE_NAME)) {
+        const store = database.createObjectStore(EVIDENCE_STORE_NAME, { keyPath: 'id' });
+        store.createIndex('ownerKey', 'ownerKey', { unique: false });
+      }
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error ?? new Error('Falha ao abrir evidências.'));
+  });
+}
+
+async function loadLocalEvidence(ownerKey: string): Promise<RuaPhoto[]> {
+  const database = await openEvidenceDatabase();
+  return new Promise((resolve, reject) => {
+    const request = database
+      .transaction(EVIDENCE_STORE_NAME, 'readonly')
+      .objectStore(EVIDENCE_STORE_NAME)
+      .index('ownerKey')
+      .getAll(ownerKey);
+    request.onsuccess = () => {
+      resolve((request.result as RuaPhoto[]).sort((a, b) => b.createdAt - a.createdAt));
+      database.close();
+    };
+    request.onerror = () => {
+      database.close();
+      reject(request.error ?? new Error('Falha ao carregar evidências.'));
+    };
+  });
+}
+
+async function saveLocalEvidence(photo: RuaPhoto): Promise<void> {
+  const database = await openEvidenceDatabase();
+  return new Promise((resolve, reject) => {
+    const transaction = database.transaction(EVIDENCE_STORE_NAME, 'readwrite');
+    transaction.objectStore(EVIDENCE_STORE_NAME).put(photo);
+    transaction.oncomplete = () => {
+      database.close();
+      resolve();
+    };
+    transaction.onerror = () => {
+      database.close();
+      reject(transaction.error ?? new Error('Falha ao salvar evidência.'));
+    };
+    transaction.onabort = () => {
+      database.close();
+      reject(transaction.error ?? new Error('Salvamento de evidência cancelado.'));
+    };
+  });
+}
+
+async function deleteLocalEvidence(id: string): Promise<void> {
+  const database = await openEvidenceDatabase();
+  return new Promise((resolve, reject) => {
+    const transaction = database.transaction(EVIDENCE_STORE_NAME, 'readwrite');
+    transaction.objectStore(EVIDENCE_STORE_NAME).delete(id);
+    transaction.oncomplete = () => {
+      database.close();
+      resolve();
+    };
+    transaction.onerror = () => {
+      database.close();
+      reject(transaction.error ?? new Error('Falha ao excluir evidência.'));
+    };
+  });
+}
+
+async function saveRemoteEvidence(photo: RuaPhoto): Promise<void> {
+  await api.post('/operations/evidence', {
+    id: photo.id,
+    processoId: photo.processoId,
+    rua: photo.rua,
+    categoria: photo.category ?? EVIDENCE_CATEGORIES[0],
+    observacao: photo.observation ?? '',
+    dataUrl: photo.dataUrl,
+    localizacao: photo.location,
+    capturadaEm: new Date(photo.createdAt).toISOString(),
+  });
+}
+
+async function loadEvidence(ownerKey: string, processId: string | null, rua: string) {
+  const localPhotos = await loadLocalEvidence(ownerKey).catch(() => []);
+  const query = new URLSearchParams(processId ? { processoId: processId } : { rua });
+
+  try {
+    let remotePhotos = await api.get<StoredEvidence[]>(`/operations/evidence?${query}`);
+    const remoteIds = new Set(remotePhotos.map(photo => photo.id));
+    const legacyPhotos = localPhotos.filter(photo => !remoteIds.has(photo.id));
+    let migrationFailed = false;
+
+    for (const photo of legacyPhotos) {
+      try {
+        await saveRemoteEvidence(photo);
+      } catch {
+        migrationFailed = true;
+      }
+    }
+
+    if (!migrationFailed && legacyPhotos.length > 0) {
+      remotePhotos = await api.get<StoredEvidence[]>(`/operations/evidence?${query}`);
+    }
+
+    const mappedRemote: RuaPhoto[] = remotePhotos.map(photo => ({
+      id: photo.id,
+      ownerKey: photo.processoId ? `processo:${photo.processoId}` : `rua:${photo.rua}`,
+      processoId: photo.processoId,
+      dataUrl: photo.dataUrl,
+      timestamp: new Date(photo.capturadaEm).toLocaleString('pt-BR'),
+      createdAt: new Date(photo.capturadaEm).getTime(),
+      location: photo.localizacao,
+      rua: photo.rua,
+      category: photo.categoria,
+      observation: photo.observacao,
+    }));
+    const visibleIds = new Set(mappedRemote.map(photo => photo.id));
+    return {
+      items: [...mappedRemote, ...legacyPhotos.filter(photo => !visibleIds.has(photo.id))]
+        .sort((a, b) => b.createdAt - a.createdAt),
+      warning: migrationFailed ? 'Algumas fotos antigas continuam apenas neste navegador; verifique a conexão para migrá-las.' : null,
+    };
+  } catch {
+    return {
+      items: localPhotos,
+      warning: 'Banco central indisponível. Estas evidências ainda estão apenas neste navegador.',
+    };
+  }
 }
 
 export const RuaOverviewDrawer: React.FC<RuaOverviewDrawerProps> = ({
@@ -48,17 +216,28 @@ export const RuaOverviewDrawer: React.FC<RuaOverviewDrawerProps> = ({
   alocacoes,
   onClose,
   onPauseOperator,
+  onPauseOperation,
+  onResumeOperation,
+  onFinalizeProcess,
   onResumeOperator,
+  onEditCollaborator,
+  onRemoveCollaborator,
   onAddOperator,
 }) => {
   const [nowMs, setNowMs] = useState(Date.now());
-  const [pauseTarget, setPauseTarget] = useState<{ id: string; nome: string } | null>(null);
+  const [pauseTarget, setPauseTarget] = useState<{ id: string | null; nome: string } | null>(null);
   const [novoNome, setNovoNome] = useState('');
   const [novaFuncao, setNovaFuncao] = useState('Operador de Triagem');
   const [isEditing, setIsEditing] = useState(false);
   const [editPeso, setEditPeso] = useState('');
   const [photos, setPhotos] = useState<RuaPhoto[]>([]);
+  const [photoError, setPhotoError] = useState<string | null>(null);
   const [cameraOpen, setCameraOpen] = useState(false);
+  const [viewingPhotoId, setViewingPhotoId] = useState<string | null>(null);
+  const [editingCollaborator, setEditingCollaborator] = useState<string | null>(null);
+  const [editedCollaboratorName, setEditedCollaboratorName] = useState('');
+  const [collaboratorError, setCollaboratorError] = useState<string | null>(null);
+  const photoOwnerKey = processo ? `processo:${processo.id}` : `rua:${rua}`;
 
   useEffect(() => {
     if (!isOpen) return;
@@ -70,15 +249,107 @@ export const RuaOverviewDrawer: React.FC<RuaOverviewDrawerProps> = ({
     if (processo) setEditPeso(String(processo.peso_kg));
   }, [processo]);
 
+  useEffect(() => {
+    let active = true;
+    setPhotos([]);
+    setPhotoError(null);
+    loadEvidence(photoOwnerKey, processo?.id ?? null, rua)
+      .then(result => {
+        if (active) {
+          setPhotos(result.items);
+          setPhotoError(result.warning);
+        }
+      })
+      .catch(() => {
+        if (active) setPhotoError('Não foi possível carregar as evidências desta rua/processo.');
+      });
+    return () => {
+      active = false;
+    };
+  }, [photoOwnerKey, processo?.id, rua]);
+
   if (!isOpen) return null;
 
   const nowIso = new Date(nowMs).toISOString();
-  const emExecucao = alocacoes.filter(a => a.status === 'ATIVO');
-  const emPausa = alocacoes.filter(a => a.status === 'PAUSADO');
+  const processAlocacoes = processo
+    ? alocacoes.filter(a => a.processo_id === processo.id)
+    : [];
+  const sessionsByCollaborator = new Map<string, AlocacaoOperador[]>();
+  for (const alocacao of processAlocacoes) {
+    const sessions = sessionsByCollaborator.get(alocacao.operador_nome) ?? [];
+    sessions.push(alocacao);
+    sessionsByCollaborator.set(alocacao.operador_nome, sessions);
+  }
+  const latestSessionByCollaborator = new Map<string, AlocacaoOperador>();
+  for (const [name, sessions] of sessionsByCollaborator) {
+    latestSessionByCollaborator.set(
+      name,
+      [...sessions].sort(
+        (a, b) => new Date(b.data_hora_inicio).getTime() - new Date(a.data_hora_inicio).getTime()
+      )[0]
+    );
+  }
+  const currentCollaboratorSessions = Array.from(latestSessionByCollaborator.values());
+  const emExecucao = currentCollaboratorSessions.filter(a => a.status === 'ATIVO');
+  const emPausa = currentCollaboratorSessions.filter(a => a.status === 'PAUSADO');
+  const elapsedProcMin = processo ? calcProcessActiveMinutes(processo, nowIso) : 0;
+  const tempoPorColaborador = Array.from(sessionsByCollaborator, ([nome, sessions]) => ({
+    nome,
+    funcao: getCollaboratorRole(nome),
+    minutos: sessions.reduce((total, session) => total + calcSessionNetMinutes(session, nowIso), 0),
+  })).sort((a, b) => b.minutos - a.minutos);
+  const maxMinutosColaborador = Math.max(1, ...tempoPorColaborador.map(item => item.minutos));
+  const roleSummaries = ['Operador', 'Empilhadeirista', 'Tratorista'].map(funcao => {
+    const collaborators = tempoPorColaborador.filter(item => item.funcao === funcao);
+    return {
+      funcao,
+      total: collaborators.length,
+      ativos: collaborators.filter(item => latestSessionByCollaborator.get(item.nome)?.status === 'ATIVO').length,
+      pausados: collaborators.filter(item => latestSessionByCollaborator.get(item.nome)?.status === 'PAUSADO').length,
+      minutos: collaborators.reduce((total, item) => total + item.minutos, 0),
+    };
+  });
+  const viewingPhotoIndex = photos.findIndex(photo => photo.id === viewingPhotoId);
+  const viewingPhoto = viewingPhotoIndex >= 0 ? photos[viewingPhotoIndex] : null;
+  const operationStartDate = processo
+    ? new Date(processo.criado_em).toLocaleString('pt-BR', {
+        weekday: 'long',
+        day: '2-digit',
+        month: 'long',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      })
+    : null;
 
-  const elapsedProcMin = processo
-    ? Math.max(0, Math.round((nowMs - new Date(processo.criado_em).getTime()) / 60000))
-    : 0;
+  const persistCapturedPhoto = (
+    dataUrl: string,
+    timestamp: string,
+    location: string,
+    category: EvidenceCategory,
+    observation: string
+  ) => {
+    const photo: RuaPhoto = {
+      id: `foto-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      ownerKey: photoOwnerKey,
+      processoId: processo?.id ?? null,
+      dataUrl,
+      timestamp,
+      createdAt: Date.now(),
+      location,
+      rua,
+      category,
+      observation,
+    };
+    setPhotos(prev => [photo, ...prev]);
+    setPhotoError(null);
+    void saveRemoteEvidence(photo)
+      .then(() => saveLocalEvidence(photo).catch(() => undefined))
+      .catch(() => saveLocalEvidence(photo)
+        .then(() => setPhotoError('Foto salva apenas neste navegador; o banco central está indisponível.'))
+        .catch(() => setPhotoError('Não foi possível salvar a foto. Verifique a conexão e o espaço disponível.'))
+      );
+  };
 
   const handleCapturePhoto = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -88,10 +359,7 @@ export const RuaOverviewDrawer: React.FC<RuaOverviewDrawerProps> = ({
       const dataUrl = String(reader.result || '');
       const timestamp = new Date().toLocaleString('pt-BR');
       const savePhoto = (loc: string) => {
-        setPhotos(prev => [
-          { id: `foto-${Date.now()}`, dataUrl, timestamp, location: loc, rua },
-          ...prev,
-        ]);
+        persistCapturedPhoto(dataUrl, timestamp, loc, EVIDENCE_CATEGORIES[0], '');
       };
       if (navigator.geolocation) {
         navigator.geolocation.getCurrentPosition(
@@ -118,6 +386,110 @@ export const RuaOverviewDrawer: React.FC<RuaOverviewDrawerProps> = ({
     setNovoNome('');
   };
 
+  const beginCollaboratorEdit = (name: string) => {
+    const roleSuffix = name.match(/\s+\((?:Empilhadeirista|Tratorista|Operador de Prensa|Operador de Triagem)\)$/i)?.[0] ?? '';
+    setEditingCollaborator(name);
+    setEditedCollaboratorName(roleSuffix ? name.slice(0, -roleSuffix.length).trim() : name);
+    setCollaboratorError(null);
+  };
+
+  const saveCollaboratorName = (oldName: string) => {
+    const baseName = editedCollaboratorName.trim();
+    if (!baseName) {
+      setCollaboratorError('Informe o nome do colaborador.');
+      return;
+    }
+    const roleSuffix = oldName.match(/\s+\((?:Empilhadeirista|Tratorista|Operador de Prensa|Operador de Triagem)\)$/i)?.[0] ?? '';
+    const newName = `${baseName}${roleSuffix}`;
+    const duplicate = Array.from(latestSessionByCollaborator.keys()).some(
+      name => name.toLowerCase() === newName.toLowerCase() && name !== oldName
+    );
+    if (duplicate) {
+      setCollaboratorError('Já existe um colaborador com esse nome nesta operação.');
+      return;
+    }
+    onEditCollaborator(oldName, newName);
+    setEditingCollaborator(null);
+    setCollaboratorError(null);
+  };
+
+  const removeCollaborator = (name: string) => {
+    if (!window.confirm(`Remover ${name} da equipe? As horas já trabalhadas serão preservadas no relatório.`)) return;
+    onRemoveCollaborator(name);
+  };
+
+  const removePhoto = async (photo: RuaPhoto) => {
+    if (!window.confirm(`Excluir esta foto ${photo.category ? `(${photo.category})` : ''}?`)) return;
+    try {
+      await api.del(`/operations/evidence/${encodeURIComponent(photo.id)}`);
+      await deleteLocalEvidence(photo.id).catch(() => undefined);
+      setPhotos(current => current.filter(item => item.id !== photo.id));
+      setViewingPhotoId(current => current === photo.id ? null : current);
+      setPhotoError(null);
+    } catch {
+      setPhotoError('Não foi possível excluir esta foto. Tente novamente.');
+    }
+  };
+
+  const renderCollaboratorControls = (name: string) => editingCollaborator === name ? (
+    <div className="flex flex-wrap items-center justify-end gap-1.5">
+      <input
+        autoFocus
+        value={editedCollaboratorName}
+        onChange={event => setEditedCollaboratorName(event.target.value)}
+        onKeyDown={event => {
+          if (event.key === 'Enter') saveCollaboratorName(name);
+          if (event.key === 'Escape') setEditingCollaborator(null);
+        }}
+        aria-label={`Editar nome de ${name}`}
+        className="w-36 rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-xs text-white"
+      />
+      <button
+        type="button"
+        onClick={() => saveCollaboratorName(name)}
+        title="Salvar nome"
+        aria-label="Salvar nome do colaborador"
+        className="rounded-lg bg-emerald-600 p-2 text-white hover:bg-emerald-500"
+      >
+        <Check className="h-4 w-4" />
+      </button>
+      <button
+        type="button"
+        onClick={() => {
+          setEditingCollaborator(null);
+          setCollaboratorError(null);
+        }}
+        title="Cancelar edição"
+        aria-label="Cancelar edição do colaborador"
+        className="rounded-lg bg-slate-800 p-2 text-slate-300 hover:text-white"
+      >
+        <X className="h-4 w-4" />
+      </button>
+      {collaboratorError && <p className="w-full text-right text-[10px] text-rose-300">{collaboratorError}</p>}
+    </div>
+  ) : (
+    <div className="flex items-center gap-1">
+      <button
+        type="button"
+        onClick={() => beginCollaboratorEdit(name)}
+        title="Editar colaborador"
+        aria-label={`Editar colaborador ${name}`}
+        className="rounded-lg bg-slate-800 p-2 text-slate-300 hover:bg-slate-700 hover:text-white"
+      >
+        <Edit3 className="h-4 w-4" />
+      </button>
+      <button
+        type="button"
+        onClick={() => removeCollaborator(name)}
+        title="Remover da equipe"
+        aria-label={`Remover colaborador ${name} da equipe`}
+        className="rounded-lg bg-rose-950/60 p-2 text-rose-300 hover:bg-rose-900 hover:text-white"
+      >
+        <Trash2 className="h-4 w-4" />
+      </button>
+    </div>
+  );
+
   return (
     <div className="fixed inset-0 z-50 bg-slate-950 flex flex-col overflow-hidden">
       {/* Top Full-Screen Command Bar */}
@@ -142,12 +514,29 @@ export const RuaOverviewDrawer: React.FC<RuaOverviewDrawerProps> = ({
               <span className="px-2.5 py-0.5 rounded-full text-[11px] font-black bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">
                 {emExecucao.length} ativo(s)
               </span>
+              {processo && (
+                <span className={`px-2 py-0.5 rounded-full text-[10px] font-black ${
+                  processo.status === 'PAUSADO'
+                    ? 'bg-amber-500/20 text-amber-300 border border-amber-400/30'
+                    : 'bg-emerald-500/15 text-emerald-300 border border-emerald-400/20'
+                }`}>
+                  {processo.status === 'PAUSADO' ? 'OPERAÇÃO PAUSADA' : 'OPERAÇÃO EM EXECUÇÃO'}
+                </span>
+              )}
             </div>
             {processo ? (
-              <p className="text-xs text-emerald-300 mt-0.5">
-                Processo #{processo.numero_processo} • {processo.cliente_id} • Caçamba{' '}
-                {processo.cacamba} • {processo.material} ({processo.peso_kg.toLocaleString('pt-BR')} kg)
-              </p>
+              <div className="mt-0.5 space-y-0.5">
+                <p className="text-xs text-emerald-300">
+                  Processo #{processo.numero_processo} • Cliente: {processo.cliente_id} • Caçamba {processo.cacamba}
+                </p>
+                <p className="text-[11px] text-slate-300">
+                  {processo.material} • {processo.molhado ? 'Material molhado' : 'Material seco'} •{' '}
+                  {processo.peso_kg.toLocaleString('pt-BR')} kg
+                </p>
+                {operationStartDate && (
+                  <p className="text-[10px] capitalize text-slate-400">Iniciada em {operationStartDate}</p>
+                )}
+              </div>
             ) : (
               <p className="text-xs text-slate-400 mt-0.5">Nenhum processo ativo nesta rua</p>
             )}
@@ -158,7 +547,7 @@ export const RuaOverviewDrawer: React.FC<RuaOverviewDrawerProps> = ({
           {processo && (
             <div className="px-3.5 py-2 rounded-xl bg-slate-900 border border-slate-800 text-xs font-bold text-emerald-300 flex items-center gap-1.5">
               <Clock className="w-4 h-4" />
-              <span>Decorrido: {formatMinutesToHHMM(elapsedProcMin)}</span>
+              <span>Execução: {formatMinutesToHHMM(elapsedProcMin)}</span>
             </div>
           )}
 
@@ -171,6 +560,42 @@ export const RuaOverviewDrawer: React.FC<RuaOverviewDrawerProps> = ({
             <Camera className="w-4 h-4" />
             <span>Tirar Foto (Câmera)</span>
           </button>
+
+          {processo && (
+            <>
+              {processo.status === 'PAUSADO' ? (
+                <button
+                  type="button"
+                  onClick={onResumeOperation}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black"
+                >
+                  <Play className="w-4 h-4" />
+                  <span>Retomar Operação</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setPauseTarget({ id: null, nome: `Equipe da Rua ${rua}` })}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black"
+                >
+                  <PauseCircle className="w-4 h-4" />
+                  <span>Pausar Operação</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  if (window.confirm(`Finalizar a operação da Rua ${rua}?`)) {
+                    onFinalizeProcess();
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black"
+              >
+                <CheckCircle2 className="w-4 h-4" />
+                <span>Finalizar Operação</span>
+              </button>
+            </>
+          )}
 
           <button
             type="button"
@@ -284,14 +709,17 @@ export const RuaOverviewDrawer: React.FC<RuaOverviewDrawerProps> = ({
                           Tempo ativo: {formatMinutesToHHMM(netMin)}
                         </p>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => setPauseTarget({ id: a.id, nome: a.operador_nome })}
-                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black shadow-md"
-                      >
-                        <Pause className="w-4 h-4" />
-                        <span>PARAR HORA</span>
-                      </button>
+                      <div className="flex flex-wrap items-center justify-end gap-2">
+                        {renderCollaboratorControls(a.operador_nome)}
+                        <button
+                          type="button"
+                          onClick={() => setPauseTarget({ id: a.id, nome: a.operador_nome })}
+                          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black shadow-md"
+                        >
+                          <Pause className="w-4 h-4" />
+                          <span>PARAR HORA</span>
+                        </button>
+                      </div>
                     </div>
                   );
                 })}
@@ -326,17 +754,20 @@ export const RuaOverviewDrawer: React.FC<RuaOverviewDrawerProps> = ({
                           Motivo: {a.motivo_parada || 'Pausa operacional'}
                         </p>
                         <p className="text-[11px] text-slate-400 mt-0.5">
-                          Ocioso: {formatMinutesToHHMM(idleMin)}
+                          Parado há: {formatMinutesToHHMM(idleMin)}
                         </p>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => onResumeOperator(a.operador_nome)}
-                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black"
-                      >
-                        <Play className="w-4 h-4" />
-                        <span>Retomar Trabalho</span>
-                      </button>
+                      <div className="flex flex-wrap items-center gap-2">
+                        {renderCollaboratorControls(a.operador_nome)}
+                        <button
+                          type="button"
+                          onClick={() => onResumeOperator(a.operador_nome)}
+                          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black"
+                        >
+                          <Play className="w-4 h-4" />
+                          <span>Retomar Trabalho</span>
+                        </button>
+                      </div>
                     </div>
                   );
                 })}
@@ -345,28 +776,142 @@ export const RuaOverviewDrawer: React.FC<RuaOverviewDrawerProps> = ({
           </div>
         </div>
 
+        <section className="bg-slate-900/70 border border-sky-500/25 rounded-2xl p-5 space-y-4">
+          <div className="flex flex-wrap items-end justify-between gap-2">
+            <div>
+              <h4 className="text-xs font-extrabold uppercase tracking-wider text-sky-300">
+                Visão operacional da Rua {rua}
+              </h4>
+              <p className="text-[11px] text-slate-400 mt-1">
+                Tempo ativo da operação e tempo trabalhado por colaborador, sem contar pausas.
+              </p>
+            </div>
+            <div className="text-right">
+              <p className="text-[10px] font-bold uppercase text-slate-500">Rua em execução</p>
+              <p className="text-xl font-black text-white">{formatMinutesToHHMM(elapsedProcMin)}</p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3">
+              <p className="text-[10px] font-bold uppercase text-slate-500">Equipe da operação</p>
+              <p className="mt-1 text-lg font-black text-white">{sessionsByCollaborator.size}</p>
+              <p className="text-[10px] text-slate-400">colaborador(es) registrado(s)</p>
+            </div>
+            <div className="rounded-xl border border-emerald-500/20 bg-emerald-950/20 p-3">
+              <p className="text-[10px] font-bold uppercase text-emerald-400">Trabalhando agora</p>
+              <p className="mt-1 text-lg font-black text-white">{emExecucao.length}</p>
+              <p className="text-[10px] text-slate-400">colaborador(es) em execução</p>
+            </div>
+            <div className="rounded-xl border border-amber-500/20 bg-amber-950/20 p-3">
+              <p className="text-[10px] font-bold uppercase text-amber-400">Parados agora</p>
+              <p className="mt-1 text-lg font-black text-white">{emPausa.length}</p>
+              <p className="text-[10px] text-slate-400">colaborador(es) em pausa</p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
+            {roleSummaries.map(summary => (
+              <div key={summary.funcao} className="rounded-xl border border-slate-800 bg-slate-950/50 p-3">
+                <p className="text-xs font-black text-sky-300">{summary.funcao}</p>
+                <p className="mt-1 text-sm font-bold text-white">
+                  {summary.total} pessoa(s) • {formatMinutesToHHMM(summary.minutos)} trabalhados
+                </p>
+                <p className="text-[10px] text-slate-400">
+                  {summary.ativos} em execução • {summary.pausados} parado(s)
+                </p>
+              </div>
+            ))}
+          </div>
+
+          {tempoPorColaborador.length === 0 ? (
+            <p className="py-4 text-center text-xs text-slate-500">
+              As horas dos colaboradores aparecerão aqui quando iniciarem o trabalho.
+            </p>
+          ) : (
+            <div className="space-y-3" role="list" aria-label={`Tempo trabalhado por colaborador na Rua ${rua}`}>
+              {tempoPorColaborador.map(item => (
+                <div key={item.nome} role="listitem" className="grid grid-cols-[minmax(100px,1fr)_2fr_auto] items-center gap-3">
+                  <div className="min-w-0">
+                    <p className="truncate text-xs font-bold text-white">{item.nome}</p>
+                    <p className="text-[10px] text-slate-400">{item.funcao}</p>
+                  </div>
+                  <div
+                    className="h-2.5 overflow-hidden rounded-full bg-slate-800"
+                    role="progressbar"
+                    aria-label={`${item.nome}: ${Math.round(item.minutos)} minutos trabalhados`}
+                    aria-valuemin={0}
+                    aria-valuemax={Math.ceil(maxMinutosColaborador)}
+                    aria-valuenow={Math.round(item.minutos)}
+                  >
+                    <div
+                      className="h-full rounded-full bg-gradient-to-r from-sky-500 to-emerald-400 transition-[width]"
+                      style={{ width: `${Math.min(100, (item.minutos / maxMinutosColaborador) * 100)}%` }}
+                    />
+                  </div>
+                  <p className="whitespace-nowrap text-right text-xs font-black text-emerald-300">
+                    {Math.round(item.minutos)} min
+                    <span className="block text-[10px] font-medium text-slate-400">
+                      {formatMinutesToHHMM(item.minutos)}
+                    </span>
+                  </p>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
         {/* Camera Photos Section */}
-        {photos.length > 0 && (
-          <div className="bg-slate-900/70 border border-sky-500/25 rounded-2xl p-5 space-y-3">
+        <div className="bg-slate-900/70 border border-sky-500/25 rounded-2xl p-5 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <h4 className="text-xs font-extrabold uppercase tracking-wider text-sky-400">
-              📸 Registros Fotográficos da Rua {rua} (Câmera)
+              📸 Evidências da Rua {rua}{processo ? ` • Processo #${processo.numero_processo}` : ''}
             </h4>
+            <span className="text-[11px] text-slate-400">{photos.length} foto(s)</span>
+          </div>
+          {photoError && <p className="text-xs text-rose-300">{photoError}</p>}
+          {photos.length === 0 ? (
+            <p className="text-xs text-slate-500">Nenhuma evidência registrada para esta rua/processo.</p>
+          ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
               {photos.map(p => (
                 <div
                   key={p.id}
                   className="rounded-xl overflow-hidden border border-slate-800 bg-slate-950"
                 >
-                  <img src={p.dataUrl} alt={`Rua ${p.rua}`} className="w-full h-40 object-cover" />
+                  <img
+                    src={p.dataUrl}
+                    alt={`Evidência ${p.category ?? ''} da Rua ${p.rua}`}
+                    className="w-full h-40 object-cover"
+                  />
                   <div className="p-2.5 text-[11px] text-slate-300 space-y-0.5">
+                    <p className="font-black text-sky-300">{p.category ?? 'Evidência'}</p>
                     <p className="font-bold text-white">🕒 {p.timestamp}</p>
                     <p className="text-sky-300">📍 {p.location}</p>
+                    {p.observation && <p className="pt-1 text-slate-300">Obs.: {p.observation}</p>}
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setViewingPhotoId(p.id)}
+                        className="inline-flex items-center rounded-lg border border-sky-500/30 bg-sky-500/10 px-3 py-1.5 text-[11px] font-bold text-sky-200 hover:bg-sky-500/20"
+                      >
+                        Visualizar foto
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void removePhoto(p)}
+                        className="inline-flex items-center gap-1 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-1.5 text-[11px] font-bold text-rose-200 hover:bg-rose-500/20"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        Excluir foto
+                      </button>
+                    </div>
                   </div>
                 </div>
               ))}
             </div>
-          </div>
-        )}
+          )}
+        </div>
       </div>
 
       <PauseReasonModal
@@ -374,7 +919,8 @@ export const RuaOverviewDrawer: React.FC<RuaOverviewDrawerProps> = ({
         operadorNome={pauseTarget?.nome ?? ''}
         onSelectReason={(motivo) => {
           if (pauseTarget) {
-            onPauseOperator(pauseTarget.id, motivo);
+            if (pauseTarget.id) onPauseOperator(pauseTarget.id, motivo);
+            else onPauseOperation(motivo);
             setPauseTarget(null);
           }
         }}
@@ -384,14 +930,84 @@ export const RuaOverviewDrawer: React.FC<RuaOverviewDrawerProps> = ({
       <LiveCameraModal
         isOpen={cameraOpen}
         rua={rua}
-        onCapture={(dataUrl, timestamp, location) => {
-          setPhotos(prev => [
-            { id: `foto-${Date.now()}`, dataUrl, timestamp, location, rua },
-            ...prev,
-          ]);
+        onCapture={(dataUrl, timestamp, location, category, observation) => {
+          persistCapturedPhoto(dataUrl, timestamp, location, category, observation);
         }}
         onClose={() => setCameraOpen(false)}
       />
+
+      {viewingPhoto && (
+        <div
+          className="fixed inset-0 z-[80] flex items-center justify-center bg-black/90 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Visualização da evidência ${viewingPhoto.category ?? ''}`}
+          onClick={() => setViewingPhotoId(null)}
+        >
+          <div
+            className="flex max-h-[94vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-slate-700 bg-slate-950"
+            onClick={event => event.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-3 border-b border-slate-800 px-4 py-3">
+              <div>
+                <p className="text-sm font-black text-white">
+                  {viewingPhoto.category ?? 'Evidência'} • Rua {viewingPhoto.rua}
+                </p>
+                <p className="text-xs text-slate-400">
+                  {viewingPhoto.timestamp} • {viewingPhotoIndex + 1} de {photos.length}
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => void removePhoto(viewingPhoto)}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs font-bold text-rose-200 hover:bg-rose-500/20"
+                >
+                  <Trash2 className="h-4 w-4" />
+                  Excluir foto
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewingPhotoId(null)}
+                  aria-label="Fechar visualização"
+                  className="rounded-lg p-2 text-slate-300 hover:bg-slate-800 hover:text-white"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+            </div>
+            <div className="flex min-h-0 flex-1 items-center justify-center gap-2 bg-black p-2 sm:gap-4 sm:p-4">
+              <button
+                type="button"
+                disabled={viewingPhotoIndex <= 0}
+                onClick={() => setViewingPhotoId(photos[viewingPhotoIndex - 1]?.id ?? null)}
+                aria-label="Foto anterior"
+                className="rounded-lg p-2 text-white hover:bg-slate-800 disabled:opacity-30"
+              >
+                <ChevronLeft className="h-6 w-6" />
+              </button>
+              <img
+                src={viewingPhoto.dataUrl}
+                alt={`Visualização ampliada da evidência ${viewingPhoto.category ?? ''} da Rua ${viewingPhoto.rua}`}
+                className="max-h-[70vh] max-w-full object-contain"
+              />
+              <button
+                type="button"
+                disabled={viewingPhotoIndex >= photos.length - 1}
+                onClick={() => setViewingPhotoId(photos[viewingPhotoIndex + 1]?.id ?? null)}
+                aria-label="Próxima foto"
+                className="rounded-lg p-2 text-white hover:bg-slate-800 disabled:opacity-30"
+              >
+                <ChevronRight className="h-6 w-6" />
+              </button>
+            </div>
+            <div className="space-y-1 border-t border-slate-800 px-4 py-3 text-xs text-slate-300">
+              <p>📍 {viewingPhoto.location}</p>
+              {viewingPhoto.observation && <p>Observação: {viewingPhoto.observation}</p>}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

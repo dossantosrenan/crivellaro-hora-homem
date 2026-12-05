@@ -26,6 +26,7 @@ import {
 } from '../controllers/apontamentosController.js';
 import { getAnalyticsDashboard } from '../controllers/analyticsController.js';
 import importacaoRoutes from './importacaoRoutes.js';
+import operationalRoutes from './operationalRoutes.js';
 
 const router = Router();
 
@@ -65,5 +66,6 @@ router.get('/analytics/dashboard', getAnalyticsDashboard);
 
 // Importação em lote (Excel)
 router.use('/importacao', importacaoRoutes);
+router.use('/operations', operationalRoutes);
 
 export default router;

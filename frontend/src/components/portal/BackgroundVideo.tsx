@@ -8,10 +8,12 @@ export const BackgroundVideo: React.FC = () => {
         loop
         muted
         playsInline
-        className="w-full h-full object-cover opacity-90"
+        preload="auto"
+        aria-hidden="true"
+        className="w-full h-full object-cover opacity-100"
         src="/bg-video.mp4"
       />
-      <div className="absolute inset-0 bg-black/15" />
+      <div className="absolute inset-0 bg-black/5" />
     </div>
   );
 };

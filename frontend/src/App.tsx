@@ -13,7 +13,7 @@ import { AccessManagement } from './components/portal/AccessManagement';
 import { useAuthSession } from './hooks/useAuthSession';
 
 export function App() {
-  const { session, users, login, updateGalpao, logout, upsertUser } = useAuthSession();
+  const { session, users, loading, login, updateGalpao, logout, upsertUser } = useAuthSession();
   const [activeTab, setActiveTab] = useState<PortalTab>('inicio');
   const [emAndamentoCount, setEmAndamentoCount] = useState(0);
 
@@ -21,7 +21,11 @@ export function App() {
     <>
       <BackgroundVideo />
       <div className="relative z-10">
-        {!session ? (
+        {loading ? (
+          <div className="min-h-screen flex items-center justify-center bg-slate-950 text-sm font-semibold text-emerald-300">
+            Verificando sessão segura...
+          </div>
+        ) : !session ? (
           <LoginPortal onLogin={login} />
         ) : (
           <OperationalShell

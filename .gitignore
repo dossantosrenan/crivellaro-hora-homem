@@ -3,4 +3,7 @@ dist/
 .vite/
 *.log
 .env
+**/.env
+**/.env.*
+!**/.env.example
 backend/prisma/*.db-journal

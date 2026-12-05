@@ -4,7 +4,7 @@ import { UserAccount, UserPerfil } from '../../hooks/useAuthSession';
 
 interface AccessManagementProps {
   users: UserAccount[];
-  onSaveUser: (account: Omit<UserAccount, 'id'> & { id?: string }) => void;
+  onSaveUser: (account: Omit<UserAccount, 'id'> & { id?: string; senha?: string }) => Promise<void>;
 }
 
 const PERFIS: UserPerfil[] = ['Master', 'Supervisor', 'Operador', 'Auditoria'];
@@ -17,13 +17,14 @@ export const AccessManagement: React.FC<AccessManagementProps> = ({ users, onSav
   const [perfil, setPerfil] = useState<UserPerfil>('Operador');
   const [ativo, setAtivo] = useState(true);
   const [showNew, setShowNew] = useState(false);
+  const [error, setError] = useState('');
 
   const startEdit = (u: UserAccount) => {
     setShowNew(false);
     setEditingId(u.id);
     setNome(u.nome);
     setUsuario(u.usuario);
-    setSenha(u.senha);
+    setSenha('');
     setPerfil(u.perfil);
     setAtivo(u.ativo);
   };
@@ -33,24 +34,34 @@ export const AccessManagement: React.FC<AccessManagementProps> = ({ users, onSav
     setShowNew(true);
     setNome('');
     setUsuario('');
-    setSenha('123');
+    setSenha('');
     setPerfil('Operador');
     setAtivo(true);
   };
 
-  const handleSave = (e: React.FormEvent) => {
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!nome.trim() || !usuario.trim() || !senha.trim()) return;
-    onSaveUser({
-      id: editingId ?? undefined,
-      nome: nome.trim(),
-      usuario: usuario.trim(),
-      senha: senha.trim(),
-      perfil,
-      ativo,
-    });
-    setEditingId(null);
-    setShowNew(false);
+    if (!nome.trim() || !usuario.trim()) return;
+    if ((!editingId || senha) && senha.trim().length < 12) {
+      setError('A senha deve ter pelo menos 12 caracteres.');
+      return;
+    }
+    try {
+      await onSaveUser({
+        id: editingId ?? undefined,
+        nome: nome.trim(),
+        usuario: usuario.trim(),
+        ...(senha.trim() ? { senha: senha.trim() } : {}),
+        perfil,
+        ativo,
+      });
+      setEditingId(null);
+      setShowNew(false);
+      setSenha('');
+      setError('');
+    } catch (saveError) {
+      setError(saveError instanceof Error ? saveError.message : 'Não foi possível salvar o usuário.');
+    }
   };
 
   return (
@@ -104,11 +115,14 @@ export const AccessManagement: React.FC<AccessManagementProps> = ({ users, onSav
             <div>
               <label className="block text-xs font-bold text-slate-600 mb-1">Senha</label>
               <input
-                type="text"
+                type="password"
                 value={senha}
                 onChange={(e) => setSenha(e.target.value)}
                 className="w-full rounded-xl border border-slate-200 bg-[#F4F7F6] px-3 py-2 text-sm"
-                required
+                required={!editingId}
+                minLength={editingId ? 0 : 12}
+                autoComplete="new-password"
+                placeholder={editingId ? 'Vazio mantém a senha atual' : 'Mínimo de 12 caracteres'}
               />
             </div>
             <div>
@@ -137,6 +151,7 @@ export const AccessManagement: React.FC<AccessManagementProps> = ({ users, onSav
               </select>
             </div>
           </div>
+          {error && <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">{error}</p>}
           <div className="flex justify-end gap-2">
             <button
               type="button"

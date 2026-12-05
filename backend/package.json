@@ -9,19 +9,28 @@
     "start": "node dist/server.js",
     "test": "tsx --test src/domain/__tests__/sweepLineEngine.test.ts",
     "prisma:generate": "prisma generate",
+    "migrate:sqlite": "node prisma/migrate-sqlite.mjs",
     "prisma:push": "prisma db push",
     "prisma:seed": "tsx prisma/seed.ts"
   },
   "dependencies": {
     "@prisma/client": "^5.22.0",
+    "bcryptjs": "^3.0.3",
+    "cookie-parser": "^1.4.7",
     "cors": "^2.8.5",
     "crivellaro-hora-homem": "file:..",
+    "dotenv": "^18.0.10",
     "express": "^4.21.1",
+    "express-rate-limit": "^8.7.5",
+    "helmet": "^8.3.0",
+    "jsonwebtoken": "^9.0.3",
     "zod": "^3.23.8"
   },
   "devDependencies": {
+    "@types/cookie-parser": "^1.4.10",
     "@types/cors": "^2.8.17",
     "@types/express": "^5.0.0",
+    "@types/jsonwebtoken": "^9.0.10",
     "@types/node": "^22.9.0",
     "prisma": "^5.22.0",
     "tsx": "^4.19.2",

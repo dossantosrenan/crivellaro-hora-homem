@@ -1,23 +1,38 @@
+import 'dotenv/config';
 import express, { Request, Response, NextFunction } from 'express';
 import cors from 'cors';
+import cookieParser from 'cookie-parser';
+import helmet from 'helmet';
 import fs from 'node:fs';
 import path from 'node:path';
 import { ZodError } from 'zod';
 import routes from './routes/index.js';
 import gestaoAvancadaRoutes from './routes/gestaoAvancadaRoutes.js';
+import authRoutes from './routes/authRoutes.js';
+import { requireAuth } from './middleware/auth.js';
+import { ensureInitialAdministrator } from './lib/bootstrap.js';
+import { prisma } from './lib/prisma.js';
 
 const app = express();
 const PORT = process.env.PORT || 3001;
 
-app.use(cors());
-app.use(express.json());
+app.set('trust proxy', 1);
+app.use(helmet({ contentSecurityPolicy: false }));
+const allowedOrigins = (process.env.CORS_ORIGIN ?? 'http://localhost:5173,http://127.0.0.1:5173')
+  .split(',')
+  .map(origin => origin.trim())
+  .filter(Boolean);
+app.use(cors({ origin: allowedOrigins, credentials: true }));
+app.use(express.json({ limit: '6mb' }));
+app.use(cookieParser());
 
 app.get('/health', (_req, res) => {
   res.json({ status: 'ok', service: 'crivellaro-hora-homem-api' });
 });
 
-app.use('/api', routes);
-app.use('/api/avancado', gestaoAvancadaRoutes);
+app.use('/api/auth', authRoutes);
+app.use('/api', requireAuth, routes);
+app.use('/api/avancado', requireAuth, gestaoAvancadaRoutes);
 
 // Servir frontend estático em produção (SPA)
 const frontendDistCandidates = [
@@ -49,6 +64,15 @@ app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
   res.status(500).json({ error: message });
 });
 
-app.listen(PORT, () => {
-  console.log(`🚀 Crivellaro Telemetry API rodando na porta ${PORT}`);
+async function startServer() {
+  await prisma.$connect();
+  await ensureInitialAdministrator();
+  app.listen(PORT, () => {
+    console.log(`Crivellaro Telemetry API rodando na porta ${PORT}`);
+  });
+}
+
+startServer().catch(error => {
+  console.error('Falha ao iniciar a API:', error);
+  process.exit(1);
 });

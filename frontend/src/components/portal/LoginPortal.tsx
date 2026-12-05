@@ -14,7 +14,7 @@ import { Logo02 } from './Logo02';
 import { GalpaoOption } from '../../hooks/useAuthSession';
 
 interface LoginPortalProps {
-  onLogin: (usuario: string, senha: string, galpao: GalpaoOption) => { ok: boolean; error?: string };
+  onLogin: (usuario: string, senha: string, galpao: GalpaoOption) => Promise<{ ok: boolean; error?: string }>;
 }
 
 const CICLO_ETAPAS = [
@@ -31,13 +31,13 @@ export const LoginPortal: React.FC<LoginPortalProps> = ({ onLogin }) => {
   const [senha, setSenha] = useState('');
   const [erro, setErro] = useState('');
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!usuario.trim() || !senha.trim()) {
       setErro('Informe usuário e senha.');
       return;
     }
-    const res = onLogin(usuario.trim(), senha, 'G2 - Piloto');
+    const res = await onLogin(usuario.trim(), senha, 'G2 - Piloto');
     if (!res.ok) {
       setErro(res.error || 'Credenciais inválidas.');
       return;

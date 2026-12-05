@@ -3,7 +3,7 @@ generator client {
 }
 
 datasource db {
-  provider = "sqlite"
+  provider = "postgresql"
   url      = env("DATABASE_URL")
 }
 
@@ -103,4 +103,79 @@ model AuditLog {
 
   @@index([entidade, entidadeId])
   @@index([createdAt])
+}
+
+model UsuarioSistema {
+  id           String   @id @default(cuid())
+  nome         String
+  usuario      String   @unique
+  senhaHash    String
+  perfil       String   @default("Operador")
+  ativo        Boolean  @default(true)
+  ultimoAcesso DateTime?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([ativo, perfil])
+}
+
+model ProcessoOperacional {
+  id                   String   @id
+  numeroProcesso       String
+  cliente              String
+  cacamba              String
+  material             String
+  pesoKg               Float    @default(0)
+  rua                  String
+  molhado              Boolean  @default(false)
+  status               String   @default("EM_ANDAMENTO")
+  criadoEm             DateTime
+  finalizadoEm         DateTime?
+  tempoExecucaoMs      BigInt   @default(0)
+  execucaoIniciadaEm   DateTime?
+  pausadoEm            DateTime?
+  atualizadoPor        String?
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+  sessoes              SessaoOperador[]
+  evidencias           EvidenciaOperacional[]
+
+  @@index([rua, status])
+  @@index([numeroProcesso])
+  @@index([criadoEm, finalizadoEm])
+}
+
+model SessaoOperador {
+  id               String   @id
+  processoId       String
+  colaboradorNome  String
+  funcao           String   @default("Operador")
+  inicio           DateTime
+  fim              DateTime?
+  descontoAlmocoMin Int     @default(0)
+  status           String   @default("ATIVO")
+  motivoParada     String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+  processo         ProcessoOperacional @relation(fields: [processoId], references: [id], onDelete: Cascade)
+
+  @@index([processoId, colaboradorNome, inicio])
+  @@index([status, inicio, fim])
+}
+
+model EvidenciaOperacional {
+  id           String   @id
+  processoId   String?
+  rua          String
+  categoria    String
+  observacao   String   @default("")
+  imagem       Bytes    @db.ByteA
+  mimeType     String   @default("image/jpeg")
+  localizacao  String
+  capturadaEm  DateTime
+  createdAt    DateTime @default(now())
+  processo     ProcessoOperacional? @relation(fields: [processoId], references: [id], onDelete: SetNull)
+
+  @@index([processoId, capturadaEm])
+  @@index([rua, capturadaEm])
 }

@@ -1,4 +1,5 @@
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback, useEffect, useRef } from 'react';
+import { api } from '../api/client';
 import {
   ProcessoCacamba,
   AlocacaoOperador,
@@ -8,6 +9,13 @@ import {
 
 const PROCESSOS_KEY = 'crivellaro_hh_processos_v3';
 const ALOCACOES_KEY = 'crivellaro_hh_alocacoes_v3';
+
+type SyncStatus = 'conectando' | 'sincronizado' | 'somente-local' | 'sincronizando';
+
+interface OperationalSnapshot {
+  processos: ProcessoCacamba[];
+  alocacoes: AlocacaoOperador[];
+}
 
 function loadJson<T>(key: string, fallback: T): T {
   try {
@@ -25,23 +33,73 @@ export function useProcessSessions() {
   const [alocacoes, setAlocacoes] = useState<AlocacaoOperador[]>(() =>
     loadJson<AlocacaoOperador[]>(ALOCACOES_KEY, [])
   );
+  const [isReady, setIsReady] = useState(false);
+  const [syncStatus, setSyncStatus] = useState<SyncStatus>('conectando');
+  const syncQueue = useRef(Promise.resolve());
 
   useEffect(() => {
+    let active = true;
+    api.get<OperationalSnapshot>('/operations')
+      .then(snapshot => {
+        if (!active) return;
+        const localProcesses = loadJson<ProcessoCacamba[]>(PROCESSOS_KEY, []);
+        const localAllocations = loadJson<AlocacaoOperador[]>(ALOCACOES_KEY, []);
+        const remoteProcessIds = new Set(snapshot.processos.map(process => process.id));
+        const remoteAllocationIds = new Set(snapshot.alocacoes.map(allocation => allocation.id));
+        setProcessos([
+          ...snapshot.processos,
+          ...localProcesses.filter(process => !remoteProcessIds.has(process.id)),
+        ]);
+        setAlocacoes([
+          ...snapshot.alocacoes,
+          ...localAllocations.filter(allocation => !remoteAllocationIds.has(allocation.id)),
+        ]);
+        setSyncStatus('sincronizado');
+        setIsReady(true);
+      })
+      .catch(() => {
+        if (!active) return;
+        setSyncStatus('somente-local');
+        setIsReady(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!isReady) return;
     localStorage.setItem(PROCESSOS_KEY, JSON.stringify(processos));
-  }, [processos]);
-
-  useEffect(() => {
     localStorage.setItem(ALOCACOES_KEY, JSON.stringify(alocacoes));
-  }, [alocacoes]);
+
+    const timer = window.setTimeout(() => {
+      setSyncStatus('sincronizando');
+      syncQueue.current = syncQueue.current
+        .catch(() => undefined)
+        .then(() => api.put('/operations/snapshot', { processos, alocacoes }))
+        .then(() => setSyncStatus('sincronizado'))
+        .catch(() => setSyncStatus('somente-local'));
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [isReady, processos, alocacoes]);
 
   const createProcesso = useCallback(
-    (input: Omit<ProcessoCacamba, 'id' | 'status' | 'criado_em' | 'finalizado_em'>) => {
+    (
+      input: Omit<
+        ProcessoCacamba,
+        'id' | 'status' | 'criado_em' | 'finalizado_em' | 'tempo_execucao_ms' | 'execucao_iniciada_em' | 'pausado_em'
+      >
+    ) => {
+      const now = new Date().toISOString();
       const novo: ProcessoCacamba = {
         ...input,
         id: `proc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         status: 'EM_ANDAMENTO',
-        criado_em: new Date().toISOString(),
+        criado_em: now,
         finalizado_em: null,
+        tempo_execucao_ms: 0,
+        execucao_iniciada_em: now,
+        pausado_em: null,
       };
       setProcessos(prev => [novo, ...prev]);
       return novo;
@@ -116,6 +174,84 @@ export function useProcessSessions() {
     []
   );
 
+  const renameCollaborator = useCallback((processId: string, oldName: string, newName: string) => {
+    const normalizedOldName = oldName.trim().toLowerCase();
+    setAlocacoes(prev => prev.map(alocacao =>
+      alocacao.processo_id === processId && alocacao.operador_nome.trim().toLowerCase() === normalizedOldName
+        ? { ...alocacao, operador_nome: newName.trim() }
+        : alocacao
+    ));
+  }, []);
+
+  const removeCollaborator = useCallback((processId: string, collaboratorName: string) => {
+    const now = new Date().toISOString();
+    const normalizedName = collaboratorName.trim().toLowerCase();
+    setAlocacoes(prev => {
+      const sessions = prev.filter(alocacao =>
+        alocacao.processo_id === processId && alocacao.operador_nome.trim().toLowerCase() === normalizedName
+      );
+      const latestSession = sessions.reduce<AlocacaoOperador | null>((latest, session) =>
+        !latest || new Date(session.data_hora_inicio).getTime() > new Date(latest.data_hora_inicio).getTime()
+          ? session
+          : latest,
+      null);
+      if (!latestSession) return prev;
+
+      return prev.map(alocacao => alocacao.id === latestSession.id
+        ? {
+            ...alocacao,
+            data_hora_fim: alocacao.data_hora_fim ?? now,
+            status: 'FINALIZADO',
+            motivo_parada: 'Removido da equipe',
+          }
+        : alocacao
+      );
+    });
+  }, []);
+
+  const pauseProcesso = useCallback((processoId: string, motivo: string) => {
+    const now = new Date().toISOString();
+    const nowMs = new Date(now).getTime();
+
+    setProcessos(prev => prev.map(processo => {
+      if (processo.id !== processoId || processo.status !== 'EM_ANDAMENTO') return processo;
+      const segmentStart = new Date(processo.execucao_iniciada_em ?? processo.criado_em).getTime();
+      const segmentMs = Number.isFinite(segmentStart) ? Math.max(0, nowMs - segmentStart) : 0;
+      return {
+        ...processo,
+        status: 'PAUSADO',
+        tempo_execucao_ms: (processo.tempo_execucao_ms ?? 0) + segmentMs,
+        execucao_iniciada_em: null,
+        pausado_em: now,
+      };
+    }));
+
+    setAlocacoes(prev => prev.map(alocacao =>
+      alocacao.processo_id === processoId && alocacao.status === 'ATIVO'
+        ? {
+            ...alocacao,
+            data_hora_fim: now,
+            status: 'PAUSADO',
+            motivo_parada: motivo,
+          }
+        : alocacao
+    ));
+  }, []);
+
+  const resumeProcesso = useCallback((processoId: string) => {
+    const now = new Date().toISOString();
+    setProcessos(prev => prev.map(processo =>
+      processo.id === processoId && processo.status === 'PAUSADO'
+        ? {
+            ...processo,
+            status: 'EM_ANDAMENTO',
+            execucao_iniciada_em: now,
+            pausado_em: null,
+          }
+        : processo
+    ));
+  }, []);
+
   const updateSessionManual = useCallback(
     (
       alocacaoId: string,
@@ -123,22 +259,30 @@ export function useProcessSessions() {
     ) => {
       setAlocacoes(prev => prev.map(a => (a.id === alocacaoId ? { ...a, ...patch } : a)));
     },
-    []
+    [alocacoes]
   );
 
   const finalizeProcesso = useCallback(
     (processoId: string, pesoKg?: number): ProcessClosingReport | null => {
       const now = new Date().toISOString();
+      const nowMs = new Date(now).getTime();
       let finalizedProc: ProcessoCacamba | null = null;
 
       setProcessos(prev =>
         prev.map(p => {
           if (p.id !== processoId) return p;
+          const segmentStart = new Date(p.execucao_iniciada_em ?? p.criado_em).getTime();
+          const segmentMs = p.status === 'EM_ANDAMENTO' && Number.isFinite(segmentStart)
+            ? Math.max(0, nowMs - segmentStart)
+            : 0;
           finalizedProc = {
             ...p,
             peso_kg: pesoKg !== undefined ? pesoKg : p.peso_kg,
             status: 'FINALIZADO',
             finalizado_em: now,
+            tempo_execucao_ms: (p.tempo_execucao_ms ?? 0) + segmentMs,
+            execucao_iniciada_em: null,
+            pausado_em: null,
           };
           return finalizedProc;
         })
@@ -156,8 +300,7 @@ export function useProcessSessions() {
       );
       setAlocacoes(updatedAlocs);
 
-      const targetProc =
-        finalizedProc ?? processos.find(p => p.id === processoId) ?? null;
+      const targetProc = finalizedProc ?? processos.find(p => p.id === processoId) ?? null;
       if (!targetProc) return null;
       return generateProcessClosingReport(
         { ...targetProc, status: 'FINALIZADO', finalizado_em: now, peso_kg: pesoKg ?? targetProc.peso_kg },
@@ -170,10 +313,16 @@ export function useProcessSessions() {
   return {
     processos,
     alocacoes,
+    isReady,
+    syncStatus,
     createProcesso,
     findActiveAllocation,
     addOperatorToProcess,
     stopOperatorSession,
+    renameCollaborator,
+    removeCollaborator,
+    pauseProcesso,
+    resumeProcesso,
     updateSessionManual,
     finalizeProcesso,
   };

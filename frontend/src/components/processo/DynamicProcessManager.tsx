@@ -11,7 +11,9 @@ import {
   Building2,
   Droplets,
   UserPlus,
+  Download,
 } from 'lucide-react';
+import { api } from '../../api/client';
 import {
   CLIENTES_OFICIAIS,
   MATERIAIS_DESTAQUE,
@@ -27,14 +29,54 @@ import { useProcessSessions } from '../../hooks/useProcessSessions';
 import { ProcessClosingModal } from './ProcessClosingModal';
 import { RuaOverviewDrawer } from '../../features/patio-overview/RuaOverviewDrawer';
 
+interface OperationalReportExport {
+  resumo: {
+    processos: number;
+    colaboradores: number;
+    peso_kg: number;
+    total_hh_min: number;
+    produtividade_kg_por_hh: number;
+  };
+  processos: Array<{
+    processo: {
+      numero_processo: string;
+      cliente: string;
+      cacamba: string;
+      material: string;
+      peso_kg: number;
+      rua: string;
+      molhado: boolean;
+      status: string;
+      iniciado_em: string;
+      finalizado_em: string | null;
+    };
+    tempo_execucao_rua_min: number;
+    total_hh_min: number;
+    produtividade_kg_por_hh: number;
+    evidencias: number;
+    colaboradores: Array<{
+      nome: string;
+      funcao: string;
+      minutos: number;
+      motivos_parada: string[];
+    }>;
+  }>;
+}
+
 export const DynamicProcessManager: React.FC = () => {
   const {
     processos,
     alocacoes,
+    isReady,
+    syncStatus,
     createProcesso,
     findActiveAllocation,
     addOperatorToProcess,
     stopOperatorSession,
+    renameCollaborator,
+    removeCollaborator,
+    pauseProcesso,
+    resumeProcesso,
     updateSessionManual,
     finalizeProcesso,
   } = useProcessSessions();
@@ -73,6 +115,8 @@ export const DynamicProcessManager: React.FC = () => {
   // Closing report modal
   const [closingReport, setClosingReport] = useState<ProcessClosingReport | null>(null);
   const [drawerRua, setDrawerRua] = useState<string | null>(null);
+  const [reportLoading, setReportLoading] = useState(false);
+  const [reportError, setReportError] = useState<string | null>(null);
 
   const filteredClientes = useMemo(() => {
     const q = clienteSearch.trim().toLowerCase();
@@ -165,9 +209,110 @@ export const DynamicProcessManager: React.FC = () => {
     () => (selectedProcesso ? alocacoes.filter(a => a.processo_id === selectedProcesso.id) : []),
     [alocacoes, selectedProcesso]
   );
+  const drawerProcess = activeProcessos.find(p => p.rua === drawerRua) ?? null;
+  const drawerAlocacoes = drawerProcess
+    ? alocacoes.filter(a => a.processo_id === drawerProcess.id)
+    : [];
+
+  const exportOperationalReport = async () => {
+    setReportLoading(true);
+    setReportError(null);
+    try {
+      const report = await api.get<OperationalReportExport>('/operations/report');
+      const rows: Array<Array<string | number>> = [
+        ['RELATÓRIO OPERACIONAL CRIVELLARO'],
+        ['Gerado em', new Date().toLocaleString('pt-BR')],
+        ['Processos', report.resumo.processos],
+        ['Colaboradores', report.resumo.colaboradores],
+        ['Peso total (kg)', report.resumo.peso_kg],
+        ['HH total (min)', report.resumo.total_hh_min],
+        ['Produtividade geral (kg/HH)', report.resumo.produtividade_kg_por_hh],
+        [],
+        [
+          'Rua', 'Processo', 'Cliente', 'Caçamba', 'Material', 'Condição', 'Peso (kg)', 'Status',
+          'Início', 'Finalização', 'Execução da rua (min)', 'Total HH (min)', 'Produtividade (kg/HH)',
+          'Evidências', 'Colaborador', 'Função', 'Minutos trabalhados', 'Motivos de parada',
+        ],
+      ];
+      for (const item of report.processos) {
+        const process = item.processo;
+        const rowsForProcess = item.colaboradores.length > 0 ? item.colaboradores : [null];
+        for (const collaborator of rowsForProcess) {
+          rows.push([
+            process.rua,
+            process.numero_processo,
+            process.cliente,
+            process.cacamba,
+            process.material,
+            process.molhado ? 'Molhado' : 'Seco',
+            process.peso_kg,
+            process.status,
+            new Date(process.iniciado_em).toLocaleString('pt-BR'),
+            process.finalizado_em ? new Date(process.finalizado_em).toLocaleString('pt-BR') : 'Em andamento',
+            item.tempo_execucao_rua_min,
+            item.total_hh_min,
+            item.produtividade_kg_por_hh,
+            item.evidencias,
+            collaborator?.nome ?? '',
+            collaborator?.funcao ?? '',
+            collaborator?.minutos ?? 0,
+            collaborator?.motivos_parada.join(', ') ?? '',
+          ]);
+        }
+      }
+
+      const csv = `\uFEFF${rows.map(row => row.map(value => `"${String(value).replace(/"/g, '""')}"`).join(';')).join('\r\n')}`;
+      const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `relatorio-operacional-${new Date().toISOString().slice(0, 10)}.csv`;
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (error) {
+      setReportError(error instanceof Error ? error.message : 'Não foi possível gerar o relatório.');
+    } finally {
+      setReportLoading(false);
+    }
+  };
+
+  if (!isReady) {
+    return (
+      <div className="rounded-xl border border-sky-500/25 bg-slate-950/70 p-6 text-sm font-semibold text-sky-200">
+        Conectando ao banco central e carregando operações...
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
+      <div
+        role="status"
+        className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-2 text-xs font-semibold ${
+          syncStatus === 'sincronizado'
+            ? 'border-emerald-500/25 bg-emerald-950/30 text-emerald-200'
+            : syncStatus === 'sincronizando'
+            ? 'border-sky-500/25 bg-sky-950/30 text-sky-200'
+            : 'border-amber-500/30 bg-amber-950/30 text-amber-100'
+        }`}
+      >
+        <span>
+          {syncStatus === 'sincronizado'
+            ? 'Dados sincronizados com o banco central.'
+            : syncStatus === 'sincronizando'
+            ? 'Salvando alterações no banco central...'
+            : 'Banco central indisponível. Alterações ficam apenas neste navegador até a reconexão.'}
+        </span>
+        <button
+          type="button"
+          disabled={reportLoading || syncStatus !== 'sincronizado'}
+          onClick={exportOperationalReport}
+          className="inline-flex items-center gap-1.5 rounded-lg border border-sky-400/30 bg-sky-500/10 px-3 py-1.5 text-xs font-bold text-sky-100 hover:bg-sky-500/20 disabled:cursor-not-allowed disabled:opacity-40"
+        >
+          <Download className="h-4 w-4" />
+          {reportLoading ? 'Gerando...' : 'Baixar relatório completo'}
+        </button>
+      </div>
+      {reportError && <p className="text-xs text-rose-300">{reportError}</p>}
       {/* Anti-Duplicity Transfer Alert */}
       {transferPrompt && (
         <div className="bg-amber-500/15 border border-amber-400/50 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
@@ -624,22 +769,37 @@ export const DynamicProcessManager: React.FC = () => {
       <RuaOverviewDrawer
         isOpen={Boolean(drawerRua)}
         rua={drawerRua || '2.01'}
-        processo={
-          activeProcessos.find(p => p.rua === drawerRua) ?? null
-        }
-        alocacoes={alocacoes.filter(a => a.rua === drawerRua)}
+        processo={drawerProcess}
+        alocacoes={drawerAlocacoes}
         onClose={() => setDrawerRua(null)}
         onPauseOperator={(id, motivo) => stopOperatorSession(id, motivo, 'PAUSADO')}
+        onPauseOperation={(motivo) => {
+          if (drawerProcess) pauseProcesso(drawerProcess.id, motivo);
+        }}
+        onResumeOperation={() => {
+          if (drawerProcess) resumeProcesso(drawerProcess.id);
+        }}
+        onFinalizeProcess={() => {
+          if (!drawerProcess) return;
+          const report = finalizeProcesso(drawerProcess.id);
+          setDrawerRua(null);
+          if (report) setClosingReport(report);
+        }}
         onResumeOperator={(operadorNome) => {
-          const targetProc = activeProcessos.find(p => p.rua === drawerRua);
-          if (targetProc && drawerRua) {
-            addOperatorToProcess(targetProc.id, drawerRua, operadorNome, 0, true);
+          if (drawerProcess && drawerRua) {
+            resumeProcesso(drawerProcess.id);
+            addOperatorToProcess(drawerProcess.id, drawerRua, operadorNome, 0, true);
           }
         }}
+        onEditCollaborator={(oldName, newName) => {
+          if (drawerProcess) renameCollaborator(drawerProcess.id, oldName, newName);
+        }}
+        onRemoveCollaborator={(collaboratorName) => {
+          if (drawerProcess) removeCollaborator(drawerProcess.id, collaboratorName);
+        }}
         onAddOperator={(operadorNome) => {
-          const targetProc = activeProcessos.find(p => p.rua === drawerRua);
-          if (targetProc && drawerRua) {
-            addOperatorToProcess(targetProc.id, drawerRua, operadorNome, 0, true);
+          if (drawerProcess && drawerRua) {
+            addOperatorToProcess(drawerProcess.id, drawerRua, operadorNome, 0, true);
           }
         }}
       />

@@ -3,12 +3,18 @@ const API_BASE = '/api';
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
   const res = await fetch(`${API_BASE}${path}`, {
     headers: { 'Content-Type': 'application/json' },
+    credentials: 'same-origin',
     ...options,
   });
   if (!res.ok) {
-    const err = await res.json().catch(() => ({ error: 'Erro na requisição' }));
-    throw new Error(err.error || `HTTP ${res.status}`);
+    const err = await res.json().catch(() => null);
+    if (typeof err?.error === 'string') throw new Error(err.error);
+    if (res.status >= 500) {
+      throw new Error(`API indisponível (HTTP ${res.status}). Confira se o serviço e o banco estão ativos.`);
+    }
+    throw new Error(`Falha na requisição (HTTP ${res.status}). Atualize a aplicação publicada.`);
   }
+  if (res.status === 204) return undefined as T;
   return res.json();
 }
 

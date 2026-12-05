@@ -1,10 +1,25 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Camera, X, AlertCircle } from 'lucide-react';
+import { Camera, X, AlertCircle, Save, RotateCcw } from 'lucide-react';
+
+export const EVIDENCE_CATEGORIES = ['CDR', 'BALANÇA', 'CAÇAMBA'] as const;
+export type EvidenceCategory = (typeof EVIDENCE_CATEGORIES)[number];
+
+interface PendingPhoto {
+  dataUrl: string;
+  timestamp: string;
+  location: string;
+}
 
 interface LiveCameraModalProps {
   isOpen: boolean;
   rua: string;
-  onCapture: (dataUrl: string, timestamp: string, location: string) => void;
+  onCapture: (
+    dataUrl: string,
+    timestamp: string,
+    location: string,
+    category: EvidenceCategory,
+    observation: string
+  ) => void;
   onClose: () => void;
 }
 
@@ -17,10 +32,16 @@ export const LiveCameraModal: React.FC<LiveCameraModalProps> = ({
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [category, setCategory] = useState<EvidenceCategory>(EVIDENCE_CATEGORIES[0]);
+  const [observation, setObservation] = useState('');
+  const [pendingPhoto, setPendingPhoto] = useState<PendingPhoto | null>(null);
 
   useEffect(() => {
     if (!isOpen) return;
     setError(null);
+    setCategory(EVIDENCE_CATEGORIES[0]);
+    setObservation('');
+    setPendingPhoto(null);
     let active = true;
 
     navigator.mediaDevices
@@ -76,8 +97,11 @@ export const LiveCameraModal: React.FC<LiveCameraModalProps> = ({
       ctx.font = '14px sans-serif';
       ctx.fillText(`LOCAL: ${loc}`, 16, canvas.height - 10);
 
-      onCapture(canvas.toDataURL('image/jpeg', 0.9), timestamp, loc);
-      onClose();
+      setPendingPhoto({
+        dataUrl: canvas.toDataURL('image/jpeg', 0.9),
+        timestamp,
+        location: loc,
+      });
     };
 
     if (navigator.geolocation) {
@@ -91,9 +115,22 @@ export const LiveCameraModal: React.FC<LiveCameraModalProps> = ({
     }
   };
 
+  const handleSaveEvidence = () => {
+    if (!pendingPhoto) return;
+    onCapture(
+      pendingPhoto.dataUrl,
+      pendingPhoto.timestamp,
+      pendingPhoto.location,
+      category,
+      observation.trim()
+    );
+    setPendingPhoto(null);
+    setObservation('');
+  };
+
   return (
     <div className="fixed inset-0 z-[70] bg-black/85 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="bg-slate-950 border border-sky-500/40 rounded-3xl max-w-xl w-full overflow-hidden shadow-2xl">
+      <div className="bg-slate-950 border border-sky-500/40 rounded-3xl max-w-xl w-full max-h-[90vh] overflow-y-auto shadow-2xl">
         <div className="px-5 py-3.5 bg-slate-900 border-b border-slate-800 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Camera className="w-5 h-5 text-sky-400" />
@@ -111,11 +148,30 @@ export const LiveCameraModal: React.FC<LiveCameraModalProps> = ({
         </div>
 
         <div className="p-4 space-y-4">
+          <label className="block space-y-1.5">
+            <span className="text-xs font-bold text-slate-300">Tipo de evidência</span>
+            <select
+              value={category}
+              onChange={event => setCategory(event.target.value as EvidenceCategory)}
+              className="w-full px-3 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white focus:outline-none focus:border-sky-400"
+            >
+              {EVIDENCE_CATEGORIES.map(option => (
+                <option key={option} value={option}>{option}</option>
+              ))}
+            </select>
+          </label>
+
           {error ? (
             <div className="p-4 rounded-xl bg-rose-500/15 border border-rose-500/40 text-xs text-rose-200 flex items-center gap-2">
               <AlertCircle className="w-5 h-5 shrink-0" />
               <span>{error}</span>
             </div>
+          ) : pendingPhoto ? (
+            <img
+              src={pendingPhoto.dataUrl}
+              alt={`Prévia da evidência ${category} da Rua ${rua}`}
+              className="w-full rounded-2xl bg-black aspect-video object-contain"
+            />
           ) : (
             <video
               ref={videoRef}
@@ -126,6 +182,19 @@ export const LiveCameraModal: React.FC<LiveCameraModalProps> = ({
             />
           )}
 
+          {pendingPhoto && (
+            <label className="block space-y-1.5">
+              <span className="text-xs font-bold text-slate-300">Observações do processo</span>
+              <textarea
+                value={observation}
+                onChange={event => setObservation(event.target.value)}
+                placeholder="Digite uma observação sobre esta evidência..."
+                rows={3}
+                className="w-full resize-y px-3 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-sky-400"
+              />
+            </label>
+          )}
+
           <div className="flex justify-end gap-2">
             <button
               type="button"
@@ -134,7 +203,7 @@ export const LiveCameraModal: React.FC<LiveCameraModalProps> = ({
             >
               Cancelar
             </button>
-            {!error && (
+            {!error && !pendingPhoto && (
               <button
                 type="button"
                 onClick={handleTakePhoto}
@@ -143,6 +212,26 @@ export const LiveCameraModal: React.FC<LiveCameraModalProps> = ({
                 <Camera className="w-4 h-4" />
                 <span>Capturar Evidência</span>
               </button>
+            )}
+            {pendingPhoto && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setPendingPhoto(null)}
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-800 text-slate-300 text-xs font-bold"
+                >
+                  <RotateCcw className="w-4 h-4" />
+                  <span>Tirar outra</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSaveEvidence}
+                  className="inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-black"
+                >
+                  <Save className="w-4 h-4" />
+                  <span>Salvar evidência</span>
+                </button>
+              </>
             )}
           </div>
         </div>

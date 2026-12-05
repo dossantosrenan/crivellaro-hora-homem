@@ -40,6 +40,7 @@ export const MOTIVOS_PARADA = [
   'Almoço',
   'Falta de material',
   'Manutenção',
+  'Parada Técnica',
   'Pausa operacional',
   'Fim de expediente',
 ] as const;
@@ -59,6 +60,9 @@ export interface ProcessoCacamba {
   status: ProcessoStatus;
   criado_em: string;
   finalizado_em: string | null;
+  tempo_execucao_ms?: number;
+  execucao_iniciada_em?: string | null;
+  pausado_em?: string | null;
 }
 
 export interface AlocacaoOperador {
@@ -108,6 +112,24 @@ export function calcSessionNetMinutes(aloc: AlocacaoOperador, nowIso?: string): 
   if (Number.isNaN(start) || Number.isNaN(end) || end <= start) return 0;
   const grossMin = (end - start) / 60000;
   return Math.max(0, grossMin - (aloc.desconto_almoco_min || 0));
+}
+
+export function calcProcessActiveMinutes(processo: ProcessoCacamba, nowIso?: string): number {
+  const accumulatedMs = Math.max(0, processo.tempo_execucao_ms ?? 0);
+  if (processo.status !== 'EM_ANDAMENTO') return Math.round(accumulatedMs / 60000);
+
+  const start = new Date(processo.execucao_iniciada_em ?? processo.criado_em).getTime();
+  const end = new Date(nowIso ?? new Date().toISOString()).getTime();
+  const currentSegmentMs = Number.isFinite(start) && Number.isFinite(end) && end > start
+    ? end - start
+    : 0;
+  return Math.round((accumulatedMs + currentSegmentMs) / 60000);
+}
+
+export function getCollaboratorRole(name: string): string {
+  if (/\bempilhadeirista\b/i.test(name)) return 'Empilhadeirista';
+  if (/\btratorista\b/i.test(name)) return 'Tratorista';
+  return 'Operador';
 }
 
 export function generateProcessClosingReport(

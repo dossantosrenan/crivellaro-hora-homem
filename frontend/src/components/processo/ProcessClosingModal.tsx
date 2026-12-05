@@ -1,5 +1,5 @@
 import React from 'react';
-import { X, Clock, Users, Scale, CheckCircle2 } from 'lucide-react';
+import { X, Clock, Users, Scale, CheckCircle2, TrendingUp, Award } from 'lucide-react';
 import { ProcessClosingReport } from '../../services/sessionAllocationEngine';
 
 interface ProcessClosingModalProps {
@@ -11,6 +11,13 @@ export const ProcessClosingModal: React.FC<ProcessClosingModalProps> = ({ report
   if (!report) return null;
 
   const { processo, duracao_formatada, total_hh_formatado, total_colaboradores, colaboradores } = report;
+  const maiorParticipacao = colaboradores[0];
+  const produtividadeKgPorHH = report.total_hh_min > 0
+    ? processo.peso_kg / (report.total_hh_min / 60)
+    : 0;
+  const produtividadeFormatada = produtividadeKgPorHH.toLocaleString('pt-BR', {
+    maximumFractionDigits: 1,
+  });
 
   return (
     <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
@@ -39,7 +46,7 @@ export const ProcessClosingModal: React.FC<ProcessClosingModalProps> = ({ report
 
         {/* Summary Cards */}
         <div className="p-6 space-y-5 overflow-y-auto">
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
             <div className="bg-slate-900/80 border border-slate-800 rounded-2xl p-4">
               <div className="flex items-center justify-between text-xs font-bold text-slate-400 uppercase">
                 <span>Duração vs. HH Investida</span>
@@ -47,6 +54,21 @@ export const ProcessClosingModal: React.FC<ProcessClosingModalProps> = ({ report
               </div>
               <p className="text-xl font-black text-white mt-1.5">{total_hh_formatado} HH</p>
               <p className="text-xs text-slate-400 mt-0.5">Duração relógio: {duracao_formatada}</p>
+            </div>
+
+            <div className="bg-slate-900/80 border border-slate-800 rounded-2xl p-4">
+              <div className="flex items-center justify-between text-xs font-bold text-slate-400 uppercase">
+                <span>Maior HH individual</span>
+                <Award className="w-4 h-4 text-amber-400" />
+              </div>
+              <p className="text-lg font-black text-white mt-1.5 truncate">
+                {maiorParticipacao?.operador_nome ?? 'Sem colaboradores'}
+              </p>
+              <p className="text-xs text-slate-400 mt-0.5">
+                {maiorParticipacao
+                  ? `${maiorParticipacao.horas_formatadas} • ${maiorParticipacao.percentual_tempo}% das HH`
+                  : 'Nenhuma sessão registrada'}
+              </p>
             </div>
 
             <div className="bg-slate-900/80 border border-slate-800 rounded-2xl p-4">
@@ -68,6 +90,15 @@ export const ProcessClosingModal: React.FC<ProcessClosingModalProps> = ({ report
                 {processo.molhado ? 'Material Molhado' : 'Material Seco'}
               </p>
             </div>
+
+            <div className="bg-slate-900/80 border border-slate-800 rounded-2xl p-4">
+              <div className="flex items-center justify-between text-xs font-bold text-slate-400 uppercase">
+                <span>Produtividade da rua</span>
+                <TrendingUp className="w-4 h-4 text-emerald-400" />
+              </div>
+              <p className="text-xl font-black text-white mt-1.5">{produtividadeFormatada} kg/HH</p>
+              <p className="text-xs text-slate-400 mt-0.5">Produção total por hora-homem investida</p>
+            </div>
           </div>
 
           {/* Detailed Table */}
@@ -78,9 +109,9 @@ export const ProcessClosingModal: React.FC<ProcessClosingModalProps> = ({ report
                   <th className="px-4 py-3">Colaborador</th>
                   <th className="px-4 py-3 text-center">Sessões</th>
                   <th className="px-4 py-3">Motivos de Parada</th>
-                  <th className="px-4 py-3 text-right">Horas Líquidas</th>
+                  <th className="px-4 py-3 text-right">HH Individual</th>
                   <th className="px-4 py-3 text-right">% Tempo</th>
-                  <th className="px-4 py-3 text-right">Produção (kg)</th>
+                  <th className="px-4 py-3 text-right">Kg no Rateio</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/80 bg-slate-950/60">
@@ -103,6 +134,9 @@ export const ProcessClosingModal: React.FC<ProcessClosingModalProps> = ({ report
               </tbody>
             </table>
           </div>
+          <p className="text-[11px] text-slate-500">
+            Os kg por colaborador são rateados proporcionalmente às HH; não representam medição individual de produção.
+          </p>
         </div>
       </div>
     </div>
