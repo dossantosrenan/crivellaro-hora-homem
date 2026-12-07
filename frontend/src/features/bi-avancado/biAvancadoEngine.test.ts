@@ -94,3 +94,8 @@ test('CSV tem cabeçalho e uma linha por colaborador', () => {
   assert.equal(linhas.length, 1 + r.colaboradores.length);
   assert.match(linhas[0], /Colaborador;Funções/);
 });
+
+test('kg por cliente + material do maior para o menor com % do total', () => {
+  const r = relatorioBI(processos, alocacoes, base);
+  assert.deepEqual(r.kgClienteMaterial.map(x => [x.material, x.kg, x.pct]), [['PLÁSTICO', 1200, 66.7], ['PAPELÃO', 600, 33.3]]);
+});

@@ -110,6 +110,8 @@ export interface RelatorioBI {
   pizza: { hhPorGalpao: Fatia[]; hhPorFuncao: Fatia[]; hhPorTurno: Fatia[]; paradoPorMotivo: Fatia[]; kgPorMaterial: Fatia[] };
   ranking: { hhColaborador: Fatia[]; kgHHColaborador: Fatia[]; hhRua: Fatia[]; kgHHRua: Fatia[]; kgCliente: Fatia[]; paradoColaborador: Fatia[] };
   porDia: { dia: string; horas: number; kg: number }[];
+  /** Kg por cliente + material (maior → menor), com % do total — gráfico de barras + linha. */
+  kgClienteMaterial: { cliente: string; material: string; kg: number; pct: number }[];
   colaboradores: ColaboradorBI[];
   opcoes: { colaboradores: string[]; clientes: string[]; materiais: string[] };
 }
@@ -190,6 +192,7 @@ export function relatorioBI(processos: ProcessoCacamba[], alocacoes: AlocacaoOpe
   const paradoMotivo = new Map<string, number>(), kgMaterial = new Map<string, number>();
   const hhRua = new Map<string, number>(), kgRua = new Map<string, number>(), minFinalRua = new Map<string, number>();
   const kgCliente = new Map<string, number>();
+  const kgCliMat = new Map<string, { cliente: string; material: string; kg: number }>();
   const diaHoras = new Map<string, number>(), diaKg = new Map<string, number>();
   const procsVistos = new Set<string>(), procsFinal = new Set<string>();
   let totMin = 0, totKg = 0, totMinFinal = 0, totParado = 0, totParadoGargalo = 0, paradas = 0, comMotivo = 0, esquecidas = 0;
@@ -240,7 +243,11 @@ export function relatorioBI(processos: ProcessoCacamba[], alocacoes: AlocacaoOpe
         pe.kg += kg; pe.minFinal += meu; pe.procs.add(p.id); pe.ruas.add(p.rua); pe.funcoes.add(funcao);
         totKg += kg; totMinFinal += meu;
         somar(kgMaterial, p.material || 'Sem material', kg); somar(kgRua, p.rua, kg); somar(minFinalRua, p.rua, meu);
-        somar(kgCliente, p.cliente_id || 'Sem cliente', kg); somar(diaKg, diaLocal(ms(p.finalizado_em)), kg);
+        somar(kgCliente, p.cliente_id || 'Sem cliente', kg);
+        const cm = `${p.cliente_id || 'Sem cliente'}|${p.material || 'Sem material'}`;
+        const atualCM = kgCliMat.get(cm) ?? { cliente: p.cliente_id || 'Sem cliente', material: p.material || 'Sem material', kg: 0 };
+        atualCM.kg += kg; kgCliMat.set(cm, atualCM);
+        somar(diaKg, diaLocal(ms(p.finalizado_em)), kg);
         procsVistos.add(p.id); procsFinal.add(p.id);
       }
     }
@@ -332,6 +339,8 @@ export function relatorioBI(processos: ProcessoCacamba[], alocacoes: AlocacaoOpe
       kgCliente: desc(kgCliente),
       paradoColaborador: colaboradores.map(c => ({ nome: c.nome, valor: horas(c.minutosParado) })).filter(x => x.valor > 0).sort((a, b) => b.valor - a.valor),
     },
+    kgClienteMaterial: [...kgCliMat.values()].filter(x => x.kg > 0).sort((a, b) => b.kg - a.kg)
+      .map(x => ({ ...x, kg: Math.round(x.kg), pct: totKg > 0 ? Math.round((x.kg / totKg) * 1000) / 10 : 0 })),
     porDia: dias.map(d => ({ dia: d, horas: horas(diaHoras.get(d) ?? 0), kg: Math.round(diaKg.get(d) ?? 0) })),
     colaboradores,
     opcoes: {

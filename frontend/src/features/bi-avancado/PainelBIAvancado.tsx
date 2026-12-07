@@ -19,6 +19,7 @@ import {
   colaboradoresBIParaCSV, Faixa, FAIXAS, Fatia, FiltrosBI, MAQUINAS, relatorioBI, SEM_GALPAO, Turno, TURNOS,
 } from './biAvancadoEngine';
 import { FiltroBusca } from './FiltroBusca';
+import { GraficoBarrasPercentual, ItemBarraPct } from './GraficoBarrasPercentual';
 
 interface Snapshot { processos: ProcessoCacamba[]; alocacoes: AlocacaoOperador[] }
 
@@ -193,6 +194,21 @@ export const PainelBIAvancado: React.FC = () => {
             </Bloco>
           </div>
 
+          {/* Visão da gerência: colunas do maior para o menor + linha de % do total */}
+          <Cartao titulo="Kg por cliente e material (maior → menor) — % do total">
+            <GraficoBarrasPercentual nomeValor="Kg produzido" formato={num} vazio="Sem processos finalizados no período."
+              dados={rel.kgClienteMaterial.map(x => ({ linha1: x.material, linha2: x.cliente, valor: x.kg, pct: x.pct }))} />
+          </Cartao>
+          <div className="grid gap-3 lg:grid-cols-2">
+            <Cartao titulo="Horas-homem por colaborador (maior → menor) — % do total">
+              <GraficoBarrasPercentual nomeValor="Horas-homem" formato={v => hm(v * 60)} dados={comPct(rel.ranking.hhColaborador)} />
+            </Cartao>
+            <Cartao titulo="Horas-homem por rua (maior → menor) — % do total">
+              <GraficoBarrasPercentual nomeValor="Horas-homem" formato={v => hm(v * 60)}
+                dados={comPct(rel.ranking.hhRua).map(x => ({ ...x, linha1: `Rua ${x.linha1}` }))} />
+            </Cartao>
+          </div>
+
           {/* Pizzas */}
           <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-5">
             <Cartao titulo="Horas por galpão"><Pizza dados={rel.pizza.hhPorGalpao} unidade="h" /></Cartao>
@@ -284,6 +300,12 @@ export const PainelBIAvancado: React.FC = () => {
     </section>
   );
 };
+
+/** Ranking (maior → menor) → itens do gráfico com o % de cada um sobre o total. */
+function comPct(fatias: Fatia[]): ItemBarraPct[] {
+  const total = fatias.reduce((t, f) => t + f.valor, 0);
+  return fatias.map(f => ({ linha1: f.nome, valor: f.valor, pct: total > 0 ? Math.round((f.valor / total) * 1000) / 10 : 0 }));
+}
 
 const Campo: React.FC<{ rotulo: string; largura?: string; children: React.ReactNode }> = ({ rotulo, largura = 'w-36', children }) => (
   <label className={`block text-[10px] font-bold uppercase text-slate-400 ${largura}`}>
