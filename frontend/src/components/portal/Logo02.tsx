@@ -15,7 +15,7 @@ export const Logo02: React.FC<Logo02Props> = ({ compact = false, className = '' 
           src="/logo02.png"
           alt="Crivellaro Ambiental"
           onError={() => setImgFailed(true)}
-          className={compact ? 'h-9 w-auto object-contain' : 'h-12 w-auto object-contain'}
+          className={compact ? 'h-9 w-auto rounded-md object-contain' : 'h-14 w-auto rounded-lg object-contain'}
         />
       </div>
     );
