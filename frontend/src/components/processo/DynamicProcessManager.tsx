@@ -896,7 +896,7 @@ export const DynamicProcessManager: React.FC<{ galpao?: string }> = ({ galpao })
         }}
         onResumeOperator={(operadorNome) => {
           if (drawerProcess && drawerRua) {
-            resumeProcesso(drawerProcess.id);
+            resumeProcesso(drawerProcess.id, false);
             addOperatorToProcess(drawerProcess.id, drawerRua, operadorNome, 0, true);
           }
         }}

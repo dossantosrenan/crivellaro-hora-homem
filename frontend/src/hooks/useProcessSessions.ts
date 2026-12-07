@@ -281,7 +281,12 @@ export function useProcessSessions() {
     ));
   }, []);
 
-  const resumeProcesso = useCallback((processoId: string) => {
+  /**
+   * Retoma a operação. Com retomarEquipe (padrão), quem estava pausado nesta rua volta a
+   * trabalhar: abre uma sessão nova para cada colaborador cuja última sessão está PAUSADO.
+   * (Antes só o processo voltava e a equipe ficava parada na tela.)
+   */
+  const resumeProcesso = useCallback((processoId: string, retomarEquipe: boolean = true) => {
     const now = new Date().toISOString();
     setProcessos(prev => prev.map(processo =>
       processo.id === processoId && processo.status === 'PAUSADO'
@@ -293,6 +298,33 @@ export function useProcessSessions() {
           }
         : processo
     ));
+    if (!retomarEquipe) return;
+    setAlocacoes(prev => {
+      const ultima = new Map<string, AlocacaoOperador>();
+      for (const a of prev) {
+        if (a.processo_id !== processoId) continue;
+        const k = a.operador_nome.trim().toLowerCase();
+        const atual = ultima.get(k);
+        if (!atual || new Date(a.data_hora_inicio).getTime() > new Date(atual.data_hora_inicio).getTime()) ultima.set(k, a);
+      }
+      const pausados = [...ultima.values()].filter(a => a.status === 'PAUSADO');
+      if (pausados.length === 0) return prev;
+      // Quem já está ativo em outra rua não é puxado de volta.
+      const ativosEmOutraRua = new Set(prev.filter(a => a.status === 'ATIVO').map(a => a.operador_nome.trim().toLowerCase()));
+      const novas: AlocacaoOperador[] = pausados
+        .filter(a => !ativosEmOutraRua.has(a.operador_nome.trim().toLowerCase()))
+        .map((a, i) => ({
+          id: `aloc-${Date.now()}-${i}-${Math.random().toString(36).slice(2, 6)}`,
+          processo_id: processoId,
+          rua: a.rua,
+          operador_nome: a.operador_nome,
+          data_hora_inicio: now,
+          data_hora_fim: null,
+          desconto_almoco_min: 0,
+          status: 'ATIVO',
+        }));
+      return [...novas, ...prev];
+    });
   }, []);
 
   const updateSessionManual = useCallback(
