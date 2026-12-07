@@ -1,0 +1,48 @@
+// Rodar (dentro de frontend): node --test src/features/historico-ruas/historicoRuasEngine.test.ts
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { montarHistorico, historicoParaCSV } from './historicoRuasEngine.ts';
+
+process.env.TZ = 'America/Sao_Paulo';
+const H = 3_600_000;
+const t = (d: number, h: number) => new Date(2026, 11, d, h).getTime();
+const iso = (m: number) => new Date(m).toISOString();
+const proc = (id: string, extra: object) => ({
+  id, numero_processo: id, cliente_id: 'KARCHER', cacamba: '9', material: 'MISTA', peso_kg: 600, rua: '2.01',
+  molhado: false, status: 'FINALIZADO' as const, criado_em: iso(t(7, 8)), finalizado_em: iso(t(7, 11)), galpao: 'G2', ...extra,
+});
+const ses = (id: string, p: string, nome: string, ini: number, fim: number) => ({
+  id, processo_id: p, rua: '2.01', operador_nome: nome, data_hora_inicio: iso(ini), data_hora_fim: iso(fim),
+  desconto_almoco_min: 0, status: 'FINALIZADO' as const,
+});
+const processos = [
+  proc('P1', {}),
+  proc('P2', { finalizado_em: iso(t(5, 12)), criado_em: iso(t(5, 10)), galpao: 'G1', cliente_id: 'AMAZON GRU5' }),
+  proc('P3', { status: 'EM_ANDAMENTO', finalizado_em: null }),
+];
+const alocacoes = [ses('a', 'P1', 'Ana', t(7, 8), t(7, 10)), ses('b', 'P1', 'Bia', t(7, 8), t(7, 9)), ses('c', 'P2', 'Caio', t(5, 10), t(5, 12))];
+
+test('só finalizados, mais recente primeiro, com HH e kg/HH', () => {
+  const h = montarHistorico(processos, alocacoes);
+  assert.deepEqual(h.itens.map(i => i.processo.id), ['P1', 'P2']);
+  assert.equal(h.itens[0].totalMinutosHH, 180);
+  assert.equal(h.itens[0].kgPorHH, 200);
+  assert.equal(h.itens[0].duracaoMin, 180);
+  assert.equal(h.resumo.totalKg, 1200);
+});
+
+test('filtros de galpão, data e busca (inclui nome do colaborador)', () => {
+  assert.deepEqual(montarHistorico(processos, alocacoes, { galpao: 'G1' }).itens.map(i => i.processo.id), ['P2']);
+  assert.deepEqual(montarHistorico(processos, alocacoes, { de: '2026-12-06' }).itens.map(i => i.processo.id), ['P1']);
+  assert.deepEqual(montarHistorico(processos, alocacoes, { ate: '2026-12-05' }).itens.map(i => i.processo.id), ['P2']);
+  assert.deepEqual(montarHistorico(processos, alocacoes, { busca: 'caio' }).itens.map(i => i.processo.id), ['P2']);
+  assert.deepEqual(montarHistorico(processos, alocacoes, { busca: 'amazon' }).itens.map(i => i.processo.id), ['P2']);
+});
+
+test('CSV com uma linha por colaborador e cabeçalho', () => {
+  const csv = historicoParaCSV(montarHistorico(processos, alocacoes).itens);
+  const linhas = csv.trim().split('\n');
+  assert.equal(linhas.length, 1 + 3);
+  assert.match(linhas[0], /Colaborador/);
+  assert.match(csv, /Ana;Operador de Triagem;2h 00m;2;400/);
+});

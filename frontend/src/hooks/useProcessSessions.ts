@@ -19,6 +19,23 @@ interface OperationalSnapshot {
   excluidos?: { processos: string[]; sessoes: string[] };
 }
 
+/** Finalizados há mais que isso já estão no banco e travados — não precisam ser reenviados. */
+const JANELA_REENVIO_MS = 3 * 24 * 60 * 60 * 1000;
+
+/**
+ * Envia só processos abertos ou finalizados recentemente (e as sessões deles).
+ * Evita que o envio cresça sem limite com o histórico (limite do servidor: 6 MB).
+ */
+function recortarParaSincronizar(processos: ProcessoCacamba[], alocacoes: AlocacaoOperador[], noServidor: Set<string>) {
+  const limite = Date.now() - JANELA_REENVIO_MS;
+  const enviar = processos.filter(p =>
+    p.status !== 'FINALIZADO' || !p.finalizado_em || new Date(p.finalizado_em).getTime() >= limite ||
+    !noServidor.has(p.id) // finalizado offline e ainda não enviado: envia mesmo sendo antigo
+  );
+  const ids = new Set(enviar.map(p => p.id));
+  return { processos: enviar, alocacoes: alocacoes.filter(a => ids.has(a.processo_id)) };
+}
+
 function loadJson<T>(key: string, fallback: T): T {
   try {
     const raw = localStorage.getItem(key);
@@ -38,6 +55,7 @@ export function useProcessSessions() {
   const [isReady, setIsReady] = useState(false);
   const [syncStatus, setSyncStatus] = useState<SyncStatus>('conectando');
   const syncQueue = useRef(Promise.resolve());
+  const idsNoServidor = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     let active = true;
@@ -47,6 +65,7 @@ export function useProcessSessions() {
         const localProcesses = loadJson<ProcessoCacamba[]>(PROCESSOS_KEY, []);
         const localAllocations = loadJson<AlocacaoOperador[]>(ALOCACOES_KEY, []);
         const remoteProcessIds = new Set(snapshot.processos.map(process => process.id));
+        idsNoServidor.current = new Set(remoteProcessIds);
         const remoteAllocationIds = new Set(snapshot.alocacoes.map(allocation => allocation.id));
         const deletedProcessIds = new Set(snapshot.excluidos?.processos ?? []);
         const deletedSessionIds = new Set(snapshot.excluidos?.sessoes ?? []);
@@ -84,7 +103,12 @@ export function useProcessSessions() {
       setSyncStatus('sincronizando');
       syncQueue.current = syncQueue.current
         .catch(() => undefined)
-        .then(() => api.put('/operations/snapshot', { processos, alocacoes }))
+        .then(() => {
+          const envio = recortarParaSincronizar(processos, alocacoes, idsNoServidor.current);
+          return api.put('/operations/snapshot', envio).then(() => {
+            for (const p of envio.processos) idsNoServidor.current.add(p.id);
+          });
+        })
         .then(() => setSyncStatus('sincronizado'))
         .catch(() => setSyncStatus('somente-local'));
     }, 250);

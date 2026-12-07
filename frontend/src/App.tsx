@@ -8,18 +8,21 @@ import { OperationalShell, PortalTab } from './components/portal/OperationalShel
 import { ExcelBatchUploader } from './components/importacao/ExcelBatchUploader';
 import { BackgroundVideo } from './components/portal/BackgroundVideo';
 import { DynamicProcessManager } from './components/processo/DynamicProcessManager';
-import { PaginaRuasFinalizadas } from './components/processo/PaginaRuasFinalizadas';
 import { MaquinasEquipamentosView } from './features/maquinas/MaquinasEquipamentosView';
 import { AccessManagement } from './components/portal/AccessManagement';
 import { LimparDadosTeste } from './features/dados-teste/LimparDadosTeste';
 import { PainelOperacaoAoVivo } from './features/operacao-ao-vivo/PainelOperacaoAoVivo';
 import { CorrecaoProcessosMaster } from './features/correcao-processos/CorrecaoProcessosMaster';
+import { HistoricoRuasFinalizadas } from './features/historico-ruas/HistoricoRuasFinalizadas';
+import { useEmAndamentoAoVivo } from './features/operacao-ao-vivo/useEmAndamentoAoVivo';
+import { SecaoRecolhivel } from './features/operacao-ao-vivo/SecaoRecolhivel';
 import { useAuthSession } from './hooks/useAuthSession';
 
 export function App() {
   const { session, users, loading, login, updateGalpao, logout, upsertUser, deleteUser } = useAuthSession();
   const [activeTab, setActiveTab] = useState<PortalTab>('inicio');
   const [emAndamentoCount, setEmAndamentoCount] = useState(0);
+  const emAndamentoAoVivo = useEmAndamentoAoVivo(!!session);
 
   return (
     <>
@@ -38,12 +41,14 @@ export function App() {
             onSelectTab={setActiveTab}
             onChangeGalpao={updateGalpao}
             onLogout={logout}
-            emAndamentoCount={emAndamentoCount}
+            emAndamentoCount={emAndamentoAoVivo ?? emAndamentoCount}
           >
             {activeTab === 'dashboard' && (
               <>
                 <PainelOperacaoAoVivo />
-                <DashboardView onEmAndamentoChange={setEmAndamentoCount} />
+                <SecaoRecolhivel titulo="Análises do módulo de apontamentos (antigo)" descricao="Usa os apontamentos/planilhas importadas. A operação real das ruas está no painel acima.">
+                  <DashboardView onEmAndamentoChange={setEmAndamentoCount} />
+                </SecaoRecolhivel>
               </>
             )}
             {activeTab === 'processo' && <DynamicProcessManager galpao={session.galpao} />}
@@ -51,7 +56,7 @@ export function App() {
             {activeTab === 'ruas_finalizadas' && (
               <>
                 {session.perfil === 'Master' && <CorrecaoProcessosMaster />}
-                <PaginaRuasFinalizadas isMaster={session.perfil === 'Master'} />
+                <HistoricoRuasFinalizadas />
               </>
             )}
             {activeTab === 'maquinas' && (
