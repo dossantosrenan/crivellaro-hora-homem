@@ -741,39 +741,67 @@ export const RuaOverviewDrawer: React.FC<RuaOverviewDrawerProps> = ({
                 Nenhum colaborador em pausa nesta rua.
               </p>
             ) : (
-              <div className="space-y-2.5">
-                {emPausa.map(a => {
-                  const idleMin = a.data_hora_fim
-                    ? Math.max(0, Math.round((nowMs - new Date(a.data_hora_fim).getTime()) / 60000))
-                    : 0;
-                  return (
-                    <div
-                      key={a.id}
-                      className="p-4 rounded-xl bg-amber-950/20 border border-amber-500/30 flex items-center justify-between gap-3"
-                    >
-                      <div>
-                        <p className="text-sm font-black text-white">{a.operador_nome}</p>
-                        <p className="text-xs text-amber-300 font-semibold mt-0.5">
-                          Motivo: {a.motivo_parada || 'Pausa operacional'}
-                        </p>
-                        <p className="text-[11px] text-slate-400 mt-0.5">
-                          Parado há: {formatMinutesToHHMM(idleMin)}
-                        </p>
-                      </div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        {renderCollaboratorControls(a.operador_nome)}
-                        <button
-                          type="button"
-                          onClick={() => onResumeOperator(a.operador_nome)}
-                          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black"
-                        >
-                          <Play className="w-4 h-4" />
-                          <span>Retomar Trabalho</span>
-                        </button>
-                      </div>
+              <div className="space-y-4">
+                {/* Separados por motivo da parada */}
+                {Array.from(
+                  emPausa.reduce((m, a) => {
+                    const motivo = a.motivo_parada || 'Pausa operacional';
+                    m.set(motivo, [...(m.get(motivo) ?? []), a]);
+                    return m;
+                  }, new Map<string, AlocacaoOperador[]>()),
+                ).sort((x, y) => y[1].length - x[1].length).map(([motivo, grupo]) => (
+                  <div key={motivo} className="space-y-2">
+                    <div className="flex items-center justify-between gap-2 rounded-lg bg-amber-500/10 px-3 py-1.5">
+                      <span className="text-[11px] font-black uppercase tracking-wide text-amber-300">{motivo}</span>
+                      <span className="flex items-center gap-2">
+                        <span className="rounded-full bg-amber-500/20 px-2 py-0.5 text-[11px] font-black text-amber-200">
+                          {grupo.length} {grupo.length === 1 ? 'pessoa' : 'pessoas'}
+                        </span>
+                        {grupo.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => grupo.forEach(g => onResumeOperator(g.operador_nome))}
+                            className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-black text-white hover:bg-emerald-500"
+                          >
+                            <Play className="h-3 w-3" /> Retomar todos
+                          </button>
+                        )}
+                      </span>
                     </div>
-                  );
-                })}
+                    {grupo.map(a => {
+                      const idleMin = a.data_hora_fim
+                        ? Math.max(0, Math.round((nowMs - new Date(a.data_hora_fim).getTime()) / 60000))
+                        : 0;
+                      return (
+                        <div
+                          key={a.id}
+                          className="p-4 rounded-xl bg-amber-950/20 border border-amber-500/30 flex items-center justify-between gap-3"
+                        >
+                          <div>
+                            <p className="text-sm font-black text-white">{a.operador_nome}</p>
+                            <p className="text-xs text-amber-300 font-semibold mt-0.5">
+                              Motivo: {a.motivo_parada || 'Pausa operacional'}
+                            </p>
+                            <p className="text-[11px] text-slate-400 mt-0.5">
+                              Parado há: {formatMinutesToHHMM(idleMin)}
+                            </p>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            {renderCollaboratorControls(a.operador_nome)}
+                            <button
+                              type="button"
+                              onClick={() => onResumeOperator(a.operador_nome)}
+                              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black"
+                            >
+                              <Play className="w-4 h-4" />
+                              <span>Retomar Trabalho</span>
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                ))}
               </div>
             )}
           </div>
