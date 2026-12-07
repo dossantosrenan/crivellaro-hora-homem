@@ -5,6 +5,7 @@
  */
 import { useEffect, useState } from 'react';
 import { api } from '../../api/client';
+import { leituraPeriodica, lerOperacoes } from '../../lib/leituraOperacoes';
 
 export function useEmAndamentoAoVivo(ativo: boolean): number | null {
   const [total, setTotal] = useState<number | null>(null);
@@ -13,12 +14,11 @@ export function useEmAndamentoAoVivo(ativo: boolean): number | null {
     if (!ativo) { setTotal(null); return; }
     let vivo = true;
     const ler = () =>
-      api.get<{ processos: { status: string }[] }>('/operations')
+      lerOperacoes<{ processos: { status: string }[] }>()
         .then(d => { if (vivo) setTotal(d.processos.filter(p => p.status !== 'FINALIZADO').length); })
         .catch(() => undefined);
-    ler();
-    const t = window.setInterval(ler, 30000);
-    return () => { vivo = false; window.clearInterval(t); };
+    const parar = leituraPeriodica(ler, 30000);
+    return () => { vivo = false; parar(); };
   }, [ativo]);
 
   return total;
