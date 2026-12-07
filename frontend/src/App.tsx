@@ -11,6 +11,7 @@ import { DynamicProcessManager } from './components/processo/DynamicProcessManag
 import { PaginaRuasFinalizadas } from './components/processo/PaginaRuasFinalizadas';
 import { MaquinasEquipamentosView } from './features/maquinas/MaquinasEquipamentosView';
 import { AccessManagement } from './components/portal/AccessManagement';
+import { LimparDadosTeste } from './features/dados-teste/LimparDadosTeste';
 import { useAuthSession } from './hooks/useAuthSession';
 
 export function App() {
@@ -57,7 +58,10 @@ export function App() {
             {activeTab === 'cadastros' && <CadastrosView />}
             {activeTab === 'gestao' && <GestaoAvancadaView />}
             {activeTab === 'acessos' && session.perfil === 'Master' && (
-              <AccessManagement users={users} onSaveUser={upsertUser} />
+              <>
+                <AccessManagement users={users} onSaveUser={upsertUser} />
+                <LimparDadosTeste />
+              </>
             )}
           </OperationalShell>
         )}

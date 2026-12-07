@@ -28,6 +28,7 @@ import {
 import { useProcessSessions } from '../../hooks/useProcessSessions';
 import { ProcessClosingModal } from './ProcessClosingModal';
 import { FinalizarRuaButton } from '../../features/finalizar-rua/FinalizarRuaButton';
+import { HorasEsquecidasAlerta } from '../../features/horas-esquecidas/HorasEsquecidasAlerta';
 import { RuaOverviewDrawer } from '../../features/patio-overview/RuaOverviewDrawer';
 
 interface OperationalReportExport {
@@ -314,6 +315,13 @@ export const DynamicProcessManager: React.FC<{ galpao?: string }> = ({ galpao })
         </button>
       </div>
       {reportError && <p className="text-xs text-rose-300">{reportError}</p>}
+      <HorasEsquecidasAlerta
+        alocacoes={alocacoes}
+        onCorrigir={(alocacaoId, fimISO, motivo) => {
+          stopOperatorSession(alocacaoId, motivo, 'PAUSADO');
+          updateSessionManual(alocacaoId, { data_hora_fim: fimISO });
+        }}
+      />
       {/* Anti-Duplicity Transfer Alert */}
       {transferPrompt && (
         <div className="bg-amber-500/15 border border-amber-400/50 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
