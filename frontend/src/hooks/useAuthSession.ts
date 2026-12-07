@@ -20,8 +20,11 @@ export interface AuthSession extends UserAccount {
 type UserInput = Omit<UserAccount, 'id'> & { id?: string; senha?: string };
 const GALPAO_KEY = 'crivellaro_hh_active_galpao_v1';
 
+/** "G2 - Piloto" (nome antigo) → "G2". Guarda só G1–G4 / áreas, sem o rótulo "Piloto". */
+const limparGalpao = (g: string): GalpaoOption => (g === 'G2 - Piloto' ? 'G2' : g);
+
 function getStoredGalpao(): GalpaoOption {
-  return localStorage.getItem(GALPAO_KEY) ?? 'G2 - Piloto';
+  return limparGalpao(localStorage.getItem(GALPAO_KEY) ?? 'G2');
 }
 
 export function useAuthSession() {
@@ -57,6 +60,7 @@ export function useAuthSession() {
     async (usuario: string, senha: string, galpao: GalpaoOption): Promise<{ ok: boolean; error?: string }> => {
       try {
         const { user } = await api.post<{ user: UserAccount }>('/auth/login', { usuario, senha });
+        galpao = limparGalpao(galpao);
         localStorage.setItem(GALPAO_KEY, galpao);
         setSession({ ...user, galpao, loggedInAt: new Date().toISOString() });
         if (user.perfil === 'Master') await refreshUsers();
@@ -74,7 +78,8 @@ export function useAuthSession() {
     [refreshUsers]
   );
 
-  const updateGalpao = useCallback((galpao: GalpaoOption) => {
+  const updateGalpao = useCallback((escolhido: GalpaoOption) => {
+    const galpao = limparGalpao(escolhido);
     localStorage.setItem(GALPAO_KEY, galpao);
     setSession(previous => previous ? { ...previous, galpao } : previous);
   }, []);

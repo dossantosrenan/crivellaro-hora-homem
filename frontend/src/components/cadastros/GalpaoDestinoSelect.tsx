@@ -21,7 +21,7 @@ export const GalpaoDestinoSelect: React.FC<GalpaoDestinoSelectProps> = ({
         className="w-full border border-gray-300 rounded-lg p-2.5 text-sm font-medium bg-white"
       >
         <option value="G1">Galpão G1</option>
-        <option value="G2">Galpão G2 (Piloto / Operação)</option>
+        <option value="G2">Galpão G2</option>
         <option value="G3">Galpão G3</option>
         <option value="G4">Galpão G4</option>
       </select>

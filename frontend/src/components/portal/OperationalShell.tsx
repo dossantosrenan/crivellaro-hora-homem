@@ -57,7 +57,7 @@ const MENU_ITEMS: { id: PortalTab; label: string; desc: string; icon: React.FC<{
   { id: 'acessos', label: 'Gestão de Acessos', desc: 'Usuários, senhas e perfis (Master)', icon: Shield },
 ];
 
-const GALPOES: GalpaoOption[] = ['G2 - Piloto', 'G1', 'G3', 'G4'];
+const GALPOES: GalpaoOption[] = ['G1', 'G2', 'G3', 'G4'];
 
 export const OperationalShell: React.FC<OperationalShellProps> = ({
   session,
@@ -78,7 +78,7 @@ export const OperationalShell: React.FC<OperationalShellProps> = ({
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div>
             <span className="text-xs font-bold uppercase tracking-widest text-emerald-300">
-              Central Operacional • {session.galpao}
+              Central Operacional
             </span>
             <h1 className="text-2xl font-extrabold mt-1">
               Olá, {session.usuario}
@@ -162,7 +162,7 @@ export const OperationalShell: React.FC<OperationalShellProps> = ({
                     Sweep-Line Engine Ativa
                   </div>
                   <p className="text-[11px] text-emerald-800/80 mt-0.5">
-                    Rateio proporcional e dedução de almoço operando normalmente no {session.galpao}.
+                    Rateio proporcional e dedução de almoço operando normalmente.
                   </p>
                 </div>
               </div>
@@ -313,10 +313,6 @@ export const OperationalShell: React.FC<OperationalShellProps> = ({
             <div className="text-sm font-bold text-[#0B3B2D]">
               {MENU_ITEMS.find((m) => m.id === activeTab)?.label}
             </div>
-          </div>
-          <div className="flex items-center gap-2 text-xs font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 px-3 py-1 rounded-full">
-            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-            {session.galpao}
           </div>
         </header>
 
