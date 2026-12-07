@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { UserPlus, Edit3, Check, X, Shield, Trash2 } from 'lucide-react';
 import { UserAccount, UserPerfil } from '../../hooks/useAuthSession';
 import { DESCRICAO_PERFIL, ehPerfilCampo } from '../../features/acessos/permissoes';
+import { CampoSenha } from './CampoSenha';
 
 interface AccessManagementProps {
   users: UserAccount[];
@@ -138,8 +139,7 @@ export const AccessManagement: React.FC<AccessManagementProps> = ({ users, onSav
             </div>
             <div>
               <label className="block text-xs font-bold text-slate-600 mb-1">Senha</label>
-              <input
-                type="password"
+              <CampoSenha
                 value={senha}
                 onChange={(e) => setSenha(e.target.value)}
                 className="w-full rounded-xl border border-slate-200 bg-[#F4F7F6] px-3 py-2 text-sm"

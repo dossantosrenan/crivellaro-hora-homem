@@ -11,6 +11,7 @@ import {
   CheckCircle2,
 } from 'lucide-react';
 import { Logo02 } from './Logo02';
+import { CampoSenha } from './CampoSenha';
 import { GalpaoOption } from '../../hooks/useAuthSession';
 
 interface LoginPortalProps {
@@ -141,8 +142,7 @@ export const LoginPortal: React.FC<LoginPortalProps> = ({ onLogin }) => {
               <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">
                 Senha
               </label>
-              <input
-                type="password"
+              <CampoSenha
                 autoComplete="current-password"
                 value={senha}
                 onChange={(e) => setSenha(e.target.value)}
