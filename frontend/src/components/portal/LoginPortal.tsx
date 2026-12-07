@@ -37,7 +37,7 @@ export const LoginPortal: React.FC<LoginPortalProps> = ({ onLogin }) => {
       setErro('Informe usuário e senha.');
       return;
     }
-    const res = await onLogin(usuario.trim(), senha, 'G2 - Piloto');
+    const res = await onLogin(usuario.trim(), senha, localStorage.getItem('crivellaro_hh_active_galpao_v1') ?? 'G2');
     if (!res.ok) {
       setErro(res.error || 'Credenciais inválidas.');
       return;
