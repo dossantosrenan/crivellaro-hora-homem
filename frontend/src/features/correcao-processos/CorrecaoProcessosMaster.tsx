@@ -1,0 +1,374 @@
+/**
+ * <CorrecaoProcessosMaster /> — corrigir ou excluir processos (somente Master).
+ *
+ * Fala direto com o banco central (/api/processos-admin). Toda correção pede
+ * um motivo e fica registrada na auditoria com o antes e o depois.
+ */
+import React, { useCallback, useEffect, useState } from 'react';
+import { ChevronDown, ChevronUp, Loader2, Pencil, Save, Search, ShieldAlert, Trash2 } from 'lucide-react';
+import { api } from '../../api/client';
+import { CLIENTES_OFICIAIS } from '../../services/sessionAllocationEngine';
+import { GALPOES } from '../funcoes/funcoesOperacionais';
+
+const RUAS = Array.from({ length: 12 }, (_, i) => `2.${String(i + 1).padStart(2, '0')}`);
+
+interface SessaoAdmin {
+  id: string;
+  colaborador: string;
+  inicio: string;
+  fim: string | null;
+  desconto_almoco_min: number;
+  status: string;
+}
+interface ProcessoAdmin {
+  id: string;
+  numero_processo: string;
+  cacamba: string;
+  cliente_id: string;
+  material: string;
+  peso_kg: number;
+  rua: string;
+  molhado: boolean;
+  galpao: string | null;
+  status: string;
+  criado_em: string;
+  finalizado_em: string | null;
+  sessoes: SessaoAdmin[];
+}
+
+/** ISO → valor do <input type="datetime-local"> no horário local. */
+const paraInput = (iso: string | null) => {
+  if (!iso) return '';
+  const d = new Date(iso);
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+};
+const deInput = (v: string) => (v ? new Date(v).toISOString() : null);
+const dataHora = (iso: string | null) =>
+  iso ? new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—';
+
+const campo = 'w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-xs text-white outline-none focus:border-emerald-400';
+const rotulo = 'mb-1 block text-[10px] font-bold uppercase tracking-wide text-slate-400';
+
+export const CorrecaoProcessosMaster: React.FC = () => {
+  const [busca, setBusca] = useState('');
+  const [status, setStatus] = useState<'FINALIZADO' | 'TODOS'>('FINALIZADO');
+  const [lista, setLista] = useState<ProcessoAdmin[]>([]);
+  const [carregando, setCarregando] = useState(false);
+  const [erro, setErro] = useState<string | null>(null);
+  const [aberto, setAberto] = useState<string | null>(null);
+
+  const carregar = useCallback(async () => {
+    setCarregando(true);
+    setErro(null);
+    try {
+      const q = new URLSearchParams({ status, ...(busca.trim() ? { busca: busca.trim() } : {}) });
+      setLista(await api.get<ProcessoAdmin[]>(`/processos-admin?${q}`));
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : 'Falha ao carregar processos.');
+    }
+    setCarregando(false);
+  }, [busca, status]);
+
+  useEffect(() => { carregar(); }, [status]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  return (
+    <section className="mb-6 rounded-2xl border border-rose-500/30 bg-slate-950/90 p-4 text-white shadow-xl sm:p-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="flex items-center gap-2 text-base font-black">
+            <ShieldAlert className="h-5 w-5 text-rose-400" /> Correção de processos (somente Master)
+          </h2>
+          <p className="mt-0.5 text-xs text-slate-400">
+            Corrija dados digitados errado (rua, nº do processo, caçamba, peso, cliente, horários) ou exclua um processo.
+            Toda alteração exige motivo e fica registrada na auditoria.
+          </p>
+        </div>
+        <form
+          className="flex flex-wrap items-center gap-2"
+          onSubmit={e => { e.preventDefault(); carregar(); }}
+        >
+          <select value={status} onChange={e => setStatus(e.target.value as 'FINALIZADO' | 'TODOS')} className={`${campo} w-auto`}>
+            <option value="FINALIZADO">Finalizados</option>
+            <option value="TODOS">Todos</option>
+          </select>
+          <input
+            value={busca}
+            onChange={e => setBusca(e.target.value)}
+            placeholder="Nº processo, caçamba, cliente ou rua"
+            className={`${campo} w-64`}
+          />
+          <button type="submit" className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold hover:bg-emerald-500">
+            <Search className="h-3.5 w-3.5" /> Buscar
+          </button>
+        </form>
+      </div>
+
+      {erro && <p className="mt-3 rounded-lg bg-rose-500/10 p-2 text-xs text-rose-300">{erro}</p>}
+
+      <div className="mt-4 overflow-x-auto rounded-xl border border-slate-800">
+        <table className="w-full min-w-[820px] text-xs">
+          <thead className="bg-slate-900 text-[10px] uppercase tracking-wide text-slate-400">
+            <tr>
+              <th className="px-3 py-2 text-left">Processo</th>
+              <th className="px-3 py-2 text-left">Rua</th>
+              <th className="px-3 py-2 text-left">Cliente</th>
+              <th className="px-3 py-2 text-left">Caçamba</th>
+              <th className="px-3 py-2 text-right">Peso (kg)</th>
+              <th className="px-3 py-2 text-left">Status</th>
+              <th className="px-3 py-2 text-left">Finalizado em</th>
+              <th className="px-3 py-2" />
+            </tr>
+          </thead>
+          <tbody>
+            {carregando && (
+              <tr><td colSpan={8} className="px-3 py-4 text-center text-slate-400"><Loader2 className="mr-1 inline h-4 w-4 animate-spin" /> Carregando...</td></tr>
+            )}
+            {!carregando && lista.length === 0 && (
+              <tr><td colSpan={8} className="px-3 py-4 text-center text-slate-500">Nenhum processo encontrado.</td></tr>
+            )}
+            {!carregando && lista.map(p => (
+              <React.Fragment key={p.id}>
+                <tr className="border-t border-slate-800/70">
+                  <td className="px-3 py-2 font-bold">#{p.numero_processo}</td>
+                  <td className="px-3 py-2">{p.rua}</td>
+                  <td className="px-3 py-2">{p.cliente_id}</td>
+                  <td className="px-3 py-2">{p.cacamba}</td>
+                  <td className="px-3 py-2 text-right">{p.peso_kg.toLocaleString('pt-BR')}</td>
+                  <td className="px-3 py-2">{p.status === 'FINALIZADO' ? 'Finalizado' : p.status === 'PAUSADO' ? 'Pausado' : 'Em andamento'}</td>
+                  <td className="px-3 py-2">{dataHora(p.finalizado_em)}</td>
+                  <td className="px-3 py-2 text-right">
+                    <button
+                      type="button"
+                      onClick={() => setAberto(a => (a === p.id ? null : p.id))}
+                      className="inline-flex items-center gap-1 rounded-lg border border-slate-700 px-2.5 py-1 font-bold hover:bg-slate-800"
+                    >
+                      <Pencil className="h-3.5 w-3.5" /> Corrigir {aberto === p.id ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+                    </button>
+                  </td>
+                </tr>
+                {aberto === p.id && (
+                  <tr>
+                    <td colSpan={8} className="bg-slate-900/60 p-4">
+                      <EditorProcesso
+                        processo={p}
+                        onSalvo={carregar}
+                        onExcluido={() => { setAberto(null); carregar(); }}
+                      />
+                    </td>
+                  </tr>
+                )}
+              </React.Fragment>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+};
+
+const EditorProcesso: React.FC<{ processo: ProcessoAdmin; onSalvo: () => void; onExcluido: () => void }> = ({
+  processo, onSalvo, onExcluido,
+}) => {
+  const [f, setF] = useState({
+    numero_processo: processo.numero_processo,
+    cacamba: processo.cacamba,
+    cliente_id: processo.cliente_id,
+    material: processo.material,
+    peso_kg: String(processo.peso_kg),
+    rua: processo.rua,
+    molhado: processo.molhado,
+    galpao: processo.galpao ?? 'G2',
+  });
+  const [motivo, setMotivo] = useState('');
+  const [msg, setMsg] = useState<{ tipo: 'ok' | 'erro'; texto: string } | null>(null);
+  const [ocupado, setOcupado] = useState(false);
+  const [confirmaExclusao, setConfirmaExclusao] = useState(false);
+
+  const motivoOk = motivo.trim().length >= 5;
+  const executar = async (acao: () => Promise<unknown>, sucesso: string, depois: () => void) => {
+    if (!motivoOk) { setMsg({ tipo: 'erro', texto: 'Escreva o motivo da correção (mínimo 5 letras).' }); return; }
+    setOcupado(true);
+    setMsg(null);
+    try {
+      await acao();
+      setMsg({ tipo: 'ok', texto: sucesso });
+      depois();
+    } catch (e) {
+      setMsg({ tipo: 'erro', texto: e instanceof Error ? e.message : 'Falha ao salvar.' });
+    }
+    setOcupado(false);
+  };
+
+  const salvarProcesso = () => {
+    const peso = Number(f.peso_kg.replace(',', '.'));
+    const mudou: Record<string, unknown> = {};
+    if (f.numero_processo.trim() !== processo.numero_processo) mudou.numero_processo = f.numero_processo.trim();
+    if (f.cacamba.trim() !== processo.cacamba) mudou.cacamba = f.cacamba.trim();
+    if (f.cliente_id !== processo.cliente_id) mudou.cliente_id = f.cliente_id;
+    if (f.material.trim() !== processo.material) mudou.material = f.material.trim();
+    if (peso !== processo.peso_kg) mudou.peso_kg = peso;
+    if (f.rua !== processo.rua) mudou.rua = f.rua;
+    if (f.molhado !== processo.molhado) mudou.molhado = f.molhado;
+    if (f.galpao !== (processo.galpao ?? 'G2')) mudou.galpao = f.galpao;
+    if (Object.keys(mudou).length === 0) { setMsg({ tipo: 'erro', texto: 'Nenhum dado foi alterado.' }); return; }
+    executar(
+      () => api.patch(`/processos-admin/${encodeURIComponent(processo.id)}`, { ...mudou, motivo: motivo.trim() }),
+      'Processo corrigido e registrado na auditoria.',
+      onSalvo
+    );
+  };
+
+  const excluirProcesso = () =>
+    executar(
+      () => api.del(`/processos-admin/${encodeURIComponent(processo.id)}?motivo=${encodeURIComponent(motivo.trim())}`),
+      'Processo excluído.',
+      onExcluido
+    );
+
+  const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
+    setF(atual => ({ ...atual, [k]: e.target.value }));
+
+  return (
+    <div className="space-y-4">
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        <label><span className={rotulo}>Nº Processo</span><input className={campo} value={f.numero_processo} onChange={set('numero_processo')} /></label>
+        <label><span className={rotulo}>Rua</span>
+          <select className={campo} value={f.rua} onChange={set('rua')}>{RUAS.map(r => <option key={r}>{r}</option>)}</select>
+        </label>
+        <label><span className={rotulo}>Caçamba</span><input className={campo} value={f.cacamba} onChange={set('cacamba')} /></label>
+        <label><span className={rotulo}>Peso (kg)</span><input className={campo} inputMode="decimal" value={f.peso_kg} onChange={set('peso_kg')} /></label>
+        <label className="md:col-span-2"><span className={rotulo}>Cliente</span>
+          <select className={campo} value={f.cliente_id} onChange={set('cliente_id')}>
+            {!CLIENTES_OFICIAIS.includes(f.cliente_id) && <option value={f.cliente_id}>{f.cliente_id}</option>}
+            {CLIENTES_OFICIAIS.map(c => <option key={c}>{c}</option>)}
+          </select>
+        </label>
+        <label><span className={rotulo}>Material</span><input className={campo} value={f.material} onChange={set('material')} /></label>
+        <div className="grid grid-cols-2 gap-2">
+          <label><span className={rotulo}>Condição</span>
+            <select className={campo} value={f.molhado ? 'M' : 'S'} onChange={e => setF(a => ({ ...a, molhado: e.target.value === 'M' }))}>
+              <option value="S">Seco</option><option value="M">Molhado</option>
+            </select>
+          </label>
+          <label><span className={rotulo}>Galpão</span>
+            <select className={campo} value={f.galpao} onChange={set('galpao')}>{GALPOES.map(g => <option key={g}>{g}</option>)}</select>
+          </label>
+        </div>
+      </div>
+
+      <label className="block">
+        <span className={rotulo}>Motivo da correção *</span>
+        <input
+          className={campo}
+          value={motivo}
+          onChange={e => setMotivo(e.target.value)}
+          placeholder="Ex.: rua digitada errada pelo supervisor (era 2.05)"
+        />
+      </label>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          disabled={ocupado}
+          onClick={salvarProcesso}
+          className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-xs font-black hover:bg-emerald-500 disabled:opacity-50"
+        >
+          <Save className="h-4 w-4" /> Salvar correção
+        </button>
+        {confirmaExclusao ? (
+          <>
+            <span className="text-xs font-bold text-rose-300">Excluir o processo #{processo.numero_processo} e todas as horas dele?</span>
+            <button type="button" disabled={ocupado} onClick={excluirProcesso} className="rounded-lg bg-rose-600 px-3 py-2 text-xs font-black hover:bg-rose-500 disabled:opacity-50">
+              Sim, excluir
+            </button>
+            <button type="button" onClick={() => setConfirmaExclusao(false)} className="rounded-lg bg-slate-800 px-3 py-2 text-xs font-bold">Não</button>
+          </>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setConfirmaExclusao(true)}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-rose-500/50 px-3 py-2 text-xs font-bold text-rose-300 hover:bg-rose-500/10"
+          >
+            <Trash2 className="h-4 w-4" /> Excluir processo
+          </button>
+        )}
+        {ocupado && <Loader2 className="h-4 w-4 animate-spin text-slate-400" />}
+        {msg && <span className={`text-xs font-bold ${msg.tipo === 'ok' ? 'text-emerald-300' : 'text-rose-300'}`}>{msg.texto}</span>}
+      </div>
+
+      <div>
+        <h4 className="mb-2 text-[11px] font-black uppercase tracking-wide text-slate-300">
+          Horas dos colaboradores ({processo.sessoes.length})
+        </h4>
+        {processo.sessoes.length === 0 ? (
+          <p className="text-xs text-slate-500">Nenhuma sessão registrada neste processo.</p>
+        ) : (
+          <div className="space-y-2">
+            {processo.sessoes.map(s => (
+              <LinhaSessao key={s.id} sessao={s} motivo={motivo} motivoOk={motivoOk} onAlterado={onSalvo} />
+            ))}
+          </div>
+        )}
+        <p className="mt-2 text-[11px] text-slate-500">As correções de horas também usam o motivo escrito acima.</p>
+      </div>
+    </div>
+  );
+};
+
+const LinhaSessao: React.FC<{ sessao: SessaoAdmin; motivo: string; motivoOk: boolean; onAlterado: () => void }> = ({
+  sessao, motivo, motivoOk, onAlterado,
+}) => {
+  const [nome, setNome] = useState(sessao.colaborador);
+  const [inicio, setInicio] = useState(paraInput(sessao.inicio));
+  const [fim, setFim] = useState(paraInput(sessao.fim));
+  const [almoco, setAlmoco] = useState(String(sessao.desconto_almoco_min));
+  const [estado, setEstado] = useState<string | null>(null);
+  const [confirmar, setConfirmar] = useState(false);
+
+  const salvar = async () => {
+    if (!motivoOk) { setEstado('Escreva o motivo acima.'); return; }
+    const corpo: Record<string, unknown> = { motivo: motivo.trim() };
+    if (nome.trim() !== sessao.colaborador) corpo.colaborador = nome.trim();
+    if (inicio !== paraInput(sessao.inicio)) corpo.inicio = deInput(inicio);
+    if (fim !== paraInput(sessao.fim)) corpo.fim = deInput(fim);
+    if (Number(almoco) !== sessao.desconto_almoco_min) corpo.desconto_almoco_min = Number(almoco) || 0;
+    if (Object.keys(corpo).length === 1) { setEstado('Nada alterado.'); return; }
+    try {
+      await api.patch(`/processos-admin/sessoes/${encodeURIComponent(sessao.id)}`, corpo);
+      setEstado('Salvo.');
+      onAlterado();
+    } catch (e) {
+      setEstado(e instanceof Error ? e.message : 'Falha.');
+    }
+  };
+
+  const excluir = async () => {
+    if (!motivoOk) { setEstado('Escreva o motivo acima.'); return; }
+    try {
+      await api.del(`/processos-admin/sessoes/${encodeURIComponent(sessao.id)}?motivo=${encodeURIComponent(motivo.trim())}`);
+      onAlterado();
+    } catch (e) {
+      setEstado(e instanceof Error ? e.message : 'Falha.');
+    }
+  };
+
+  return (
+    <div className="flex flex-wrap items-end gap-2 rounded-lg border border-slate-800 bg-slate-950/60 p-2">
+      <label className="min-w-[180px] flex-1"><span className={rotulo}>Colaborador</span><input className={campo} value={nome} onChange={e => setNome(e.target.value)} /></label>
+      <label><span className={rotulo}>Início</span><input type="datetime-local" className={campo} value={inicio} onChange={e => setInicio(e.target.value)} /></label>
+      <label><span className={rotulo}>Fim</span><input type="datetime-local" className={campo} value={fim} onChange={e => setFim(e.target.value)} /></label>
+      <label className="w-24"><span className={rotulo}>Almoço (min)</span><input className={campo} inputMode="numeric" value={almoco} onChange={e => setAlmoco(e.target.value)} /></label>
+      <button type="button" onClick={salvar} className="rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-bold hover:bg-emerald-600">Salvar</button>
+      {confirmar ? (
+        <>
+          <button type="button" onClick={excluir} className="rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-bold">Confirmar exclusão</button>
+          <button type="button" onClick={() => setConfirmar(false)} className="rounded-lg bg-slate-800 px-3 py-1.5 text-xs font-bold">Não</button>
+        </>
+      ) : (
+        <button type="button" onClick={() => setConfirmar(true)} className="rounded-lg border border-rose-500/50 px-3 py-1.5 text-xs font-bold text-rose-300">Excluir</button>
+      )}
+      {estado && <span className="w-full text-[11px] text-slate-300">{estado}</span>}
+    </div>
+  );
+};

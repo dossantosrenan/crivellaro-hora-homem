@@ -15,6 +15,8 @@ type SyncStatus = 'conectando' | 'sincronizado' | 'somente-local' | 'sincronizan
 interface OperationalSnapshot {
   processos: ProcessoCacamba[];
   alocacoes: AlocacaoOperador[];
+  /** Ids excluídos pelo Master/limpeza de testes: a cópia local deles é descartada. */
+  excluidos?: { processos: string[]; sessoes: string[] };
 }
 
 function loadJson<T>(key: string, fallback: T): T {
@@ -46,13 +48,19 @@ export function useProcessSessions() {
         const localAllocations = loadJson<AlocacaoOperador[]>(ALOCACOES_KEY, []);
         const remoteProcessIds = new Set(snapshot.processos.map(process => process.id));
         const remoteAllocationIds = new Set(snapshot.alocacoes.map(allocation => allocation.id));
+        const deletedProcessIds = new Set(snapshot.excluidos?.processos ?? []);
+        const deletedSessionIds = new Set(snapshot.excluidos?.sessoes ?? []);
         setProcessos([
           ...snapshot.processos,
-          ...localProcesses.filter(process => !remoteProcessIds.has(process.id)),
+          ...localProcesses.filter(process => !remoteProcessIds.has(process.id) && !deletedProcessIds.has(process.id)),
         ]);
         setAlocacoes([
           ...snapshot.alocacoes,
-          ...localAllocations.filter(allocation => !remoteAllocationIds.has(allocation.id)),
+          ...localAllocations.filter(allocation =>
+            !remoteAllocationIds.has(allocation.id) &&
+            !deletedSessionIds.has(allocation.id) &&
+            !deletedProcessIds.has(allocation.processo_id)
+          ),
         ]);
         setSyncStatus('sincronizado');
         setIsReady(true);

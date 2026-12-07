@@ -13,6 +13,7 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import { prisma } from '../lib/prisma.js';
 import { requireRole } from '../middleware/auth.js';
+import { registrarExclusao } from '../lib/protecaoSincronizacao.js';
 
 const router = Router();
 
@@ -51,6 +52,8 @@ router.delete('/', requireRole('Master'), seguro(async (req: Request, res: Respo
     prisma.evidenciaOperacional.deleteMany({ where: { processoId: { in: ids } } }),
     prisma.sessaoOperador.deleteMany({ where: { processoId: { in: ids } } }),
     prisma.processoOperacional.deleteMany({ where: { id: { in: ids } } }),
+    // Lápides: impedem que a cópia de algum tablet recrie os testes apagados.
+    ...r.processos.map(p => registrarExclusao(prisma, 'ProcessoOperacional', p.id, req.authUser?.usuario ?? 'SISTEMA', p)),
     prisma.auditLog.create({
       data: {
         entidade: 'DadosTeste',

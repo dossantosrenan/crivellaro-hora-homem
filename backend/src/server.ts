@@ -10,6 +10,7 @@ import routes from './routes/index.js';
 import gestaoAvancadaRoutes from './routes/gestaoAvancadaRoutes.js';
 import authRoutes from './routes/authRoutes.js';
 import dadosTesteRoutes from './routes/dadosTesteRoutes.js';
+import processosAdminRoutes from './routes/processosAdminRoutes.js';
 import { requireAuth } from './middleware/auth.js';
 import { ensureInitialAdministrator } from './lib/bootstrap.js';
 import { prisma } from './lib/prisma.js';
@@ -34,6 +35,7 @@ app.get('/health', (_req, res) => {
 
 app.use('/api/auth', authRoutes);
 app.use('/api/dados-teste', requireAuth, dadosTesteRoutes);
+app.use('/api/processos-admin', requireAuth, processosAdminRoutes);
 app.use('/api', requireAuth, routes);
 app.use('/api/avancado', requireAuth, gestaoAvancadaRoutes);
 

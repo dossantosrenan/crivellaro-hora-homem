@@ -13,6 +13,7 @@ import { MaquinasEquipamentosView } from './features/maquinas/MaquinasEquipament
 import { AccessManagement } from './components/portal/AccessManagement';
 import { LimparDadosTeste } from './features/dados-teste/LimparDadosTeste';
 import { PainelOperacaoAoVivo } from './features/operacao-ao-vivo/PainelOperacaoAoVivo';
+import { CorrecaoProcessosMaster } from './features/correcao-processos/CorrecaoProcessosMaster';
 import { useAuthSession } from './hooks/useAuthSession';
 
 export function App() {
@@ -48,7 +49,10 @@ export function App() {
             {activeTab === 'processo' && <DynamicProcessManager galpao={session.galpao} />}
             {activeTab === 'patio' && <PatioView />}
             {activeTab === 'ruas_finalizadas' && (
-              <PaginaRuasFinalizadas isMaster={session.perfil === 'Master'} />
+              <>
+                {session.perfil === 'Master' && <CorrecaoProcessosMaster />}
+                <PaginaRuasFinalizadas isMaster={session.perfil === 'Master'} />
+              </>
             )}
             {activeTab === 'maquinas' && (
               <MaquinasEquipamentosView galpaoAtivo={session.galpao} />

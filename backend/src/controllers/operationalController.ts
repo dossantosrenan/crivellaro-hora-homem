@@ -2,6 +2,7 @@ import { Request, Response } from 'express';
 import { Prisma } from '@prisma/client';
 import { z } from 'zod';
 import { prisma } from '../lib/prisma.js';
+import { carregarBloqueios, listarExcluidos } from '../lib/protecaoSincronizacao.js';
 
 const processSchema = z.object({
   id: z.string().min(1).max(100),
@@ -114,6 +115,7 @@ export async function getOperationalSnapshot(_req: Request, res: Response) {
   });
 
   res.json({
+    excluidos: await listarExcluidos(),
     processos: processes.map(process => ({
       id: process.id,
       numero_processo: process.numeroProcesso,
@@ -155,7 +157,16 @@ export async function saveOperationalSnapshot(req: Request, res: Response) {
 
   await prisma.$transaction(async transaction => {
     const actor = req.authUser?.usuario ?? 'SISTEMA';
+    // Trava: finalizados só mudam pela correção do Master; excluídos não voltam.
+    const bloqueio = await carregarBloqueios(
+      transaction,
+      snapshot.processos.map(process => process.id),
+      snapshot.alocacoes.map(allocation => allocation.id)
+    );
+    const processoTravado = (id: string) =>
+      bloqueio.processosFinalizados.has(id) || bloqueio.processosExcluidos.has(id);
     for (const process of snapshot.processos) {
+      if (processoTravado(process.id)) continue;
       const data = {
         numeroProcesso: process.numero_processo,
         cliente: process.cliente_id,
@@ -197,6 +208,7 @@ export async function saveOperationalSnapshot(req: Request, res: Response) {
     }
 
     for (const allocation of snapshot.alocacoes) {
+      if (processoTravado(allocation.processo_id) || bloqueio.sessoesExcluidas.has(allocation.id)) continue;
       const data = {
         processoId: allocation.processo_id,
         colaboradorNome: allocation.operador_nome,
