@@ -18,6 +18,7 @@ import { useColaboradoresCadastrados } from '../colaboradores/ColaboradoresSuges
 import {
   colaboradoresBIParaCSV, Faixa, FAIXAS, Fatia, FiltrosBI, MAQUINAS, relatorioBI, SEM_GALPAO, Turno, TURNOS,
 } from './biAvancadoEngine';
+import { FiltroBusca } from './FiltroBusca';
 
 interface Snapshot { processos: ProcessoCacamba[]; alocacoes: AlocacaoOperador[] }
 
@@ -143,22 +144,19 @@ export const PainelBIAvancado: React.FC = () => {
           </Campo>
         </div>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
-          <Seletor rotulo="Galpão" valor={f.galpao} onChange={set('galpao')} todos="Todos os galpões"
+          <FiltroBusca rotulo="Galpão" valor={f.galpao} onChange={set('galpao')} todos="Todos os galpões"
             opcoes={[...GALPOES.map(g => [g, g] as const), [SEM_GALPAO, SEM_GALPAO] as const]} />
-          <Seletor rotulo="Rua" valor={f.rua} onChange={set('rua')} todos="Todas as ruas" opcoes={RUAS_PRODUCAO.map(r => [r, `Rua ${r}`] as const)} />
-          <Seletor rotulo="Máquina" valor={f.maquina} onChange={set('maquina')} todos="Todas as máquinas" opcoes={MAQUINAS.map(m => [m.id, m.rotulo] as const)} />
-          <Seletor rotulo="Função" valor={f.funcao} onChange={set('funcao')} todos="Todas as funções" opcoes={FUNCOES_OPERACIONAIS.map(x => [x, x] as const)} />
-          <Campo rotulo="Colaborador" largura="">
-            <input className={campo} list="bi-colaboradores" value={f.colaborador} placeholder="Todos os colaboradores" autoComplete="off"
-              onChange={e => set('colaborador')(e.target.value)} />
-            <datalist id="bi-colaboradores">{nomesColab.map(n => <option key={n} value={n} />)}</datalist>
-          </Campo>
-          <Seletor rotulo="Cliente" valor={f.cliente} onChange={set('cliente')} todos="Todos os clientes" opcoes={(rel?.opcoes.clientes ?? []).map(c => [c, c] as const)} />
-          <Seletor rotulo="Material" valor={f.material} onChange={set('material')} todos="Todos os materiais" opcoes={(rel?.opcoes.materiais ?? []).map(m => [m, m] as const)} />
-          <Seletor rotulo="Turno" valor={f.turno} onChange={v => set('turno')(v as Turno | '')} todos="Todos os turnos" opcoes={TURNOS.map(t => [t.id, t.rotulo] as const)} />
-          <Seletor rotulo="Situação" valor={f.status} onChange={v => set('status')(v as Filtros['status'])} todos="Abertos e finalizados"
+          <FiltroBusca rotulo="Rua" valor={f.rua} onChange={set('rua')} todos="Todas as ruas" opcoes={RUAS_PRODUCAO.map(r => [r, `Rua ${r}`] as const)} />
+          <FiltroBusca rotulo="Máquina" valor={f.maquina} onChange={set('maquina')} todos="Todas as máquinas" opcoes={MAQUINAS.map(m => [m.id, m.rotulo] as const)} />
+          <FiltroBusca rotulo="Função" valor={f.funcao} onChange={set('funcao')} todos="Todas as funções" opcoes={FUNCOES_OPERACIONAIS.map(x => [x, x] as const)} />
+          <FiltroBusca rotulo="Colaborador" valor={f.colaborador} onChange={set('colaborador')} todos="Todos os colaboradores" livre
+            opcoes={nomesColab.map(n => [n, n] as const)} />
+          <FiltroBusca rotulo="Cliente" valor={f.cliente} onChange={set('cliente')} todos="Todos os clientes" opcoes={(rel?.opcoes.clientes ?? []).map(c => [c, c] as const)} />
+          <FiltroBusca rotulo="Material" valor={f.material} onChange={set('material')} todos="Todos os materiais" opcoes={(rel?.opcoes.materiais ?? []).map(m => [m, m] as const)} />
+          <FiltroBusca rotulo="Turno" valor={f.turno} onChange={v => set('turno')(v as Turno | '')} todos="Todos os turnos" opcoes={TURNOS.map(t => [t.id, t.rotulo] as const)} />
+          <FiltroBusca rotulo="Situação" valor={f.status} onChange={v => set('status')(v as Filtros['status'])} todos="Abertos e finalizados"
             opcoes={[['EM_ANDAMENTO', 'Em andamento'], ['FINALIZADO', 'Finalizados']] as const} />
-          <Seletor rotulo="Faixa de desempenho" valor={f.faixa} onChange={v => set('faixa')(v as Faixa | '')} todos="Todas as faixas" opcoes={FAIXAS.map(x => [x.id, x.rotulo] as const)} />
+          <FiltroBusca rotulo="Faixa de desempenho" valor={f.faixa} onChange={v => set('faixa')(v as Faixa | '')} todos="Todas as faixas" opcoes={FAIXAS.map(x => [x.id, x.rotulo] as const)} />
           <div className="flex items-end">
             <button type="button" disabled={!ativos} onClick={() => setF(x => ({ ...filtrosIniciais(), de: x.de, ate: x.ate }))}
               className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-slate-700 px-3 py-1.5 text-xs font-bold text-slate-300 hover:bg-slate-800 disabled:opacity-40">
@@ -291,17 +289,6 @@ const Campo: React.FC<{ rotulo: string; largura?: string; children: React.ReactN
   <label className={`block text-[10px] font-bold uppercase text-slate-400 ${largura}`}>
     {rotulo}<div className="mt-1">{children}</div>
   </label>
-);
-
-const Seletor: React.FC<{ rotulo: string; valor: string; onChange: (v: string) => void; todos: string; opcoes: readonly (readonly [string, string])[] }> = (
-  { rotulo, valor, onChange, todos, opcoes },
-) => (
-  <Campo rotulo={rotulo} largura="">
-    <select className={`${campo} ${valor ? 'border-violet-400' : ''}`} value={valor} onChange={e => onChange(e.target.value)}>
-      <option value="">{todos}</option>
-      {opcoes.map(([v, r]) => <option key={v} value={v}>{r}</option>)}
-    </select>
-  </Campo>
 );
 
 const Bloco: React.FC<{ titulo: string; cor: string; children: React.ReactNode }> = ({ titulo, cor, children }) => (
