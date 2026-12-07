@@ -6,6 +6,7 @@ import {
   generateProcessClosingReport,
   ProcessClosingReport,
 } from '../services/sessionAllocationEngine';
+import { lerPendente, marcarPendente, mesclarSnapshot } from '../features/sincronizacao/mesclarSnapshot';
 
 const PROCESSOS_KEY = 'crivellaro_hh_processos_v3';
 const ALOCACOES_KEY = 'crivellaro_hh_alocacoes_v3';
@@ -56,6 +57,11 @@ export function useProcessSessions() {
   const [syncStatus, setSyncStatus] = useState<SyncStatus>('conectando');
   const syncQueue = useRef(Promise.resolve());
   const idsNoServidor = useRef<Set<string>>(new Set());
+  // Controle de pendência: só limpa quando o banco confirmou a versão mais recente.
+  const versao = useRef(0);
+  const aguardandoPrimeiraGravacao = useRef(true);
+  const ultimoEstado = useRef({ processos, alocacoes });
+  ultimoEstado.current = { processos, alocacoes };
 
   useEffect(() => {
     let active = true;
@@ -64,23 +70,12 @@ export function useProcessSessions() {
         if (!active) return;
         const localProcesses = loadJson<ProcessoCacamba[]>(PROCESSOS_KEY, []);
         const localAllocations = loadJson<AlocacaoOperador[]>(ALOCACOES_KEY, []);
-        const remoteProcessIds = new Set(snapshot.processos.map(process => process.id));
-        idsNoServidor.current = new Set(remoteProcessIds);
-        const remoteAllocationIds = new Set(snapshot.alocacoes.map(allocation => allocation.id));
-        const deletedProcessIds = new Set(snapshot.excluidos?.processos ?? []);
-        const deletedSessionIds = new Set(snapshot.excluidos?.sessoes ?? []);
-        setProcessos([
-          ...snapshot.processos,
-          ...localProcesses.filter(process => !remoteProcessIds.has(process.id) && !deletedProcessIds.has(process.id)),
-        ]);
-        setAlocacoes([
-          ...snapshot.alocacoes,
-          ...localAllocations.filter(allocation =>
-            !remoteAllocationIds.has(allocation.id) &&
-            !deletedSessionIds.has(allocation.id) &&
-            !deletedProcessIds.has(allocation.processo_id)
-          ),
-        ]);
+        idsNoServidor.current = new Set(snapshot.processos.map(process => process.id));
+        // Não deixa o banco apagar o que o aparelho ainda não conseguiu salvar (ex.: rua finalizada).
+        const mesclado = mesclarSnapshot(snapshot, localProcesses, localAllocations, lerPendente());
+        if (mesclado.precisaEnviar) marcarPendente(true);
+        setProcessos(mesclado.processos);
+        setAlocacoes(mesclado.alocacoes);
         setSyncStatus('sincronizado');
         setIsReady(true);
       })
@@ -98,6 +93,10 @@ export function useProcessSessions() {
     if (!isReady) return;
     localStorage.setItem(PROCESSOS_KEY, JSON.stringify(processos));
     localStorage.setItem(ALOCACOES_KEY, JSON.stringify(alocacoes));
+    // A 1ª gravação é só o resultado da carga; as seguintes são alterações do usuário.
+    if (aguardandoPrimeiraGravacao.current) aguardandoPrimeiraGravacao.current = false;
+    else marcarPendente(true);
+    const minhaVersao = ++versao.current;
 
     const timer = window.setTimeout(() => {
       setSyncStatus('sincronizando');
@@ -107,6 +106,7 @@ export function useProcessSessions() {
           const envio = recortarParaSincronizar(processos, alocacoes, idsNoServidor.current);
           return api.put('/operations/snapshot', envio).then(() => {
             for (const p of envio.processos) idsNoServidor.current.add(p.id);
+            if (versao.current === minhaVersao) marcarPendente(false);
           });
         })
         .then(() => setSyncStatus('sincronizado'))
@@ -114,6 +114,17 @@ export function useProcessSessions() {
     }, 250);
     return () => window.clearTimeout(timer);
   }, [isReady, processos, alocacoes]);
+
+  // Saiu da tela antes do envio (ex.: finalizou e trocou de aba)? Envia na saída.
+  useEffect(() => () => {
+    if (!lerPendente()) return;
+    const { processos: p, alocacoes: a } = ultimoEstado.current;
+    const envio = recortarParaSincronizar(p, a, idsNoServidor.current);
+    const v = versao.current;
+    api.put('/operations/snapshot', envio)
+      .then(() => { if (versao.current === v) marcarPendente(false); })
+      .catch(() => undefined);
+  }, []);
 
   const createProcesso = useCallback(
     (
@@ -342,7 +353,13 @@ export function useProcessSessions() {
     [alocacoes, processos]
   );
 
+  /** Define o galpão de um processo aberto que ficou sem (processos criados antes do campo existir). */
+  const definirGalpao = useCallback((processoId: string, galpao: string) => {
+    setProcessos(prev => prev.map(p => (p.id === processoId && p.status !== 'FINALIZADO' ? { ...p, galpao } : p)));
+  }, []);
+
   return {
+    definirGalpao,
     processos,
     alocacoes,
     isReady,

@@ -178,7 +178,7 @@ const EditorProcesso: React.FC<{ processo: ProcessoAdmin; onSalvo: () => void; o
     peso_kg: String(processo.peso_kg),
     rua: processo.rua,
     molhado: processo.molhado,
-    galpao: processo.galpao ?? 'G2',
+    galpao: processo.galpao ?? '',
   });
   const [motivo, setMotivo] = useState('');
   const [msg, setMsg] = useState<{ tipo: 'ok' | 'erro'; texto: string } | null>(null);
@@ -210,7 +210,7 @@ const EditorProcesso: React.FC<{ processo: ProcessoAdmin; onSalvo: () => void; o
     if (peso !== processo.peso_kg) mudou.peso_kg = peso;
     if (f.rua !== processo.rua) mudou.rua = f.rua;
     if (f.molhado !== processo.molhado) mudou.molhado = f.molhado;
-    if (f.galpao !== (processo.galpao ?? 'G2')) mudou.galpao = f.galpao;
+    if (f.galpao && f.galpao !== (processo.galpao ?? '')) mudou.galpao = f.galpao;
     if (Object.keys(mudou).length === 0) { setMsg({ tipo: 'erro', texto: 'Nenhum dado foi alterado.' }); return; }
     executar(
       () => api.patch(`/processos-admin/${encodeURIComponent(processo.id)}`, { ...mudou, motivo: motivo.trim() }),
@@ -252,7 +252,7 @@ const EditorProcesso: React.FC<{ processo: ProcessoAdmin; onSalvo: () => void; o
             </select>
           </label>
           <label><span className={rotulo}>Galpão</span>
-            <select className={campo} value={f.galpao} onChange={set('galpao')}>{GALPOES.map(g => <option key={g}>{g}</option>)}</select>
+            <select className={campo} value={f.galpao} onChange={set('galpao')}>{!processo.galpao && <option value="">— não informado —</option>}{GALPOES.map(g => <option key={g}>{g}</option>)}</select>
           </label>
         </div>
       </div>

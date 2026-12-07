@@ -85,6 +85,7 @@ export const DynamicProcessManager: React.FC<{ galpao?: string }> = ({ galpao })
     resumeProcesso,
     updateSessionManual,
     finalizeProcesso,
+    definirGalpao,
   } = useProcessSessions();
 
   // Form state for new process
@@ -668,6 +669,17 @@ export const DynamicProcessManager: React.FC<{ galpao?: string }> = ({ galpao })
                   {selectedProcesso.galpao ?? 'não informado'} • Rua {selectedProcesso.rua} • {selectedProcesso.cliente_id})
                 </span>
               </h3>
+              {!selectedProcesso.galpao && selectedProcesso.status !== 'FINALIZADO' && (
+                <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px] font-bold text-amber-300">
+                  <span>Processo sem galpão — escolha:</span>
+                  {GALPOES.map(g => (
+                    <button key={g} type="button" onClick={() => definirGalpao(selectedProcesso.id, g)}
+                      className="rounded-lg border border-amber-400/50 bg-amber-500/10 px-2.5 py-1 text-amber-100 hover:bg-amber-500/25">
+                      {g}
+                    </button>
+                  ))}
+                </div>
+              )}
               <p className="text-xs text-slate-400 mt-0.5">
                 Caçamba {selectedProcesso.cacamba} • {selectedProcesso.material} •{' '}
                 {selectedProcesso.peso_kg} kg

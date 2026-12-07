@@ -157,6 +157,14 @@ export async function saveOperationalSnapshot(req: Request, res: Response) {
 
   await prisma.$transaction(async transaction => {
     const actor = req.authUser?.usuario ?? 'SISTEMA';
+    // Lê tudo de uma vez (2 consultas) em vez de 1 consulta por linha: com muitas
+    // linhas o banco remoto estourava o tempo da transação e NADA era salvo.
+    const [processosAntes, sessoesAntes] = await Promise.all([
+      transaction.processoOperacional.findMany({ where: { id: { in: snapshot.processos.map(p => p.id) } } }),
+      transaction.sessaoOperador.findMany({ where: { id: { in: snapshot.alocacoes.map(a => a.id) } } }),
+    ]);
+    const processoAntes = new Map(processosAntes.map(p => [p.id, p]));
+    const sessaoAntes = new Map(sessoesAntes.map(s => [s.id, s]));
     // Trava: finalizados só mudam pela correção do Master; excluídos não voltam.
     const bloqueio = await carregarBloqueios(
       transaction,
@@ -185,7 +193,7 @@ export async function saveOperationalSnapshot(req: Request, res: Response) {
         ...(process.galpao !== undefined ? { galpao: process.galpao } : {}),
         atualizadoPor: actor,
       };
-      const previous = await transaction.processoOperacional.findUnique({ where: { id: process.id } });
+      const previous = processoAntes.get(process.id) ?? null;
       const changedFields = Object.entries(data)
         .filter(([field, value]) => field !== 'atualizadoPor' && (!previous || !valuesEqual(previous[field as keyof typeof previous], value)))
         .map(([field]) => field);
@@ -219,7 +227,7 @@ export async function saveOperationalSnapshot(req: Request, res: Response) {
         status: allocation.status,
         motivoParada: allocation.motivo_parada ?? null,
       };
-      const previous = await transaction.sessaoOperador.findUnique({ where: { id: allocation.id } });
+      const previous = sessaoAntes.get(allocation.id) ?? null;
       const changedFields = Object.entries(data)
         .filter(([field, value]) => !previous || !valuesEqual(previous[field as keyof typeof previous], value))
         .map(([field]) => field);
@@ -240,7 +248,7 @@ export async function saveOperationalSnapshot(req: Request, res: Response) {
         );
       }
     }
-  });
+  }, { maxWait: 15000, timeout: 60000 });
 
   res.json({ savedProcesses: snapshot.processos.length, savedSessions: snapshot.alocacoes.length });
 }
