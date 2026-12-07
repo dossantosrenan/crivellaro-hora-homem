@@ -40,7 +40,7 @@ export function App() {
             {activeTab === 'dashboard' && (
               <DashboardView onEmAndamentoChange={setEmAndamentoCount} />
             )}
-            {activeTab === 'processo' && <DynamicProcessManager />}
+            {activeTab === 'processo' && <DynamicProcessManager galpao={session.galpao} />}
             {activeTab === 'patio' && <PatioView />}
             {activeTab === 'ruas_finalizadas' && (
               <PaginaRuasFinalizadas isMaster={session.perfil === 'Master'} />

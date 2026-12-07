@@ -12,7 +12,6 @@ import {
   Check,
   Truck,
   ArrowLeft,
-  CheckCircle2,
   PauseCircle,
   ChevronLeft,
   ChevronRight,
@@ -28,6 +27,7 @@ import {
   formatMinutesToHHMM,
 } from '../../services/sessionAllocationEngine';
 import { PauseReasonModal } from './PauseReasonModal';
+import { FinalizarRuaButton } from '../finalizar-rua/FinalizarRuaButton';
 import { EVIDENCE_CATEGORIES, EvidenceCategory, LiveCameraModal } from './LiveCameraModal';
 
 interface RuaPhoto {
@@ -52,7 +52,9 @@ interface RuaOverviewDrawerProps {
   onPauseOperator: (alocacaoId: string, motivo: string) => void;
   onPauseOperation: (motivo: string) => void;
   onResumeOperation: () => void;
-  onFinalizeProcess: () => void;
+  onFinalizeProcess: (pesoKg?: number) => void;
+  /** Galpão ativo (usado no histórico de Ruas Finalizadas). */
+  galpao?: string;
   onResumeOperator: (operadorNome: string) => void;
   onEditCollaborator: (oldName: string, newName: string) => void;
   onRemoveCollaborator: (collaboratorName: string) => void;
@@ -223,6 +225,7 @@ export const RuaOverviewDrawer: React.FC<RuaOverviewDrawerProps> = ({
   onEditCollaborator,
   onRemoveCollaborator,
   onAddOperator,
+  galpao,
 }) => {
   const [nowMs, setNowMs] = useState(Date.now());
   const [pauseTarget, setPauseTarget] = useState<{ id: string | null; nome: string } | null>(null);
@@ -582,18 +585,12 @@ export const RuaOverviewDrawer: React.FC<RuaOverviewDrawerProps> = ({
                   <span>Pausar Operação</span>
                 </button>
               )}
-              <button
-                type="button"
-                onClick={() => {
-                  if (window.confirm(`Finalizar a operação da Rua ${rua}?`)) {
-                    onFinalizeProcess();
-                  }
-                }}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black"
-              >
-                <CheckCircle2 className="w-4 h-4" />
-                <span>Finalizar Operação</span>
-              </button>
+              <FinalizarRuaButton
+                processo={processo}
+                alocacoes={alocacoes}
+                galpao={galpao}
+                onConfirm={pesoKg => onFinalizeProcess(pesoKg)}
+              />
             </>
           )}
 

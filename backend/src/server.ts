@@ -64,10 +64,25 @@ app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
   res.status(500).json({ error: message });
 });
 
+function comTimeout<T>(promessa: Promise<T>, ms: number, etapa: string): Promise<T> {
+  return Promise.race([
+    promessa,
+    new Promise<T>((_, rejeitar) =>
+      setTimeout(() => rejeitar(new Error(`Tempo esgotado (${ms / 1000}s) na etapa: ${etapa}`)), ms)
+    ),
+  ]);
+}
+
 async function startServer() {
-  await prisma.$connect();
-  await ensureInitialAdministrator();
-  app.listen(PORT, () => {
+  console.log('[inicio] 1/3 Conectando ao banco de dados...');
+  if (!process.env.DATABASE_URL) {
+    throw new Error('Variável DATABASE_URL não definida no ambiente (Render > Environment).');
+  }
+  await comTimeout(prisma.$connect(), 20000, 'conectar ao banco (confira DATABASE_URL)');
+  console.log('[inicio] 2/3 Banco conectado. Verificando usuário Master inicial...');
+  await comTimeout(ensureInitialAdministrator(), 20000, 'criar usuário Master inicial');
+  console.log('[inicio] 3/3 Iniciando servidor HTTP...');
+  app.listen(Number(PORT), '0.0.0.0', () => {
     console.log(`Crivellaro Telemetry API rodando na porta ${PORT}`);
   });
 }

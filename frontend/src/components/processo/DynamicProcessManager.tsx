@@ -27,8 +27,7 @@ import {
 } from '../../services/sessionAllocationEngine';
 import { useProcessSessions } from '../../hooks/useProcessSessions';
 import { ProcessClosingModal } from './ProcessClosingModal';
-import { BotaoFinalizarRuaSegura } from './BotaoFinalizarRuaSegura';
-import { GalpaoID } from '../../types/fechamentoRua';
+import { FinalizarRuaButton } from '../../features/finalizar-rua/FinalizarRuaButton';
 import { RuaOverviewDrawer } from '../../features/patio-overview/RuaOverviewDrawer';
 
 interface OperationalReportExport {
@@ -65,7 +64,7 @@ interface OperationalReportExport {
   }>;
 }
 
-export const DynamicProcessManager: React.FC = () => {
+export const DynamicProcessManager: React.FC<{ galpao?: string }> = ({ galpao }) => {
   const {
     processos,
     alocacoes,
@@ -596,28 +595,12 @@ export const DynamicProcessManager: React.FC = () => {
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <BotaoFinalizarRuaSegura
-                galpaoAtivo={'G1' as GalpaoID}
-                processoId={selectedProcesso.numero_processo}
-                ruaCodigo={selectedProcesso.rua}
-                cacamba={selectedProcesso.cacamba}
-                cliente={selectedProcesso.cliente_id}
-                material={selectedProcesso.material}
-                pesoTotalKg={selectedProcesso.peso_kg}
-                duracaoRelogioMin={Math.max(
-                  0,
-                  Math.round((Date.now() - new Date(selectedProcesso.criado_em).getTime()) / 60000)
-                )}
-                sessoesAtivasNaRua={processAlocacoes.map(a => ({
-                  id: a.id,
-                  nome: a.operador_nome,
-                  funcao: 'OPERADOR' as const,
-                  minutosTrabalhados: Math.round(calcSessionNetMinutes(a)),
-                  horasFormatadas: formatMinutesToHHMM(calcSessionNetMinutes(a)),
-                  producaoKg: 0,
-                }))}
-                onLimparSessoesEVoltarInicio={() => {
-                  finalizeProcesso(selectedProcesso.id);
+              <FinalizarRuaButton
+                processo={selectedProcesso}
+                alocacoes={processAlocacoes}
+                galpao={galpao}
+                onConfirm={pesoKg => {
+                  finalizeProcesso(selectedProcesso.id, pesoKg);
                   setVisibleRuaPanel(null);
                   setSelectedProcessId(null);
                 }}
@@ -809,9 +792,10 @@ export const DynamicProcessManager: React.FC = () => {
         onResumeOperation={() => {
           if (drawerProcess) resumeProcesso(drawerProcess.id);
         }}
-        onFinalizeProcess={() => {
+        galpao={galpao}
+        onFinalizeProcess={(pesoKg) => {
           if (!drawerProcess) return;
-          const report = finalizeProcesso(drawerProcess.id);
+          const report = finalizeProcesso(drawerProcess.id, pesoKg);
           setDrawerRua(null);
           if (report) setClosingReport(report);
         }}
