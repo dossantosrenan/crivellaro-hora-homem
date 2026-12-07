@@ -6,6 +6,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { ChevronDown, ChevronUp, Download, PauseCircle, RefreshCw, Search, Timer, UserCheck, Users } from 'lucide-react';
 import { api } from '../../api/client';
+import { leituraPeriodica, lerOperacoes } from '../../lib/leituraOperacoes';
 import type { AlocacaoOperador, ProcessoCacamba } from '../../services/sessionAllocationEngine';
 import { GALPOES } from '../funcoes/funcoesOperacionais';
 import { ColaboradorHH, relatorioHHColaboradores, resumoParaCSV, sessoesParaCSV } from './hhColaboradorEngine';
@@ -46,7 +47,7 @@ export const RelatorioHHColaboradores: React.FC = () => {
 
   const carregar = useCallback(async () => {
     try {
-      setDados(await api.get<Snapshot>('/operations'));
+      setDados(await lerOperacoes<Snapshot>());
       setAgora(Date.now());
       setErro(null);
     } catch (e) {
@@ -55,9 +56,7 @@ export const RelatorioHHColaboradores: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    carregar();
-    const t = window.setInterval(carregar, 30000);
-    return () => window.clearInterval(t);
+    return leituraPeriodica(carregar, 30000);
   }, [carregar]);
 
   const rel = useMemo(

@@ -10,6 +10,7 @@ import {
 } from 'recharts';
 import { Activity, AlertTriangle, Clock, Gauge, Package, PauseCircle, RefreshCw, Scale, Timer, Users } from 'lucide-react';
 import { api } from '../../api/client';
+import { leituraPeriodica, lerOperacoes } from '../../lib/leituraOperacoes';
 import type { AlocacaoOperador, ProcessoCacamba } from '../../services/sessionAllocationEngine';
 import { GALPOES } from '../funcoes/funcoesOperacionais';
 import { agruparOutros, calcularOperacaoAoVivo, Fatia, Periodo, RuaAoVivo } from './operacaoAoVivoEngine';
@@ -43,7 +44,7 @@ export const PainelOperacaoAoVivo: React.FC = () => {
 
   const carregar = useCallback(async () => {
     try {
-      setDados(await api.get<Snapshot>('/operations'));
+      setDados(await lerOperacoes<Snapshot>());
       setAtualizadoEm(Date.now());
       setErro(null);
     } catch (e) {
@@ -52,10 +53,9 @@ export const PainelOperacaoAoVivo: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    carregar();
-    const leitura = window.setInterval(carregar, 15000);
+    const parar = leituraPeriodica(carregar, 15000);
     const relogio = window.setInterval(() => setAgora(Date.now()), 1000);
-    return () => { window.clearInterval(leitura); window.clearInterval(relogio); };
+    return () => { parar(); window.clearInterval(relogio); };
   }, [carregar]);
 
   const op = useMemo(

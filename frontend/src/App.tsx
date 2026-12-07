@@ -20,13 +20,14 @@ import { SecaoRecolhivel } from './features/operacao-ao-vivo/SecaoRecolhivel';
 import { useAuthSession } from './hooks/useAuthSession';
 import { PainelBIAvancado } from './features/bi-avancado/PainelBIAvancado';
 import { ColaboradoresSugestoes } from './features/colaboradores/ColaboradoresSugestoes';
-import { abaInicial, podeVerAba } from './features/acessos/permissoes';
+import { abaInicial, ehPerfilCampo, podeVerAba } from './features/acessos/permissoes';
 
 export function App() {
   const { session, users, loading, login, updateGalpao, logout, upsertUser, deleteUser } = useAuthSession();
   const [activeTab, setActiveTab] = useState<PortalTab>('inicio');
   const [emAndamentoCount, setEmAndamentoCount] = useState(0);
-  const emAndamentoAoVivo = useEmAndamentoAoVivo(!!session);
+  // Operador/Líder não vê o contador: não consulta o banco à toa (poupa o plano gratuito).
+  const emAndamentoAoVivo = useEmAndamentoAoVivo(!!session && !ehPerfilCampo(session.perfil));
   // Cada perfil só vê as abas liberadas (Operador/Supervisor: só Iniciar Processo).
   const aba: PortalTab = session && !podeVerAba(session.perfil, activeTab) ? abaInicial(session.perfil) : activeTab;
 
