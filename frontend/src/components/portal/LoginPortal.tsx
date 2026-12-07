@@ -127,6 +127,9 @@ export const LoginPortal: React.FC<LoginPortalProps> = ({ onLogin }) => {
               </label>
               <input
                 type="text"
+                autoComplete="username"
+                autoCapitalize="none"
+                autoCorrect="off"
                 value={usuario}
                 onChange={(e) => setUsuario(e.target.value)}
                 placeholder="Ex: renan.santos ou MAT-014"
@@ -140,6 +143,7 @@ export const LoginPortal: React.FC<LoginPortalProps> = ({ onLogin }) => {
               </label>
               <input
                 type="password"
+                autoComplete="current-password"
                 value={senha}
                 onChange={(e) => setSenha(e.target.value)}
                 placeholder="••••••••"

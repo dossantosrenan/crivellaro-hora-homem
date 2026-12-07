@@ -12,6 +12,7 @@ import authRoutes from './routes/authRoutes.js';
 import dadosTesteRoutes from './routes/dadosTesteRoutes.js';
 import processosAdminRoutes from './routes/processosAdminRoutes.js';
 import { requireAuth } from './middleware/auth.js';
+import { limitarPerfilCampo } from './middleware/perfilOperacional.js';
 import { ensureInitialAdministrator } from './lib/bootstrap.js';
 import { prisma } from './lib/prisma.js';
 import { protegerRotasAsync, registrarErrosGlobais } from './lib/asyncErrors.js';
@@ -34,10 +35,10 @@ app.get('/health', (_req, res) => {
 });
 
 app.use('/api/auth', authRoutes);
-app.use('/api/dados-teste', requireAuth, dadosTesteRoutes);
-app.use('/api/processos-admin', requireAuth, processosAdminRoutes);
-app.use('/api', requireAuth, routes);
-app.use('/api/avancado', requireAuth, gestaoAvancadaRoutes);
+app.use('/api/dados-teste', requireAuth, limitarPerfilCampo, dadosTesteRoutes);
+app.use('/api/processos-admin', requireAuth, limitarPerfilCampo, processosAdminRoutes);
+app.use('/api', requireAuth, limitarPerfilCampo, routes);
+app.use('/api/avancado', requireAuth, limitarPerfilCampo, gestaoAvancadaRoutes);
 
 // Servir frontend estático em produção (SPA)
 const frontendDistCandidates = [

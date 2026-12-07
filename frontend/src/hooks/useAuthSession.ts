@@ -2,7 +2,7 @@ import { useState, useCallback, useEffect } from 'react';
 import { api } from '../api/client';
 
 export type GalpaoOption = string;
-export type UserPerfil = 'Master' | 'Supervisor' | 'Operador' | 'Auditoria';
+export type UserPerfil = 'Master' | 'Gerente' | 'Supervisor' | 'Operador' | 'Auditoria';
 
 export interface UserAccount {
   id: string;
