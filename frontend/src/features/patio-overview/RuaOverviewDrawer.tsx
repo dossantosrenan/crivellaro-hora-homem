@@ -530,6 +530,9 @@ export const RuaOverviewDrawer: React.FC<RuaOverviewDrawerProps> = ({
             {processo ? (
               <div className="mt-0.5 space-y-0.5">
                 <p className="text-xs text-emerald-300">
+                  <span className="mr-1.5 inline-flex items-center rounded-md border border-emerald-400/50 bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-black text-emerald-200">
+                    Galpão {processo.galpao ?? 'não informado'}
+                  </span>
                   Processo #{processo.numero_processo} • Cliente: {processo.cliente_id} • Caçamba {processo.cacamba}
                 </p>
                 <p className="text-[11px] text-slate-300">

@@ -12,6 +12,7 @@ import { MaquinasEquipamentosView } from './features/maquinas/MaquinasEquipament
 import { AccessManagement } from './components/portal/AccessManagement';
 import { LimparDadosTeste } from './features/dados-teste/LimparDadosTeste';
 import { PainelOperacaoAoVivo } from './features/operacao-ao-vivo/PainelOperacaoAoVivo';
+import { RelatorioHHColaboradores } from './features/hh-colaborador/RelatorioHHColaboradores';
 import { CorrecaoProcessosMaster } from './features/correcao-processos/CorrecaoProcessosMaster';
 import { HistoricoRuasFinalizadas } from './features/historico-ruas/HistoricoRuasFinalizadas';
 import { useEmAndamentoAoVivo } from './features/operacao-ao-vivo/useEmAndamentoAoVivo';
@@ -46,6 +47,7 @@ export function App() {
             {activeTab === 'dashboard' && (
               <>
                 <PainelOperacaoAoVivo />
+                <RelatorioHHColaboradores />
                 <SecaoRecolhivel titulo="Análises do módulo de apontamentos (antigo)" descricao="Usa os apontamentos/planilhas importadas. A operação real das ruas está no painel acima.">
                   <DashboardView onEmAndamentoChange={setEmAndamentoCount} />
                 </SecaoRecolhivel>

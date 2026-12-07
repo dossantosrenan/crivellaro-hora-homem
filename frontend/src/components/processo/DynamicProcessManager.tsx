@@ -601,9 +601,11 @@ export const DynamicProcessManager: React.FC<{ galpao?: string }> = ({ galpao })
                       <span className="mt-0.5 text-[9px] font-bold text-emerald-300 truncate max-w-full">
                         #{procNaRua.numero_processo}
                       </span>
-                    ) : (
-                      <span className="mt-0.5 text-[9px] text-slate-600">Livre</span>
-                    )}
+                    ) : null}
+                    {procNaRua?.galpao ? (
+                      <span className="text-[9px] font-black text-emerald-200">{procNaRua.galpao}</span>
+                    ) : null}
+                    {!procNaRua && <span className="mt-0.5 text-[9px] text-slate-600">Livre</span>}
                     <span
                       className={`mt-1 text-[10px] px-1.5 py-0.2 rounded-full ${
                         activeCount > 0
@@ -661,8 +663,8 @@ export const DynamicProcessManager: React.FC<{ galpao?: string }> = ({ galpao })
               <h3 className="text-sm font-black text-white flex items-center gap-2">
                 <Users className="w-4 h-4 text-emerald-400" />
                 <span>
-                  Equipe em Campo — Processo #{selectedProcesso.numero_processo} (Rua{' '}
-                  {selectedProcesso.rua} • {selectedProcesso.cliente_id})
+                  Equipe em Campo — Processo #{selectedProcesso.numero_processo} (Galpão{' '}
+                  {selectedProcesso.galpao ?? 'não informado'} • Rua {selectedProcesso.rua} • {selectedProcesso.cliente_id})
                 </span>
               </h3>
               <p className="text-xs text-slate-400 mt-0.5">
