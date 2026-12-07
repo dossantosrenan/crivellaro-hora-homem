@@ -65,7 +65,7 @@ const JanelaFinalizarRua: React.FC<{
 }> = ({ processo, alocacoes, galpao, onConfirm, onFechar }) => {
   const [peso, setPeso] = useState(processo.peso_kg > 0 ? String(processo.peso_kg) : '');
   const [ciente, setCiente] = useState(false);
-  const [confirmacao, setConfirmacao] = useState('');
+  const [confirmado, setConfirmado] = useState(false);
   const [enviando, setEnviando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const [agora, setAgora] = useState(Date.now());
@@ -85,7 +85,7 @@ const JanelaFinalizarRua: React.FC<{
 
   const temAlertas = previa.alertas.length > 0;
   const podeConfirmar =
-    previa.podeFinalizar && (!temAlertas || ciente) && confirmacao.trim() === processo.rua && !enviando;
+    previa.podeFinalizar && (!temAlertas || ciente) && confirmado && !enviando;
 
   const confirmar = () => {
     if (!podeConfirmar) return;
@@ -223,16 +223,14 @@ const JanelaFinalizarRua: React.FC<{
               <li>Encerrar o processo #{processo.numero_processo} com o peso informado;</li>
               <li>Salvar o fechamento na aba <b>Ruas Finalizadas</b>;</li>
               <li>Deixar a rua <b>{processo.rua}</b> <b>Livre</b> para um novo processo.</li>
-              <label className="mt-3 block">
-                <span className="text-[11px]">
-                  Para confirmar, digite o número da rua: <b className="font-mono">{processo.rua}</b>
-                </span>
+              <label className="mt-3 flex cursor-pointer items-center gap-2 rounded-lg border border-emerald-400/40 bg-emerald-500/10 px-3 py-2 text-sm font-bold">
                 <input
-                  value={confirmacao}
-                  onChange={e => setConfirmacao(e.target.value)}
-                  inputMode="decimal"
-                  className="mt-1 block w-32 rounded-lg border border-slate-700 bg-slate-900 px-2 py-1.5 font-mono text-sm outline-none focus:border-emerald-400"
+                  type="checkbox"
+                  checked={confirmado}
+                  onChange={e => setConfirmado(e.target.checked)}
+                  className="h-4 w-4 accent-emerald-500"
                 />
+                Confirmo que a Rua {processo.rua} terminou e pode ser liberada
               </label>
             </Aviso>
           )}
@@ -241,7 +239,16 @@ const JanelaFinalizarRua: React.FC<{
         </div>
 
         {/* Rodapé */}
-        <div className="flex justify-end gap-2 border-t border-slate-800 px-5 py-3">
+        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-800 px-5 py-3">
+          {!podeConfirmar && !enviando && (
+            <span className="mr-auto text-[11px] font-semibold text-amber-300">
+              {!previa.podeFinalizar
+                ? 'Resolva os itens em vermelho para liberar.'
+                : temAlertas && !ciente
+                ? 'Marque "Conferi e quero finalizar mesmo assim".'
+                : 'Marque a confirmação de que a rua terminou.'}
+            </span>
+          )}
           <button type="button" onClick={onFechar} className="rounded-xl bg-slate-800 px-4 py-2 text-xs font-bold text-slate-200 hover:bg-slate-700">
             Cancelar
           </button>

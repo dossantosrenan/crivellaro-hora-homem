@@ -31,6 +31,7 @@ import { FinalizarRuaButton } from '../../features/finalizar-rua/FinalizarRuaBut
 import { HorasEsquecidasAlerta } from '../../features/horas-esquecidas/HorasEsquecidasAlerta';
 import { FUNCAO_PADRAO, GALPOES, galpaoValido, rotuloComFuncao } from '../../features/funcoes/funcoesOperacionais';
 import { FuncaoSelect } from '../../features/funcoes/FuncaoSelect';
+import { temErros, validarNovoProcesso } from '../../features/validacao-processo/validarNovoProcesso';
 import { RuaOverviewDrawer } from '../../features/patio-overview/RuaOverviewDrawer';
 
 interface OperationalReportExport {
@@ -88,14 +89,15 @@ export const DynamicProcessManager: React.FC<{ galpao?: string }> = ({ galpao })
   // Form state for new process
   const [numeroProcesso, setNumeroProcesso] = useState('');
   const [clienteSearch, setClienteSearch] = useState('');
-  const [clienteId, setClienteId] = useState(CLIENTES_OFICIAIS[0]);
+  const [clienteId, setClienteId] = useState<string>('');
   const [cacamba, setCacamba] = useState('');
-  const [material, setMaterial] = useState<string>('MISTA');
+  const [material, setMaterial] = useState<string>('');
   const [customMaterial, setCustomMaterial] = useState('');
   const [showCustomMaterial, setShowCustomMaterial] = useState(false);
   const [pesoKg, setPesoKg] = useState('');
   const [rua, setRua] = useState<string>('2.01');
-  const [molhado, setMolhado] = useState(false);
+  const [condicao, setCondicao] = useState<'' | 'SECO' | 'MOLHADO'>('');
+  const [tentouCriar, setTentouCriar] = useState(false);
 
   // Active process selection & operator input
   const [selectedProcessId, setSelectedProcessId] = useState<string | null>(null);
@@ -160,18 +162,29 @@ export const DynamicProcessManager: React.FC<{ galpao?: string }> = ({ galpao })
     return map;
   }, [alocacoes]);
 
+  const finalMaterialForm = showCustomMaterial ? customMaterial.trim() : material;
+  const errosForm = useMemo(
+    () => validarNovoProcesso(
+      { numeroProcesso, cacamba, pesoKg, condicao, cliente: clienteId, material: finalMaterialForm, galpao: galpaoProcesso },
+      activeProcessos,
+      CLIENTES_OFICIAIS
+    ),
+    [numeroProcesso, cacamba, pesoKg, condicao, clienteId, finalMaterialForm, galpaoProcesso, activeProcessos]
+  );
+
   const handleCreateProcesso = (e: React.FormEvent) => {
     e.preventDefault();
     if (procNaRuaForm) return; // Trava: não cria processo duplicado em rua já ativa
-    const finalMaterial = showCustomMaterial ? customMaterial.trim() || 'OUTRO' : material;
+    setTentouCriar(true);
+    if (temErros(errosForm)) return; // Todos os campos são obrigatórios
     const novo = createProcesso({
-      numero_processo: numeroProcesso.trim() || String(Math.floor(215000 + Math.random() * 900)),
+      numero_processo: numeroProcesso.trim(),
       cliente_id: clienteId,
-      cacamba: cacamba.trim() || '001',
-      material: finalMaterial,
-      peso_kg: Number(pesoKg) || 0,
+      cacamba: cacamba.trim(),
+      material: finalMaterialForm,
+      peso_kg: Number(pesoKg.replace(',', '.')),
       rua,
-      molhado,
+      molhado: condicao === 'MOLHADO',
       galpao: galpaoProcesso,
     });
     setSelectedProcessId(novo.id);
@@ -179,6 +192,13 @@ export const DynamicProcessManager: React.FC<{ galpao?: string }> = ({ galpao })
     setNumeroProcesso('');
     setCacamba('');
     setPesoKg('');
+    setCondicao('');
+    setClienteId('');
+    setClienteSearch('');
+    setMaterial('');
+    setCustomMaterial('');
+    setShowCustomMaterial(false);
+    setTentouCriar(false);
   };
 
   const handleAddOperator = () => {
@@ -384,6 +404,7 @@ export const DynamicProcessManager: React.FC<{ galpao?: string }> = ({ galpao })
               placeholder="Ex: 215318"
               className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white focus:outline-none focus:border-emerald-400"
             />
+            {tentouCriar && errosForm.numeroProcesso && <p className="mt-1 text-[11px] font-semibold text-rose-300">{errosForm.numeroProcesso}</p>}
           </div>
 
           <div>
@@ -397,6 +418,7 @@ export const DynamicProcessManager: React.FC<{ galpao?: string }> = ({ galpao })
               placeholder="Ex: 327"
               className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white focus:outline-none focus:border-emerald-400"
             />
+            {tentouCriar && errosForm.cacamba && <p className="mt-1 text-[11px] font-semibold text-rose-300">{errosForm.cacamba}</p>}
           </div>
 
           <div>
@@ -410,21 +432,33 @@ export const DynamicProcessManager: React.FC<{ galpao?: string }> = ({ galpao })
               placeholder="Ex: 4500"
               className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white focus:outline-none focus:border-emerald-400"
             />
+            {tentouCriar && errosForm.pesoKg && <p className="mt-1 text-[11px] font-semibold text-rose-300">{errosForm.pesoKg}</p>}
           </div>
 
-          <div className="flex items-end">
-            <button
-              type="button"
-              onClick={() => setMolhado(v => !v)}
-              className={`w-full py-2 px-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-2 transition-all ${
-                molhado
-                  ? 'bg-sky-500/20 border-sky-400 text-sky-200'
-                  : 'bg-slate-950 border-slate-800 text-slate-300'
-              }`}
-            >
-              <Droplets className="w-4 h-4" />
-              <span>{molhado ? 'Material Molhado' : 'Material Seco'}</span>
-            </button>
+          <div>
+            <label className="block text-[11px] font-bold uppercase text-slate-400 mb-1">
+              Condição do material
+            </label>
+            <div className="grid grid-cols-2 gap-2">
+              {(['SECO', 'MOLHADO'] as const).map(c => (
+                <button
+                  key={c}
+                  type="button"
+                  onClick={() => setCondicao(c)}
+                  className={`py-2 px-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition-all ${
+                    condicao === c
+                      ? c === 'MOLHADO'
+                        ? 'bg-sky-500/20 border-sky-400 text-sky-200'
+                        : 'bg-emerald-500/20 border-emerald-400 text-emerald-200'
+                      : 'bg-slate-950 border-slate-800 text-slate-300'
+                  }`}
+                >
+                  <Droplets className="w-4 h-4" />
+                  {c === 'SECO' ? 'Seco' : 'Molhado'}
+                </button>
+              ))}
+            </div>
+            {tentouCriar && errosForm.condicao && <p className="mt-1 text-[11px] font-semibold text-rose-300">{errosForm.condicao}</p>}
           </div>
         </div>
 
@@ -448,6 +482,7 @@ export const DynamicProcessManager: React.FC<{ galpao?: string }> = ({ galpao })
                 onChange={e => setClienteId(e.target.value)}
                 className="w-2/3 px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white focus:outline-none focus:border-emerald-400"
               >
+                <option value="">Selecione o cliente...</option>
                 {filteredClientes.map(c => (
                   <option key={c} value={c}>
                     {c}
@@ -455,6 +490,7 @@ export const DynamicProcessManager: React.FC<{ galpao?: string }> = ({ galpao })
                 ))}
               </select>
             </div>
+            {tentouCriar && errosForm.cliente && <p className="mt-1 text-[11px] font-semibold text-rose-300">{errosForm.cliente}</p>}
           </div>
 
           {/* Material Quick Pills */}
@@ -501,6 +537,7 @@ export const DynamicProcessManager: React.FC<{ galpao?: string }> = ({ galpao })
                 />
               )}
             </div>
+            {tentouCriar && errosForm.material && <p className="mt-1 text-[11px] font-semibold text-rose-300">{errosForm.material}</p>}
           </div>
         </div>
 
@@ -523,6 +560,7 @@ export const DynamicProcessManager: React.FC<{ galpao?: string }> = ({ galpao })
               </button>
             ))}
           </div>
+          {tentouCriar && errosForm.galpao && <p className="mt-1 text-[11px] font-semibold text-rose-300">{errosForm.galpao}</p>}
         </div>
 
         {/* 12 Ruas Selector with Active Operator Badges */}
@@ -593,7 +631,12 @@ export const DynamicProcessManager: React.FC<{ galpao?: string }> = ({ galpao })
           </div>
         </div>
 
-        <div className="flex justify-end">
+        <div className="flex flex-wrap items-center justify-end gap-3">
+          {tentouCriar && temErros(errosForm) && !procNaRuaForm && (
+            <p className="text-xs font-bold text-rose-300">
+              Preencha todos os campos destacados para abrir o processo.
+            </p>
+          )}
           {procNaRuaForm ? (
             <div className="px-4 py-2 rounded-xl bg-amber-500/15 border border-amber-500/40 text-amber-200 text-xs font-bold">
               Rua {rua} já possui Processo #{procNaRuaForm.numero_processo} ativo (travado contra duplicidade)
