@@ -20,12 +20,15 @@ import { SecaoRecolhivel } from './features/operacao-ao-vivo/SecaoRecolhivel';
 import { useAuthSession } from './hooks/useAuthSession';
 import { PainelBIAvancado } from './features/bi-avancado/PainelBIAvancado';
 import { ColaboradoresSugestoes } from './features/colaboradores/ColaboradoresSugestoes';
+import { abaInicial, podeVerAba } from './features/acessos/permissoes';
 
 export function App() {
   const { session, users, loading, login, updateGalpao, logout, upsertUser, deleteUser } = useAuthSession();
   const [activeTab, setActiveTab] = useState<PortalTab>('inicio');
   const [emAndamentoCount, setEmAndamentoCount] = useState(0);
   const emAndamentoAoVivo = useEmAndamentoAoVivo(!!session);
+  // Cada perfil só vê as abas liberadas (Operador/Supervisor: só Iniciar Processo).
+  const aba: PortalTab = session && !podeVerAba(session.perfil, activeTab) ? abaInicial(session.perfil) : activeTab;
 
   return (
     <>
@@ -40,14 +43,14 @@ export function App() {
         ) : (
           <OperationalShell
             session={session}
-            activeTab={activeTab}
+            activeTab={aba}
             onSelectTab={setActiveTab}
             onChangeGalpao={updateGalpao}
             onLogout={logout}
             emAndamentoCount={emAndamentoAoVivo ?? emAndamentoCount}
           >
             <ColaboradoresSugestoes />
-            {activeTab === 'dashboard' && (
+            {aba === 'dashboard' && (
               <>
                 <PainelOperacaoAoVivo />
                 <PainelBIAvancado />
@@ -57,26 +60,26 @@ export function App() {
                 </SecaoRecolhivel>
               </>
             )}
-            {activeTab === 'processo' && <DynamicProcessManager galpao={session.galpao} />}
-            {activeTab === 'patio' && <PatioView />}
-            {activeTab === 'ruas_finalizadas' && (
+            {aba === 'processo' && <DynamicProcessManager galpao={session.galpao} />}
+            {aba === 'patio' && <PatioView />}
+            {aba === 'ruas_finalizadas' && (
               <>
                 {session.perfil === 'Master' && <CorrecaoProcessosMaster />}
                 <HistoricoRuasFinalizadas />
               </>
             )}
-            {activeTab === 'maquinas' && (
+            {aba === 'maquinas' && (
               <MaquinasEquipamentosView galpaoAtivo={session.galpao} />
             )}
-            {activeTab === 'importacao' && (
+            {aba === 'importacao' && (
               <ExcelBatchUploader
                 autor={session.usuario}
                 onImportSuccess={() => setActiveTab('dashboard')}
               />
             )}
-            {activeTab === 'cadastros' && <CadastrosView />}
-            {activeTab === 'gestao' && <GestaoAvancadaView />}
-            {activeTab === 'acessos' && session.perfil === 'Master' && (
+            {aba === 'cadastros' && <CadastrosView />}
+            {aba === 'gestao' && <GestaoAvancadaView />}
+            {aba === 'acessos' && session.perfil === 'Master' && (
               <>
                 <AccessManagement users={users} onSaveUser={upsertUser} onDeleteUser={deleteUser} currentUserId={session.id} />
                 <LimparDadosTeste />

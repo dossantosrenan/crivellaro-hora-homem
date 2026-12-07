@@ -12,10 +12,18 @@ const loginSchema = z.object({
 const userSchema = z.object({
   nome: z.string().trim().min(2).max(120),
   usuario: z.string().trim().min(3).max(80).regex(/^[a-zA-Z0-9._-]+$/),
-  senha: z.string().min(12).max(200).optional(),
-  perfil: z.enum(['Master', 'Supervisor', 'Operador', 'Auditoria']),
+  // Campo (Operador/Supervisor) usa celular: senha curta (mín. 6). Demais perfis: mín. 12.
+  senha: z.string().min(6, 'A senha precisa de pelo menos 6 caracteres.').max(200).optional(),
+  perfil: z.enum(['Master', 'Gerente', 'Supervisor', 'Operador', 'Auditoria']),
   ativo: z.boolean(),
 });
+
+const PERFIS_SENHA_CURTA = ['Operador', 'Supervisor'];
+function validarTamanhoSenha(perfil: string, senha?: string) {
+  if (senha && !PERFIS_SENHA_CURTA.includes(perfil) && senha.length < 12) {
+    throw new z.ZodError([{ code: z.ZodIssueCode.custom, path: ['senha'], message: 'Para Master, Gerente e Auditoria a senha precisa de pelo menos 12 caracteres.' }]);
+  }
+}
 
 function publicUser(user: { id: string; nome: string; usuario: string; perfil: string; ativo: boolean }) {
   return user;
@@ -66,7 +74,8 @@ export async function listUsers(_req: Request, res: Response) {
 }
 
 export async function createUser(req: Request, res: Response) {
-  const input = userSchema.extend({ senha: z.string().min(12).max(200) }).parse(req.body);
+  const input = userSchema.extend({ senha: z.string().min(6, 'A senha precisa de pelo menos 6 caracteres.').max(200) }).parse(req.body);
+  validarTamanhoSenha(input.perfil, input.senha);
   const user = await prisma.usuarioSistema.create({
     data: {
       nome: input.nome,
@@ -121,6 +130,7 @@ export async function deleteUser(req: Request, res: Response) {
 
 export async function updateUser(req: Request, res: Response) {
   const input = userSchema.parse(req.body);
+  validarTamanhoSenha(input.perfil, input.senha);
   const userId = z.string().parse(req.params.id);
   const data = {
     nome: input.nome,

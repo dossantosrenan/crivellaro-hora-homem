@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { UserPlus, Edit3, Check, X, Shield, Trash2 } from 'lucide-react';
 import { UserAccount, UserPerfil } from '../../hooks/useAuthSession';
+import { DESCRICAO_PERFIL, ehPerfilCampo } from '../../features/acessos/permissoes';
 
 interface AccessManagementProps {
   users: UserAccount[];
@@ -11,7 +12,7 @@ interface AccessManagementProps {
   currentUserId?: string;
 }
 
-const PERFIS: UserPerfil[] = ['Master', 'Supervisor', 'Operador', 'Auditoria'];
+const PERFIS: UserPerfil[] = ['Operador', 'Supervisor', 'Gerente', 'Auditoria', 'Master'];
 
 export const AccessManagement: React.FC<AccessManagementProps> = ({ users, onSaveUser, onDeleteUser, currentUserId }) => {
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
@@ -64,8 +65,9 @@ export const AccessManagement: React.FC<AccessManagementProps> = ({ users, onSav
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!nome.trim() || !usuario.trim()) return;
-    if ((!editingId || senha) && senha.trim().length < 12) {
-      setError('A senha deve ter pelo menos 12 caracteres.');
+    const minimoSenha = ehPerfilCampo(perfil) ? 6 : 12;
+    if ((!editingId || senha) && senha.trim().length < minimoSenha) {
+      setError(`A senha deve ter pelo menos ${minimoSenha} caracteres.`);
       return;
     }
     try {
@@ -142,9 +144,9 @@ export const AccessManagement: React.FC<AccessManagementProps> = ({ users, onSav
                 onChange={(e) => setSenha(e.target.value)}
                 className="w-full rounded-xl border border-slate-200 bg-[#F4F7F6] px-3 py-2 text-sm"
                 required={!editingId}
-                minLength={editingId ? 0 : 12}
+                minLength={editingId ? 0 : ehPerfilCampo(perfil) ? 6 : 12}
                 autoComplete="new-password"
-                placeholder={editingId ? 'Vazio mantém a senha atual' : 'Mínimo de 12 caracteres'}
+                placeholder={editingId ? 'Vazio mantém a senha atual' : ehPerfilCampo(perfil) ? 'Mínimo de 6 caracteres' : 'Mínimo de 12 caracteres'}
               />
             </div>
             <div>
@@ -156,10 +158,11 @@ export const AccessManagement: React.FC<AccessManagementProps> = ({ users, onSav
               >
                 {PERFIS.map((p) => (
                   <option key={p} value={p}>
-                    {p}
+                    {p === 'Supervisor' ? 'Supervisor / Líder' : p}
                   </option>
                 ))}
               </select>
+              <p className="mt-1 text-[11px] text-slate-500">{DESCRICAO_PERFIL[perfil]}</p>
             </div>
             <div>
               <label className="block text-xs font-bold text-slate-600 mb-1">Status</label>

@@ -21,6 +21,7 @@ import {
 import { Logo02 } from './Logo02';
 import { useGalpoesAreas } from '../../hooks/useGalpoesAreas';
 import { AuthSession, GalpaoOption } from '../../hooks/useAuthSession';
+import { ehPerfilCampo, podeVerAba } from '../../features/acessos/permissoes';
 
 export type PortalTab =
   | 'inicio'
@@ -71,6 +72,41 @@ export const OperationalShell: React.FC<OperationalShellProps> = ({
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const { galpoes, addGalpaoArea } = useGalpoesAreas();
+  const abasDoPerfil = MENU_ITEMS.filter((item) => podeVerAba(session.perfil, item.id));
+
+  // Operador / Supervisor: tela única (Iniciar Processo), sem menu — feita para o celular.
+  if (ehPerfilCampo(session.perfil)) {
+    return (
+      <div className="min-h-screen flex flex-col bg-transparent">
+        <header className="sticky top-0 z-30 flex items-center justify-between gap-2 bg-[#093326] px-3 py-2 text-white shadow-md">
+          <Logo02 compact />
+          <div className="flex items-center gap-2">
+            <select
+              value={session.galpao}
+              onChange={(e) => onChangeGalpao(e.target.value as GalpaoOption)}
+              className="rounded-lg border border-emerald-500/30 bg-[#06261C] px-2 py-2 text-sm font-bold text-white"
+              aria-label="Galpão"
+            >
+              {galpoes.map((g) => (
+                <option key={g} value={g}>{g}</option>
+              ))}
+            </select>
+            <div className="hidden text-right leading-tight sm:block">
+              <div className="text-xs font-bold">{session.nome || session.usuario}</div>
+              <div className="text-[10px] text-emerald-300/80">{session.perfil === 'Supervisor' ? 'Líder' : session.perfil}</div>
+            </div>
+            <button
+              onClick={onLogout}
+              className="flex items-center gap-1.5 rounded-lg bg-white/10 px-3 py-2 text-xs font-bold text-emerald-100 hover:bg-white/20"
+            >
+              <LogOut className="h-4 w-4" /> Sair
+            </button>
+          </div>
+        </header>
+        <main className="flex-1 w-full max-w-7xl mx-auto px-2 py-3 sm:px-4 sm:py-5">{children}</main>
+      </div>
+    );
+  }
 
   const renderCentralOperacional = () => (
     <div className="space-y-6">
@@ -107,7 +143,7 @@ export const OperationalShell: React.FC<OperationalShellProps> = ({
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Cards Modulares de Acesso Rápido */}
         <div className="lg:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-4">
-          {MENU_ITEMS.filter((m) => m.id !== 'inicio').map((item) => {
+          {abasDoPerfil.filter((m) => m.id !== 'inicio').map((item) => {
             const Icon = item.icon;
             return (
               <button
@@ -229,7 +265,7 @@ export const OperationalShell: React.FC<OperationalShellProps> = ({
 
       {/* Menu Modular */}
       <nav className="flex-1 p-3 space-y-1 overflow-y-auto">
-        {MENU_ITEMS.filter((item) => item.id !== 'acessos' || session.perfil === 'Master').map((item) => {
+        {abasDoPerfil.map((item) => {
           const Icon = item.icon;
           const isActive = activeTab === item.id;
           return (
