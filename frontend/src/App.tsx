@@ -8,6 +8,7 @@ import { OperationalShell, PortalTab } from './components/portal/OperationalShel
 import { ExcelBatchUploader } from './components/importacao/ExcelBatchUploader';
 import { BackgroundVideo } from './components/portal/BackgroundVideo';
 import { DynamicProcessManager } from './components/processo/DynamicProcessManager';
+import { PaginaRuasFinalizadas } from './components/processo/PaginaRuasFinalizadas';
 import { MaquinasEquipamentosView } from './features/maquinas/MaquinasEquipamentosView';
 import { AccessManagement } from './components/portal/AccessManagement';
 import { useAuthSession } from './hooks/useAuthSession';
@@ -41,6 +42,9 @@ export function App() {
             )}
             {activeTab === 'processo' && <DynamicProcessManager />}
             {activeTab === 'patio' && <PatioView />}
+            {activeTab === 'ruas_finalizadas' && (
+              <PaginaRuasFinalizadas isMaster={session.perfil === 'Master'} />
+            )}
             {activeTab === 'maquinas' && (
               <MaquinasEquipamentosView galpaoAtivo={session.galpao} />
             )}

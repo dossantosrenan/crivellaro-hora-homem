@@ -27,6 +27,8 @@ import {
 } from '../../services/sessionAllocationEngine';
 import { useProcessSessions } from '../../hooks/useProcessSessions';
 import { ProcessClosingModal } from './ProcessClosingModal';
+import { BotaoFinalizarRuaSegura } from './BotaoFinalizarRuaSegura';
+import { GalpaoID } from '../../types/fechamentoRua';
 import { RuaOverviewDrawer } from '../../features/patio-overview/RuaOverviewDrawer';
 
 interface OperationalReportExport {
@@ -593,17 +595,45 @@ export const DynamicProcessManager: React.FC = () => {
               </p>
             </div>
 
-            <button
-              type="button"
-              onClick={() => {
-                const rep = finalizeProcesso(selectedProcesso.id);
-                if (rep) setClosingReport(rep);
-              }}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black"
-            >
-              <CheckCircle2 className="w-4 h-4" />
-              <span>Finalizar Processo & Gerar Rateio HH/kg</span>
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <BotaoFinalizarRuaSegura
+                galpaoAtivo={'G1' as GalpaoID}
+                processoId={selectedProcesso.numero_processo}
+                ruaCodigo={selectedProcesso.rua}
+                cacamba={selectedProcesso.cacamba}
+                cliente={selectedProcesso.cliente_id}
+                material={selectedProcesso.material}
+                pesoTotalKg={selectedProcesso.peso_kg}
+                duracaoRelogioMin={Math.max(
+                  0,
+                  Math.round((Date.now() - new Date(selectedProcesso.criado_em).getTime()) / 60000)
+                )}
+                sessoesAtivasNaRua={processAlocacoes.map(a => ({
+                  id: a.id,
+                  nome: a.operador_nome,
+                  funcao: 'OPERADOR' as const,
+                  minutosTrabalhados: Math.round(calcSessionNetMinutes(a)),
+                  horasFormatadas: formatMinutesToHHMM(calcSessionNetMinutes(a)),
+                  producaoKg: 0,
+                }))}
+                onLimparSessoesEVoltarInicio={() => {
+                  finalizeProcesso(selectedProcesso.id);
+                  setVisibleRuaPanel(null);
+                  setSelectedProcessId(null);
+                }}
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  const rep = finalizeProcesso(selectedProcesso.id);
+                  if (rep) setClosingReport(rep);
+                }}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black"
+              >
+                <CheckCircle2 className="w-4 h-4" />
+                <span>Finalizar Processo & Gerar Rateio HH/kg</span>
+              </button>
+            </div>
           </div>
 
           {/* Add N Operators */}
