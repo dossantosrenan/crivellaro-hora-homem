@@ -18,6 +18,8 @@ import { HistoricoRuasFinalizadas } from './features/historico-ruas/HistoricoRua
 import { useEmAndamentoAoVivo } from './features/operacao-ao-vivo/useEmAndamentoAoVivo';
 import { SecaoRecolhivel } from './features/operacao-ao-vivo/SecaoRecolhivel';
 import { useAuthSession } from './hooks/useAuthSession';
+import { PainelBIAvancado } from './features/bi-avancado/PainelBIAvancado';
+import { ColaboradoresSugestoes } from './features/colaboradores/ColaboradoresSugestoes';
 
 export function App() {
   const { session, users, loading, login, updateGalpao, logout, upsertUser, deleteUser } = useAuthSession();
@@ -44,9 +46,11 @@ export function App() {
             onLogout={logout}
             emAndamentoCount={emAndamentoAoVivo ?? emAndamentoCount}
           >
+            <ColaboradoresSugestoes />
             {activeTab === 'dashboard' && (
               <>
                 <PainelOperacaoAoVivo />
+                <PainelBIAvancado />
                 <RelatorioHHColaboradores />
                 <SecaoRecolhivel titulo="Análises do módulo de apontamentos (antigo)" descricao="Usa os apontamentos/planilhas importadas. A operação real das ruas está no painel acima.">
                   <DashboardView onEmAndamentoChange={setEmAndamentoCount} />

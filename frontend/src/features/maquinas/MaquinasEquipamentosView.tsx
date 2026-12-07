@@ -6,6 +6,7 @@ import {
   FuncaoEspecial,
 } from './useMaquinasGalpao';
 import { RUAS_PRODUCAO } from '../../services/sessionAllocationEngine';
+import { LISTA_COLABORADORES_ID } from '../colaboradores/ColaboradoresSugestoes';
 
 interface MaquinasEquipamentosViewProps {
   galpaoAtivo: string;
@@ -196,6 +197,8 @@ export const MaquinasEquipamentosView: React.FC<MaquinasEquipamentosViewProps> =
             value={operadorEsp}
             onChange={e => setOperadorEsp(e.target.value)}
             placeholder="Nome do operador..."
+            list={LISTA_COLABORADORES_ID}
+            autoComplete="off"
             className="px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white focus:outline-none focus:border-emerald-400"
           />
 

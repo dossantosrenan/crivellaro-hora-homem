@@ -33,6 +33,7 @@ import { FUNCAO_PADRAO, GALPOES, galpaoValido, rotuloComFuncao } from '../../fea
 import { FuncaoSelect } from '../../features/funcoes/FuncaoSelect';
 import { temErros, validarNovoProcesso } from '../../features/validacao-processo/validarNovoProcesso';
 import { RuaOverviewDrawer } from '../../features/patio-overview/RuaOverviewDrawer';
+import { LISTA_COLABORADORES_ID } from '../../features/colaboradores/ColaboradoresSugestoes';
 
 interface OperationalReportExport {
   resumo: {
@@ -706,6 +707,8 @@ export const DynamicProcessManager: React.FC<{ galpao?: string }> = ({ galpao })
               value={novoOperador}
               onChange={e => setNovoOperador(e.target.value)}
               placeholder="Nome do operador..."
+              list={LISTA_COLABORADORES_ID}
+              autoComplete="off"
               className="flex-1 min-w-[200px] px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white focus:outline-none focus:border-emerald-400"
             />
             <input

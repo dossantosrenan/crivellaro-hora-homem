@@ -29,6 +29,7 @@ import {
 import { PauseReasonModal } from './PauseReasonModal';
 import { FinalizarRuaButton } from '../finalizar-rua/FinalizarRuaButton';
 import { EVIDENCE_CATEGORIES, EvidenceCategory, LiveCameraModal } from './LiveCameraModal';
+import { LISTA_COLABORADORES_ID } from '../colaboradores/ColaboradoresSugestoes';
 
 interface RuaPhoto {
   id: string;
@@ -670,6 +671,8 @@ export const RuaOverviewDrawer: React.FC<RuaOverviewDrawerProps> = ({
               value={novoNome}
               onChange={e => setNovoNome(e.target.value)}
               placeholder="Nome do colaborador..."
+              list={LISTA_COLABORADORES_ID}
+              autoComplete="off"
               className="flex-1 min-w-[200px] px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white focus:outline-none focus:border-emerald-400"
             />
             <button
