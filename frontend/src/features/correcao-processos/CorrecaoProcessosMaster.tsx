@@ -57,6 +57,36 @@ export const CorrecaoProcessosMaster: React.FC = () => {
   const [carregando, setCarregando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const [aberto, setAberto] = useState<string | null>(null);
+  // Exclusão em lote (só Master — esta tela inteira só aparece para o Master).
+  const [selecionados, setSelecionados] = useState<Set<string>>(new Set());
+  const [confirmando, setConfirmando] = useState(false);
+  const [motivoLote, setMotivoLote] = useState('');
+  const [palavra, setPalavra] = useState('');
+  const [excluindo, setExcluindo] = useState(false);
+  const [aviso, setAviso] = useState<string | null>(null);
+  const todosMarcados = lista.length > 0 && lista.every(p => selecionados.has(p.id));
+  const alternar = (id: string) => setSelecionados(prev => {
+    const n = new Set(prev);
+    if (n.has(id)) n.delete(id); else n.add(id);
+    return n;
+  });
+  const alternarTodos = () => setSelecionados(todosMarcados ? new Set() : new Set(lista.map(p => p.id)));
+  const excluirLote = async () => {
+    setExcluindo(true);
+    setErro(null);
+    try {
+      const r = await api.post<{ excluidos: number }>('/processos-admin/excluir-lote', { ids: [...selecionados], motivo: motivoLote.trim() });
+      setAviso(`${r.excluidos} processo(s) excluído(s), com as sessões e fotos.`);
+      setSelecionados(new Set());
+      setConfirmando(false);
+      setMotivoLote('');
+      setPalavra('');
+      await carregar();
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : 'Falha ao excluir.');
+    }
+    setExcluindo(false);
+  };
 
   const carregar = useCallback(async () => {
     setCarregando(true);
@@ -71,6 +101,8 @@ export const CorrecaoProcessosMaster: React.FC = () => {
   }, [busca, status]);
 
   useEffect(() => { carregar(); }, [status]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Nova busca: mantém selecionado só o que continua na lista.
+  useEffect(() => { setSelecionados(prev => new Set(lista.filter(p => prev.has(p.id)).map(p => p.id))); }, [lista]);
 
   return (
     <section className="mb-6 rounded-2xl border border-rose-500/30 bg-slate-950/90 p-4 text-white shadow-xl sm:p-5">
@@ -105,11 +137,58 @@ export const CorrecaoProcessosMaster: React.FC = () => {
       </div>
 
       {erro && <p className="mt-3 rounded-lg bg-rose-500/10 p-2 text-xs text-rose-300">{erro}</p>}
+      {aviso && <p className="mt-3 rounded-lg bg-emerald-500/10 p-2 text-xs text-emerald-300">{aviso}</p>}
+
+      {/* Barra de exclusão em lote */}
+      <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-slate-800 bg-slate-900/60 px-3 py-2 text-xs">
+        <label className="inline-flex cursor-pointer items-center gap-2 font-bold">
+          <input type="checkbox" className="h-4 w-4 accent-rose-500" checked={todosMarcados} onChange={alternarTodos} disabled={!lista.length} />
+          Selecionar tudo ({lista.length})
+        </label>
+        <span className="text-slate-400">{selecionados.size} selecionado(s)</span>
+        {selecionados.size > 0 && (
+          <>
+            <button type="button" onClick={() => setSelecionados(new Set())} className="rounded-lg border border-slate-700 px-2.5 py-1 font-bold hover:bg-slate-800">
+              Limpar seleção
+            </button>
+            <button type="button" onClick={() => { setConfirmando(true); setAviso(null); }}
+              className="ml-auto inline-flex items-center gap-1 rounded-lg bg-rose-600 px-3 py-1.5 font-black hover:bg-rose-500">
+              <Trash2 className="h-3.5 w-3.5" /> Excluir selecionados ({selecionados.size})
+            </button>
+          </>
+        )}
+        {status === 'FINALIZADO' && (
+          <span className="w-full text-[11px] text-amber-300">Para incluir processos abertos ou pausados, troque o filtro para "Todos" e clique em Buscar.</span>
+        )}
+      </div>
+
+      {confirmando && (
+        <div className="mt-3 space-y-2 rounded-xl border border-rose-500/50 bg-rose-950/40 p-3 text-xs">
+          <p className="font-black text-rose-200">
+            Excluir {selecionados.size} processo(s) com todas as sessões de colaboradores e fotos? Não dá para desfazer.
+          </p>
+          <div className="grid gap-2 sm:grid-cols-[1fr_200px_auto_auto]">
+            <input className={campo} value={motivoLote} onChange={e => setMotivoLote(e.target.value)} placeholder="Motivo (ex.: limpeza dos testes antes do piloto)" />
+            <input className={campo} value={palavra} onChange={e => setPalavra(e.target.value)} placeholder='Digite EXCLUIR' />
+            <button type="button" disabled={excluindo || palavra.trim().toUpperCase() !== 'EXCLUIR' || motivoLote.trim().length < 5}
+              onClick={excluirLote}
+              className="inline-flex items-center justify-center gap-1 rounded-lg bg-rose-600 px-3 py-1.5 font-black hover:bg-rose-500 disabled:opacity-40">
+              {excluindo ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />} Confirmar exclusão
+            </button>
+            <button type="button" onClick={() => setConfirmando(false)} className="rounded-lg border border-slate-700 px-3 py-1.5 font-bold hover:bg-slate-800">
+              Cancelar
+            </button>
+          </div>
+        </div>
+      )}
 
       <div className="mt-4 overflow-x-auto rounded-xl border border-slate-800">
         <table className="w-full min-w-[820px] text-xs">
           <thead className="bg-slate-900 text-[10px] uppercase tracking-wide text-slate-400">
             <tr>
+              <th className="w-8 px-3 py-2">
+                <input type="checkbox" className="h-4 w-4 accent-rose-500" checked={todosMarcados} onChange={alternarTodos} disabled={!lista.length} aria-label="Selecionar tudo" />
+              </th>
               <th className="px-3 py-2 text-left">Processo</th>
               <th className="px-3 py-2 text-left">Rua</th>
               <th className="px-3 py-2 text-left">Cliente</th>
@@ -122,14 +201,17 @@ export const CorrecaoProcessosMaster: React.FC = () => {
           </thead>
           <tbody>
             {carregando && (
-              <tr><td colSpan={8} className="px-3 py-4 text-center text-slate-400"><Loader2 className="mr-1 inline h-4 w-4 animate-spin" /> Carregando...</td></tr>
+              <tr><td colSpan={9} className="px-3 py-4 text-center text-slate-400"><Loader2 className="mr-1 inline h-4 w-4 animate-spin" /> Carregando...</td></tr>
             )}
             {!carregando && lista.length === 0 && (
-              <tr><td colSpan={8} className="px-3 py-4 text-center text-slate-500">Nenhum processo encontrado.</td></tr>
+              <tr><td colSpan={9} className="px-3 py-4 text-center text-slate-500">Nenhum processo encontrado.</td></tr>
             )}
             {!carregando && lista.map(p => (
               <React.Fragment key={p.id}>
-                <tr className="border-t border-slate-800/70">
+                <tr className={`border-t border-slate-800/70 ${selecionados.has(p.id) ? 'bg-rose-500/10' : ''}`}>
+                  <td className="px-3 py-2">
+                    <input type="checkbox" className="h-4 w-4 accent-rose-500" checked={selecionados.has(p.id)} onChange={() => alternar(p.id)} aria-label={`Selecionar processo ${p.numero_processo}`} />
+                  </td>
                   <td className="px-3 py-2 font-bold">#{p.numero_processo}</td>
                   <td className="px-3 py-2">{p.rua}</td>
                   <td className="px-3 py-2">{p.cliente_id}</td>
@@ -149,7 +231,7 @@ export const CorrecaoProcessosMaster: React.FC = () => {
                 </tr>
                 {aberto === p.id && (
                   <tr>
-                    <td colSpan={8} className="bg-slate-900/60 p-4">
+                    <td colSpan={9} className="bg-slate-900/60 p-4">
                       <EditorProcesso
                         processo={p}
                         onSalvo={carregar}

@@ -4,6 +4,7 @@
  *   GET    /api/processos-admin?busca=&status=          → lista processos com sessões
  *   PATCH  /api/processos-admin/:id                     → corrige dados do processo (inclui a rua)
  *   DELETE /api/processos-admin/:id?motivo=             → exclui processo, sessões e fotos
+ *   POST   /api/processos-admin/excluir-lote {ids, motivo} → exclui vários processos de uma vez
  *   PATCH  /api/processos-admin/sessoes/:id             → corrige colaborador/horários de uma sessão
  *   DELETE /api/processos-admin/sessoes/:id?motivo=     → exclui uma sessão
  *
@@ -14,7 +15,7 @@ import { Router, Request, Response, NextFunction } from 'express';
 import { z } from 'zod';
 import { prisma } from '../lib/prisma.js';
 import { requireRole } from '../middleware/auth.js';
-import { registrarExclusao } from '../lib/protecaoSincronizacao.js';
+import { ACAO_EXCLUIDO, registrarExclusao } from '../lib/protecaoSincronizacao.js';
 
 const router = Router();
 router.use(requireRole('Master'));
@@ -177,6 +178,34 @@ router.patch('/:id', seguro(async (req, res) => {
     }),
   ]);
   res.json({ ok: true, alterados });
+}));
+
+const loteSchema = z.object({
+  ids: z.array(z.string().min(1).max(100)).min(1, 'Selecione pelo menos um processo.').max(2000),
+  motivo: motivoSchema,
+});
+
+/** Exclui vários processos (sessões e fotos juntas), deixando lápide para os aparelhos não recriarem. */
+router.post('/excluir-lote', seguro(async (req, res) => {
+  const { ids, motivo } = loteSchema.parse(req.body);
+  const existentes = await prisma.processoOperacional.findMany({ where: { id: { in: ids } }, include: { sessoes: true } });
+  if (existentes.length === 0) { res.status(404).json({ error: 'Nenhum dos processos foi encontrado.' }); return; }
+  const alvo = existentes.map(p => p.id);
+  await prisma.$transaction([
+    prisma.evidenciaOperacional.deleteMany({ where: { processoId: { in: alvo } } }),
+    prisma.sessaoOperador.deleteMany({ where: { processoId: { in: alvo } } }),
+    prisma.processoOperacional.deleteMany({ where: { id: { in: alvo } } }),
+    prisma.auditLog.createMany({
+      data: existentes.map(p => ({
+        entidade: 'ProcessoOperacional',
+        entidadeId: p.id,
+        acao: ACAO_EXCLUIDO,
+        autor: autor(req),
+        payload: JSON.stringify({ motivo, lote: true, processo: { ...p, tempoExecucaoMs: p.tempoExecucaoMs.toString() } }),
+      })),
+    }),
+  ]);
+  res.json({ excluidos: alvo.length });
 }));
 
 router.delete('/:id', seguro(async (req, res) => {
