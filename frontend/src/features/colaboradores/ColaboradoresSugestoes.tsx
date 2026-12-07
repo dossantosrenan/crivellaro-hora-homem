@@ -46,7 +46,7 @@ export const ColaboradoresSugestoes: React.FC = () => {
   return (
     <datalist id={LISTA_COLABORADORES_ID}>
       {lista.map(c => (
-        <option key={c.id} value={c.nome}>{c.cargo}</option>
+        <option key={c.id} value={c.nome} />
       ))}
     </datalist>
   );
