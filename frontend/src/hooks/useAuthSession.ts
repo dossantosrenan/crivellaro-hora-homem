@@ -95,5 +95,10 @@ export function useAuthSession() {
     await refreshUsers();
   }, [refreshUsers]);
 
-  return { session, users, loading, login, updateGalpao, logout, upsertUser };
+  const deleteUser = useCallback(async (id: string) => {
+    await api.del(`/auth/users/${encodeURIComponent(id)}`);
+    await refreshUsers();
+  }, [refreshUsers]);
+
+  return { session, users, loading, login, updateGalpao, logout, upsertUser, deleteUser };
 }

@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import {
   createUser,
+  deleteUser,
   currentSession,
   listUsers,
   login,
@@ -26,5 +27,6 @@ router.get('/session', requireAuth, currentSession);
 router.get('/users', requireAuth, requireRole('Master'), listUsers);
 router.post('/users', requireAuth, requireRole('Master'), createUser);
 router.put('/users/:id', requireAuth, requireRole('Master'), updateUser);
+router.delete('/users/:id', requireAuth, requireRole('Master'), deleteUser);
 
 export default router;

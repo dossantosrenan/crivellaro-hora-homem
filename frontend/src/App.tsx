@@ -16,7 +16,7 @@ import { PainelOperacaoAoVivo } from './features/operacao-ao-vivo/PainelOperacao
 import { useAuthSession } from './hooks/useAuthSession';
 
 export function App() {
-  const { session, users, loading, login, updateGalpao, logout, upsertUser } = useAuthSession();
+  const { session, users, loading, login, updateGalpao, logout, upsertUser, deleteUser } = useAuthSession();
   const [activeTab, setActiveTab] = useState<PortalTab>('inicio');
   const [emAndamentoCount, setEmAndamentoCount] = useState(0);
 
@@ -63,7 +63,7 @@ export function App() {
             {activeTab === 'gestao' && <GestaoAvancadaView />}
             {activeTab === 'acessos' && session.perfil === 'Master' && (
               <>
-                <AccessManagement users={users} onSaveUser={upsertUser} />
+                <AccessManagement users={users} onSaveUser={upsertUser} onDeleteUser={deleteUser} currentUserId={session.id} />
                 <LimparDadosTeste />
               </>
             )}

@@ -80,6 +80,45 @@ export async function createUser(req: Request, res: Response) {
   res.status(201).json(user);
 }
 
+/** Exclui um acesso. Bloqueia excluir a si mesmo e o último Master ativo. Fica no AuditLog. */
+export async function deleteUser(req: Request, res: Response) {
+  const userId = z.string().min(1).parse(req.params.id);
+  if (userId === req.authUser?.id) {
+    res.status(400).json({ error: 'Você não pode excluir o seu próprio acesso.' });
+    return;
+  }
+  const alvo = await prisma.usuarioSistema.findUnique({
+    where: { id: userId },
+    select: { id: true, nome: true, usuario: true, perfil: true, ativo: true },
+  });
+  if (!alvo) {
+    res.status(404).json({ error: 'Usuário não encontrado.' });
+    return;
+  }
+  if (alvo.perfil === 'Master') {
+    const outrosMasters = await prisma.usuarioSistema.count({
+      where: { perfil: 'Master', ativo: true, id: { not: alvo.id } },
+    });
+    if (outrosMasters === 0) {
+      res.status(400).json({ error: 'Não é possível excluir o último usuário Master ativo.' });
+      return;
+    }
+  }
+  await prisma.$transaction([
+    prisma.usuarioSistema.delete({ where: { id: alvo.id } }),
+    prisma.auditLog.create({
+      data: {
+        entidade: 'UsuarioSistema',
+        entidadeId: alvo.id,
+        acao: 'DELETE',
+        payload: JSON.stringify(alvo),
+        autor: req.authUser?.usuario ?? 'SISTEMA',
+      },
+    }),
+  ]);
+  res.status(204).end();
+}
+
 export async function updateUser(req: Request, res: Response) {
   const input = userSchema.parse(req.body);
   const userId = z.string().parse(req.params.id);
