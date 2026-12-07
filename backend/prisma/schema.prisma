@@ -134,6 +134,7 @@ model ProcessoOperacional {
   tempoExecucaoMs      BigInt   @default(0)
   execucaoIniciadaEm   DateTime?
   pausadoEm            DateTime?
+  galpao               String?
   atualizadoPor        String?
   createdAt            DateTime @default(now())
   updatedAt            DateTime @updatedAt

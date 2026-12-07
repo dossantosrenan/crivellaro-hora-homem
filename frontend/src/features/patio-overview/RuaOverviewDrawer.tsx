@@ -659,7 +659,7 @@ export const RuaOverviewDrawer: React.FC<RuaOverviewDrawerProps> = ({
             >
               <option value="Operador de Triagem">Operador de Triagem</option>
               <option value="Empilhadeirista">Empilhadeirista</option>
-              <option value="Operador de Prensa">Operador de Prensa (G2)</option>
+              <option value="Operador de Prensa">Operador de Prensa</option>
               <option value="Tratorista">Tratorista (Pátio Externo)</option>
             </select>
             <input

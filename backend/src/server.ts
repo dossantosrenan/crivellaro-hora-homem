@@ -13,6 +13,7 @@ import dadosTesteRoutes from './routes/dadosTesteRoutes.js';
 import { requireAuth } from './middleware/auth.js';
 import { ensureInitialAdministrator } from './lib/bootstrap.js';
 import { prisma } from './lib/prisma.js';
+import { protegerRotasAsync, registrarErrosGlobais } from './lib/asyncErrors.js';
 
 const app = express();
 const PORT = process.env.PORT || 3001;
@@ -55,9 +56,14 @@ if (frontendDistPath) {
 app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
   if (err instanceof ZodError) {
     res.status(400).json({
-      error: 'Erro de validação',
+      error: `Dados inválidos: ${err.errors.map((e) => `${e.path.join('.')} (${e.message})`).join('; ')}`,
       details: err.errors.map((e) => `${e.path.join('.')}: ${e.message}`),
     });
+    return;
+  }
+
+  if (typeof err === 'object' && err !== null && (err as { code?: string }).code === 'P2002') {
+    res.status(409).json({ error: 'Já existe um cadastro com esse valor (ex.: usuário/login já em uso).' });
     return;
   }
 
@@ -74,6 +80,9 @@ function comTimeout<T>(promessa: Promise<T>, ms: number, etapa: string): Promise
     ),
   ]);
 }
+
+registrarErrosGlobais();
+protegerRotasAsync(app);
 
 async function startServer() {
   console.log('[inicio] 1/3 Conectando ao banco de dados...');

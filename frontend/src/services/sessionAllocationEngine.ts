@@ -63,6 +63,8 @@ export interface ProcessoCacamba {
   tempo_execucao_ms?: number;
   execucao_iniciada_em?: string | null;
   pausado_em?: string | null;
+  /** Galpão do processo (G1–G4). Processos antigos não têm. */
+  galpao?: string | null;
 }
 
 export interface AlocacaoOperador {

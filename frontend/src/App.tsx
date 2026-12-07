@@ -12,6 +12,7 @@ import { PaginaRuasFinalizadas } from './components/processo/PaginaRuasFinalizad
 import { MaquinasEquipamentosView } from './features/maquinas/MaquinasEquipamentosView';
 import { AccessManagement } from './components/portal/AccessManagement';
 import { LimparDadosTeste } from './features/dados-teste/LimparDadosTeste';
+import { PainelOperacaoAoVivo } from './features/operacao-ao-vivo/PainelOperacaoAoVivo';
 import { useAuthSession } from './hooks/useAuthSession';
 
 export function App() {
@@ -39,7 +40,10 @@ export function App() {
             emAndamentoCount={emAndamentoCount}
           >
             {activeTab === 'dashboard' && (
-              <DashboardView onEmAndamentoChange={setEmAndamentoCount} />
+              <>
+                <PainelOperacaoAoVivo />
+                <DashboardView onEmAndamentoChange={setEmAndamentoCount} />
+              </>
             )}
             {activeTab === 'processo' && <DynamicProcessManager galpao={session.galpao} />}
             {activeTab === 'patio' && <PatioView />}

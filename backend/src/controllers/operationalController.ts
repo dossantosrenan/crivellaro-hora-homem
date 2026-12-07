@@ -6,6 +6,7 @@ import { prisma } from '../lib/prisma.js';
 const processSchema = z.object({
   id: z.string().min(1).max(100),
   numero_processo: z.string().max(100),
+  galpao: z.string().max(20).nullable().optional(),
   cliente_id: z.string().max(160),
   cacamba: z.string().max(100),
   material: z.string().max(100),
@@ -128,6 +129,7 @@ export async function getOperationalSnapshot(_req: Request, res: Response) {
       tempo_execucao_ms: Number(process.tempoExecucaoMs),
       execucao_iniciada_em: process.execucaoIniciadaEm?.toISOString() ?? null,
       pausado_em: process.pausadoEm?.toISOString() ?? null,
+      galpao: process.galpao ?? null,
     })),
     alocacoes: allocations.map(allocation => ({
       id: allocation.id,
@@ -168,6 +170,8 @@ export async function saveOperationalSnapshot(req: Request, res: Response) {
         tempoExecucaoMs: BigInt(Math.round(process.tempo_execucao_ms ?? 0)),
         execucaoIniciadaEm: process.execucao_iniciada_em ? new Date(process.execucao_iniciada_em) : null,
         pausadoEm: process.pausado_em ? new Date(process.pausado_em) : null,
+        // Só grava o galpão quando o aparelho enviou (versões antigas do app não enviam).
+        ...(process.galpao !== undefined ? { galpao: process.galpao } : {}),
         atualizadoPor: actor,
       };
       const previous = await transaction.processoOperacional.findUnique({ where: { id: process.id } });

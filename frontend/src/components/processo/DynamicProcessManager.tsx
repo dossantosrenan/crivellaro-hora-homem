@@ -29,6 +29,8 @@ import { useProcessSessions } from '../../hooks/useProcessSessions';
 import { ProcessClosingModal } from './ProcessClosingModal';
 import { FinalizarRuaButton } from '../../features/finalizar-rua/FinalizarRuaButton';
 import { HorasEsquecidasAlerta } from '../../features/horas-esquecidas/HorasEsquecidasAlerta';
+import { FUNCAO_PADRAO, GALPOES, galpaoValido, rotuloComFuncao } from '../../features/funcoes/funcoesOperacionais';
+import { FuncaoSelect } from '../../features/funcoes/FuncaoSelect';
 import { RuaOverviewDrawer } from '../../features/patio-overview/RuaOverviewDrawer';
 
 interface OperationalReportExport {
@@ -99,6 +101,8 @@ export const DynamicProcessManager: React.FC<{ galpao?: string }> = ({ galpao })
   const [selectedProcessId, setSelectedProcessId] = useState<string | null>(null);
   const [visibleRuaPanel, setVisibleRuaPanel] = useState<string | null>(null);
   const [novoOperador, setNovoOperador] = useState('');
+  const [novaFuncao, setNovaFuncao] = useState<string>(FUNCAO_PADRAO);
+  const [galpaoProcesso, setGalpaoProcesso] = useState<string>(() => galpaoValido(galpao));
   const [almocoMin, setAlmocoMin] = useState(0);
 
   // Anti-duplicity transfer confirmation
@@ -168,6 +172,7 @@ export const DynamicProcessManager: React.FC<{ galpao?: string }> = ({ galpao })
       peso_kg: Number(pesoKg) || 0,
       rua,
       molhado,
+      galpao: galpaoProcesso,
     });
     setSelectedProcessId(novo.id);
     setVisibleRuaPanel(rua);
@@ -178,7 +183,7 @@ export const DynamicProcessManager: React.FC<{ galpao?: string }> = ({ galpao })
 
   const handleAddOperator = () => {
     if (!selectedProcesso || !novoOperador.trim()) return;
-    const nome = novoOperador.trim();
+    const nome = rotuloComFuncao(novoOperador, novaFuncao);
     const existing = findActiveAllocation(nome);
     if (existing) {
       setTransferPrompt({
@@ -499,6 +504,27 @@ export const DynamicProcessManager: React.FC<{ galpao?: string }> = ({ galpao })
           </div>
         </div>
 
+        {/* Galpão do processo */}
+        <div>
+          <label className="block text-[11px] font-bold uppercase text-slate-400 mb-2">Galpão</label>
+          <div className="flex flex-wrap gap-2">
+            {GALPOES.map(g => (
+              <button
+                key={g}
+                type="button"
+                onClick={() => setGalpaoProcesso(g)}
+                className={`px-4 py-2 rounded-xl text-xs font-black border transition-all ${
+                  galpaoProcesso === g
+                    ? 'bg-emerald-500/25 border-emerald-400 text-emerald-200'
+                    : 'bg-slate-950 border-slate-800 text-slate-300 hover:border-emerald-500/40'
+                }`}
+              >
+                {g}
+              </button>
+            ))}
+          </div>
+        </div>
+
         {/* 12 Ruas Selector with Active Operator Badges */}
         <div>
           <label className="block text-[11px] font-bold uppercase text-slate-400 mb-2">
@@ -629,6 +655,7 @@ export const DynamicProcessManager: React.FC<{ galpao?: string }> = ({ galpao })
 
           {/* Add N Operators */}
           <div className="flex flex-wrap items-center gap-2">
+            <FuncaoSelect value={novaFuncao} onChange={setNovaFuncao} />
             <input
               type="text"
               value={novoOperador}
@@ -638,7 +665,7 @@ export const DynamicProcessManager: React.FC<{ galpao?: string }> = ({ galpao })
             />
             <input
               type="number"
-              value={almocoMin}
+              value={almocoMin || ''}
               onChange={e => setAlmocoMin(Number(e.target.value) || 0)}
               placeholder="Almoço (min)"
               title="Desconto de almoço (min)"
