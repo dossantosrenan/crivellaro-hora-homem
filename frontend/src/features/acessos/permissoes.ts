@@ -24,7 +24,7 @@ export const ehPerfilCampo = (perfil: string) => PERFIS_CAMPO.includes(perfil);
 
 export function podeVerAba(perfil: string, aba: PortalTab): boolean {
   if (ehPerfilCampo(perfil)) return aba === 'processo';
-  if (aba === 'acessos') return perfil === 'Master';
+  if (aba === 'acessos' || aba === 'finalizar_processos') return perfil === 'Master';
   return true;
 }
 

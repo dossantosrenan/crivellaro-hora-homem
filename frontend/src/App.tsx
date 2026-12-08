@@ -21,6 +21,7 @@ import { SecaoRecolhivel } from './features/operacao-ao-vivo/SecaoRecolhivel';
 import { useAuthSession } from './hooks/useAuthSession';
 import { PainelBIAvancado } from './features/bi-avancado/PainelBIAvancado';
 import { ColaboradoresSugestoes } from './features/colaboradores/ColaboradoresSugestoes';
+import { FinalizarProcessosMaster } from './features/finalizar-processos/FinalizarProcessosMaster';
 import { FerramentasMaster } from './features/master-dados/FerramentasMaster';
 import { abaInicial, ehPerfilCampo, podeVerAba } from './features/acessos/permissoes';
 
@@ -88,6 +89,7 @@ export function App() {
             )}
             {aba === 'cadastros' && <CadastrosView />}
             {aba === 'gestao' && <GestaoAvancadaView />}
+            {aba === 'finalizar_processos' && session.perfil === 'Master' && <FinalizarProcessosMaster />}
             {aba === 'acessos' && session.perfil === 'Master' && (
               <>
                 <AccessManagement users={users} onSaveUser={upsertUser} onDeleteUser={deleteUser} currentUserId={session.id} />

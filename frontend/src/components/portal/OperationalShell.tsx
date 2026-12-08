@@ -33,7 +33,8 @@ export type PortalTab =
   | 'cadastros'
   | 'gestao'
   | 'dashboard'
-  | 'acessos';
+  | 'acessos'
+  | 'finalizar_processos';
 
 interface OperationalShellProps {
   session: AuthSession;
@@ -55,6 +56,7 @@ const MENU_ITEMS: { id: PortalTab; label: string; desc: string; icon: React.FC<{
   { id: 'cadastros', label: 'Cadastros Mestres', desc: 'Ruas, máquinas, colaboradores e atividades', icon: Database },
   { id: 'gestao', label: 'Gestão & Vínculos', desc: 'Regras operacionais e vínculos', icon: Link2 },
   { id: 'dashboard', label: 'BI Executivo', desc: 'Indicadores de HH e produtividade', icon: BarChart3 },
+  { id: 'finalizar_processos', label: 'Finalizar Processos', desc: 'Encerrar processos esquecidos abertos (Master)', icon: CheckCircle2 },
   { id: 'acessos', label: 'Gestão de Acessos', desc: 'Usuários, senhas e perfis (Master)', icon: Shield },
 ];
 
