@@ -10,12 +10,17 @@ export const Logo02: React.FC<Logo02Props> = ({ compact = false, className = '' 
 
   if (!imgFailed) {
     return (
-      <div className={`flex items-center gap-3 ${className}`}>
+      // Logotipo azul sobre cartão branco (combina com o fundo verde do app).
+      <div
+        className={`inline-flex items-center justify-center rounded-xl bg-white shadow-md ring-1 ring-black/5 ${
+          compact ? 'px-1.5 py-1' : 'px-4 py-2.5'
+        } ${className}`}
+      >
         <img
-          src="/logo02.png"
+          src="/logo-crivellaro.png"
           alt="Crivellaro Ambiental"
           onError={() => setImgFailed(true)}
-          className={compact ? 'h-9 w-auto rounded-md object-contain' : 'h-14 w-auto rounded-lg object-contain'}
+          className={compact ? 'h-9 w-auto object-contain' : 'h-20 w-auto object-contain'}
         />
       </div>
     );

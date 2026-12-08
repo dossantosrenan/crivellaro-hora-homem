@@ -219,11 +219,11 @@ export const OperationalShell: React.FC<OperationalShellProps> = ({
   const sidebarContent = (
     <div className="flex flex-col h-full bg-[#093326] text-white select-none">
       {/* Header Sidebar */}
-      <div className="p-4 flex items-center justify-between border-b border-white/10">
-        <Logo02 compact={collapsed} />
+      <div className="relative flex items-center justify-center border-b border-white/10 px-4 py-5">
+        <Logo02 compact={collapsed} className={collapsed ? 'mt-5' : 'w-full max-w-[210px]'} />
         <button
           onClick={() => setCollapsed((c) => !c)}
-          className="hidden lg:flex p-1.5 rounded-lg hover:bg-white/10 text-emerald-200"
+          className="absolute right-1.5 top-1.5 hidden lg:flex p-1.5 rounded-lg hover:bg-white/10 text-emerald-200"
           title={collapsed ? 'Expandir menu' : 'Recolher menu'}
         >
           {collapsed ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
