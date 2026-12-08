@@ -1,14 +1,15 @@
 /**
  * ruas.ts — lista ÚNICA das ruas de produção.
  *
- * As ruas 2.09, 2.10, 2.11 e 2.12 são grandes e recebem duas caçambas ao mesmo
- * tempo. Para não misturar processos, cada uma tem duas posições: /01 e /02.
+ * Todas as ruas (2.01 a 2.12) recebem duas caçambas ao mesmo tempo. Para não
+ * misturar processos, cada uma tem duas posições: /01 e /02 (24 posições).
  *
- * Processos antigos gravados como "2.09" (antes da divisão) são tratados como
- * "2.09/01" — ver normalizarRua().
+ * Processos antigos gravados sem posição (ex.: "2.05") são tratados como
+ * "2.05/01" — ver normalizarRua().
  */
-export const RUAS_SIMPLES = ['2.01', '2.02', '2.03', '2.04', '2.05', '2.06', '2.07', '2.08'] as const;
-export const RUAS_DIVIDIDAS = ['2.09', '2.10', '2.11', '2.12'] as const;
+/** Ruas sem divisão (hoje nenhuma — todas têm duas posições). */
+export const RUAS_SIMPLES = [] as const;
+export const RUAS_DIVIDIDAS = ['2.01', '2.02', '2.03', '2.04', '2.05', '2.06', '2.07', '2.08', '2.09', '2.10', '2.11', '2.12'] as const;
 export const POSICOES = ['01', '02'] as const;
 
 export const RUAS_PRODUCAO: string[] = [
@@ -16,7 +17,7 @@ export const RUAS_PRODUCAO: string[] = [
   ...RUAS_DIVIDIDAS.flatMap(r => POSICOES.map(p => `${r}/${p}`)),
 ];
 
-/** "2.11" (antigo) → "2.11/01". Qualquer outra rua volta igual. */
+/** "2.11" (antigo, sem posição) → "2.11/01". Rua já com posição volta igual. */
 export function normalizarRua(rua: string | null | undefined): string {
   const r = (rua ?? '').trim();
   return (RUAS_DIVIDIDAS as readonly string[]).includes(r) ? `${r}/01` : r;
@@ -28,7 +29,7 @@ export const ruaMae = (rua: string) => normalizarRua(rua).split('/')[0];
 export const ehRuaValida = (rua: string) => RUAS_PRODUCAO.includes(normalizarRua(rua));
 
 /**
- * Migração automática: processos ABERTOS gravados com a rua antiga ("2.11")
+ * Migração automática: processos ABERTOS gravados sem posição ("2.11")
  * passam para a posição /01 ("2.11/01"), junto com as sessões deles.
  * Finalizados ficam como estão (histórico).
  */

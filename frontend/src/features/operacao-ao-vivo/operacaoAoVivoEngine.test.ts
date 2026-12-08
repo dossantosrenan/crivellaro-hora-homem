@@ -40,11 +40,11 @@ test('estado das ruas e pessoas agora (galpão G2)', () => {
   const r = calcularOperacaoAoVivo(d.processos, d.alocacoes, { agoraMs: agora, galpao: 'G2' });
   assert.equal(r.kpis.ruasExecutando, 1);
   assert.equal(r.kpis.ruasPausadas, 1);
-  assert.equal(r.kpis.ruasLivres, 14);
+  assert.equal(r.kpis.ruasLivres, 22);
   assert.equal(r.kpis.pessoasTrabalhando, 2);
   assert.equal(r.kpis.pessoasPausa, 1);
-  assert.equal(r.ruas.find(x => x.rua === '2.01')!.abertaHaMin, 180);
-  assert.equal(r.ruas.find(x => x.rua === '2.05')!.execucaoMin, 60);
+  assert.equal(r.ruas.find(x => x.rua === '2.01/01')!.abertaHaMin, 180);
+  assert.equal(r.ruas.find(x => x.rua === '2.05/01')!.execucaoMin, 60);
   assert.deepEqual(r.funcoesAgora.map(f => f.nome).sort(), ['Empilhadeirista', 'Operador de Triagem']);
 });
 
@@ -83,5 +83,5 @@ test('processo antigo gravado como "2.11" aparece na posição 2.11/01', () => {
   const rua = r.ruas.find(x => x.rua === '2.11/01')!;
   assert.equal(rua.estado, 'EXECUTANDO');
   assert.equal(rua.pessoasAtivas, 1);
-  assert.equal(r.ruas.length, 16);
+  assert.equal(r.ruas.length, 24);
 });

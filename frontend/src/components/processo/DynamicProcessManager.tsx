@@ -100,7 +100,7 @@ export const DynamicProcessManager: React.FC<{ galpao?: string }> = ({ galpao })
   const [customMaterial, setCustomMaterial] = useState('');
   const [showCustomMaterial, setShowCustomMaterial] = useState(false);
   const [pesoKg, setPesoKg] = useState('');
-  const [rua, setRua] = useState<string>('2.01');
+  const [rua, setRua] = useState<string>('2.01/01');
   const [condicao, setCondicao] = useState<'' | 'SECO' | 'MOLHADO'>('');
   const [tentouCriar, setTentouCriar] = useState(false);
 
@@ -603,7 +603,7 @@ export const DynamicProcessManager: React.FC<{ galpao?: string }> = ({ galpao })
         <div>
           <label className="block text-[11px] font-bold uppercase text-slate-400 mb-2">
             <MapPin className="w-3.5 h-3.5 inline mr-1 text-emerald-400" />
-            Rua de Produção (2.01 a 2.12 — ruas 2.09 a 2.12 com duas posições: /01 e /02)
+            Rua de Produção (2.01 a 2.12 — cada rua com duas posições: /01 e /02)
           </label>
           <div className="grid grid-cols-4 sm:grid-cols-8 gap-2">
             {RUAS_PRODUCAO.map(r => {
@@ -917,7 +917,7 @@ export const DynamicProcessManager: React.FC<{ galpao?: string }> = ({ galpao })
       {/* Rua Overview Drawer */}
       <RuaOverviewDrawer
         isOpen={Boolean(drawerRua)}
-        rua={drawerRua || '2.01'}
+        rua={drawerRua || '2.01/01'}
         processo={drawerProcess}
         alocacoes={drawerAlocacoes}
         onClose={() => setDrawerRua(null)}
