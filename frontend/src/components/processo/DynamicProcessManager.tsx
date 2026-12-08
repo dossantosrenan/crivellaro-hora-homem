@@ -952,6 +952,10 @@ export const DynamicProcessManager: React.FC<{ galpao?: string }> = ({ galpao })
             addOperatorToProcess(drawerProcess.id, drawerRua, operadorNome, 0, true);
           }
         }}
+        onLancarAlmoco={ajustes => {
+          // Grava o desconto de almoço em cada sessão (campo que já existe).
+          for (const a of ajustes) updateSessionManual(a.alocacaoId, { desconto_almoco_min: a.descontoMin });
+        }}
       />
     </div>
   );

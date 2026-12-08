@@ -28,6 +28,7 @@ import {
 } from '../../services/sessionAllocationEngine';
 import { PauseReasonModal } from './PauseReasonModal';
 import { FinalizarRuaButton } from '../finalizar-rua/FinalizarRuaButton';
+import { LancarAlmocoEquipe } from '../almoco-equipe/LancarAlmocoEquipe';
 import { EVIDENCE_CATEGORIES, EvidenceCategory, LiveCameraModal } from './LiveCameraModal';
 import { LISTA_COLABORADORES_ID } from '../colaboradores/ColaboradoresSugestoes';
 
@@ -60,6 +61,8 @@ interface RuaOverviewDrawerProps {
   onEditCollaborator: (oldName: string, newName: string) => void;
   onRemoveCollaborator: (collaboratorName: string) => void;
   onAddOperator?: (operadorNome: string) => void;
+  /** Opcional: lançar o almoço da equipe depois (quando esqueceram de parar). */
+  onLancarAlmoco?: (ajustes: { alocacaoId: string; descontoMin: number }[]) => void;
 }
 
 const EVIDENCE_DB_NAME = 'crivellaro-operational-evidence';
@@ -227,6 +230,7 @@ export const RuaOverviewDrawer: React.FC<RuaOverviewDrawerProps> = ({
   onRemoveCollaborator,
   onAddOperator,
   galpao,
+  onLancarAlmoco,
 }) => {
   const [nowMs, setNowMs] = useState(Date.now());
   const [pauseTarget, setPauseTarget] = useState<{ id: string | null; nome: string } | null>(null);
@@ -588,6 +592,9 @@ export const RuaOverviewDrawer: React.FC<RuaOverviewDrawerProps> = ({
                   <PauseCircle className="w-4 h-4" />
                   <span>Pausar Operação</span>
                 </button>
+              )}
+              {onLancarAlmoco && (
+                <LancarAlmocoEquipe rua={rua} alocacoes={alocacoes} onAplicar={onLancarAlmoco} />
               )}
               <FinalizarRuaButton
                 processo={processo}
