@@ -615,7 +615,8 @@ export const DynamicProcessManager: React.FC<{ galpao?: string }> = ({ galpao })
                   <button
                     type="button"
                     onClick={() => {
-                      setRua(r);
+                      // Rua ocupada: só abre o painel; não troca a rua do novo processo.
+                      if (!procNaRua) setRua(r);
                       if (visibleRuaPanel === r) {
                         setVisibleRuaPanel(null);
                         setSelectedProcessId(null);
@@ -625,7 +626,9 @@ export const DynamicProcessManager: React.FC<{ galpao?: string }> = ({ galpao })
                       }
                     }}
                     className={`relative p-2 rounded-xl border text-xs font-black transition-all flex flex-col items-center ${
-                      visibleRuaPanel === r
+                      isSelected && !procNaRua
+                        ? 'bg-sky-500/25 border-sky-400 text-white ring-2 ring-sky-400/50'
+                        : visibleRuaPanel === r
                         ? 'bg-emerald-500/25 border-emerald-400 text-white ring-2 ring-emerald-400/30'
                         : procNaRua
                         ? 'bg-slate-900 border-emerald-500/40 text-emerald-100 hover:border-emerald-400'
@@ -648,7 +651,11 @@ export const DynamicProcessManager: React.FC<{ galpao?: string }> = ({ galpao })
                     {procNaRua?.galpao ? (
                       <span className="text-[9px] font-black text-emerald-200">{procNaRua.galpao}</span>
                     ) : null}
-                    {!procNaRua && <span className="mt-0.5 text-[9px] text-slate-600">Livre</span>}
+                    {!procNaRua && (
+                      <span className={`mt-0.5 text-[9px] ${isSelected ? 'font-black text-sky-200' : 'text-slate-600'}`}>
+                        {isSelected ? 'Selecionada' : 'Livre'}
+                      </span>
+                    )}
                     <span
                       className={`mt-1 text-[10px] px-1.5 py-0.2 rounded-full ${
                         activeCount > 0
@@ -662,7 +669,7 @@ export const DynamicProcessManager: React.FC<{ galpao?: string }> = ({ galpao })
                   <button
                     type="button"
                     onClick={() => {
-                      setRua(r);
+                      if (!procNaRua) setRua(r);
                       if (procNaRua) setSelectedProcessId(procNaRua.id);
                       setDrawerRua(r);
                     }}
