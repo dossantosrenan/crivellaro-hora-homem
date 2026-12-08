@@ -64,7 +64,7 @@ const CONFIG: Record<string, Config> = {
 };
 
 function cfg(req: Request, res: Response): Config | null {
-  const c = CONFIG[req.params.entidade];
+  const c = CONFIG[String(req.params.entidade)];
   if (!c) { res.status(404).json({ error: 'Tipo de dado desconhecido.' }); return null; }
   return c;
 }
@@ -90,12 +90,12 @@ router.patch('/:entidade/:id', seguro(async (req, res) => {
   const c = cfg(req, res); if (!c) return;
   const body = z.object(c.patch).partial().extend({ motivo: motivoSchema }).parse(req.body);
   const { motivo, ...dados } = body as Record<string, unknown>;
-  const antes = await delegate(c).findUnique({ where: { id: req.params.id } });
+  const antes = await delegate(c).findUnique({ where: { id: String(req.params.id) } });
   if (!antes) { res.status(404).json({ error: 'Registro não encontrado.' }); return; }
   const depois = await prisma.$transaction(async tx => {
-    const atualizado = await (tx as any)[c.modelo].update({ where: { id: req.params.id }, data: dados });
+    const atualizado = await (tx as any)[c.modelo].update({ where: { id: String(req.params.id) }, data: dados });
     await tx.auditLog.create({
-      data: { entidade: c.entidade, entidadeId: req.params.id, acao: 'UPDATE_MASTER', autor: autor(req),
+      data: { entidade: c.entidade, entidadeId: String(req.params.id), acao: 'UPDATE_MASTER', autor: autor(req),
         payload: JSON.stringify({ motivo, antes: serial(antes), depois: serial(atualizado) }) },
     });
     return atualizado;
@@ -106,19 +106,19 @@ router.patch('/:entidade/:id', seguro(async (req, res) => {
 router.delete('/:entidade/:id', seguro(async (req, res) => {
   const c = cfg(req, res); if (!c) return;
   const motivo = motivoSchema.parse(String(req.query.motivo ?? ''));
-  const antes = await delegate(c).findUnique({ where: { id: req.params.id } });
+  const antes = await delegate(c).findUnique({ where: { id: String(req.params.id) } });
   if (!antes) { res.status(404).json({ error: 'Registro não encontrado.' }); return; }
   if (c.modelo !== 'apontamento') {
-    const usados = await prisma.apontamento.count({ where: { [`${c.modelo}Id`]: req.params.id } as any });
+    const usados = await prisma.apontamento.count({ where: { [`${c.modelo}Id`]: String(req.params.id) } as any });
     if (usados > 0) {
       res.status(409).json({ error: `Não dá para excluir: tem ${usados} apontamento(s) ligado(s). Use "Desativar" ou exclua os apontamentos antes.` });
       return;
     }
   }
   await prisma.$transaction(async tx => {
-    await (tx as any)[c.modelo].delete({ where: { id: req.params.id } });
+    await (tx as any)[c.modelo].delete({ where: { id: String(req.params.id) } });
     await tx.auditLog.create({
-      data: { entidade: c.entidade, entidadeId: req.params.id, acao: 'DELETE_MASTER', autor: autor(req),
+      data: { entidade: c.entidade, entidadeId: String(req.params.id), acao: 'DELETE_MASTER', autor: autor(req),
         payload: JSON.stringify({ motivo, antes: serial(antes) }) },
     });
   });
