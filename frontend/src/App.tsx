@@ -21,6 +21,7 @@ import { SecaoRecolhivel } from './features/operacao-ao-vivo/SecaoRecolhivel';
 import { useAuthSession } from './hooks/useAuthSession';
 import { PainelBIAvancado } from './features/bi-avancado/PainelBIAvancado';
 import { ColaboradoresSugestoes } from './features/colaboradores/ColaboradoresSugestoes';
+import { FerramentasMaster } from './features/master-dados/FerramentasMaster';
 import { abaInicial, ehPerfilCampo, podeVerAba } from './features/acessos/permissoes';
 
 export function App() {
@@ -52,6 +53,7 @@ export function App() {
             emAndamentoCount={emAndamentoAoVivo ?? emAndamentoCount}
           >
             <ColaboradoresSugestoes />
+            {session.perfil === 'Master' && <FerramentasMaster aba={aba} />}
             {aba === 'dashboard' && (
               <>
                 <PainelOperacaoAoVivo />
