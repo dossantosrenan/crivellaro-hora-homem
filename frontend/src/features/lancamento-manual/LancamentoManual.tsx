@@ -24,7 +24,8 @@ import { FuncaoSelect } from '../funcoes/FuncaoSelect';
 import { LISTA_COLABORADORES_ID } from '../colaboradores/ColaboradoresSugestoes';
 import { RUAS_PRODUCAO } from '../ruas/ruas';
 import {
-  ColaboradorManual, FotoManual, mesclarRascunhos, montarLancamento, RascunhoManual, rascunhoVazio, SLOTS_MANUAIS, SlotManual,
+  ColaboradorManual, FotoManual, mesclarRascunhos, montarLancamento, RascunhoManual, rascunhoTemConteudo, rascunhoVazio,
+  SLOTS_MANUAIS, SlotManual,
 } from './lancamentoManualEngine';
 
 const API_RASCUNHOS = '/operations/lancamento-manual/rascunhos';
@@ -58,6 +59,8 @@ export const LancamentoManual: React.FC<{ galpaoPadrao?: string }> = ({ galpaoPa
   const [nuvem, setNuvem] = useState<'carregando' | 'ok' | 'offline'>('carregando');
   const [salvoNuvemEm, setSalvoNuvemEm] = useState<Date | null>(null);
   const timers = useRef<Partial<Record<SlotManual, number>>>({});
+  const abertoRef = useRef<SlotManual | null>(null);
+  abertoRef.current = aberto;
 
   /** Envia o rascunho ao servidor 1,2 s depois da última digitação. */
   const enviarServidor = useCallback((slot: SlotManual, r: RascunhoManual) => {
@@ -74,9 +77,16 @@ export const LancamentoManual: React.FC<{ galpaoPadrao?: string }> = ({ galpaoPa
     try {
       const servidor = await api.get<RespostaServidor>(API_RASCUNHOS);
       const m = mesclarRascunhos(ler(), servidor);
+      // Posições só abertas, sem nada digitado, voltam a ficar livres.
+      for (const slot of SLOTS_MANUAIS) {
+        if (slot !== abertoRef.current && m.rascunhos[slot] && !rascunhoTemConteudo(m.rascunhos[slot])) {
+          delete m.rascunhos[slot];
+          if (servidor[String(slot)]?.rascunho) api.del(`${API_RASCUNHOS}/${slot}`).catch(() => undefined);
+        }
+      }
       gravar(m.rascunhos);
       setRascunhos(m.rascunhos);
-      m.enviar.forEach(slot => enviarServidor(slot, m.rascunhos[slot]!));
+      m.enviar.filter(slot => m.rascunhos[slot]).forEach(slot => enviarServidor(slot, m.rascunhos[slot]!));
       setNuvem('ok');
     } catch {
       setNuvem('offline');
@@ -126,6 +136,12 @@ export const LancamentoManual: React.FC<{ galpaoPadrao?: string }> = ({ galpaoPa
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  /** Fechar/Voltar: se nada foi digitado, a posição volta a ficar Livre. */
+  const fecharEditor = () => {
+    if (aberto && !rascunhoTemConteudo(rascunhos[aberto])) limpar(aberto);
+    fechar();
+  };
+
   return (
     <section className="mt-6 rounded-2xl border border-amber-500/30 bg-slate-950/90 p-4 text-white shadow-xl sm:p-5">
       <div className="flex flex-wrap items-start justify-between gap-2">
@@ -157,17 +173,18 @@ export const LancamentoManual: React.FC<{ galpaoPadrao?: string }> = ({ galpaoPa
       <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
         {SLOTS_MANUAIS.map(slot => {
           const r = rascunhos[slot];
+          const emEdicao = rascunhoTemConteudo(r);
           return (
             <button
               key={slot}
               type="button"
               onClick={() => abrir(slot)}
               className={`rounded-xl border p-4 text-left transition-all ${
-                r ? 'border-amber-400/60 bg-amber-500/10 hover:bg-amber-500/15' : 'border-slate-700 bg-slate-900/60 hover:border-amber-400/50'
+                emEdicao ? 'border-amber-400/60 bg-amber-500/10 hover:bg-amber-500/15' : 'border-slate-700 bg-slate-900/60 hover:border-amber-400/50'
               }`}
             >
               <div className="text-sm font-black">MANUAL {slot}</div>
-              {r ? (
+              {r && emEdicao ? (
                 <div className="mt-1 space-y-0.5 text-[11px] text-amber-100">
                   <div className="font-bold">Em edição{r.numeroProcesso ? ` • #${r.numeroProcesso}` : ''}{r.rua ? ` • Rua ${r.rua}` : ''}</div>
                   <div>{r.colaboradores.length} colaborador(es) • {(r.fotos ?? []).length} foto(s)</div>
@@ -186,7 +203,7 @@ export const LancamentoManual: React.FC<{ galpaoPadrao?: string }> = ({ galpaoPa
         <EditorManual
           rascunho={rascunhos[aberto]!}
           onChange={r => salvar(aberto, r)}
-          onFechar={fechar}
+          onFechar={fecharEditor}
           onLimpar={() => { limpar(aberto); fechar(); }}
           onLancado={msg => { salvar(aberto, null); fechar(); setAviso(msg); }}
         />

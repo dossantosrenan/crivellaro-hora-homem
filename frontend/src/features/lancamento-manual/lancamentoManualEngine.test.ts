@@ -90,3 +90,12 @@ test('rascunhos: vale o mais recente; posição limpa no servidor não volta', a
   assert.equal(m.rascunhos[4]!.numeroProcesso, 'so-local');
   assert.deepEqual(m.enviar, [1, 4]);
 });
+
+test('rascunho só aberto (sem nada digitado) não conta como em edição', async () => {
+  const { rascunhoTemConteudo } = await import('./lancamentoManualEngine.ts');
+  const vazio = { ...rascunhoVazio(1, '2026-12-08'), galpao: 'G2' };
+  assert.equal(rascunhoTemConteudo(vazio), false);
+  assert.equal(rascunhoTemConteudo(undefined), false);
+  assert.equal(rascunhoTemConteudo({ ...vazio, cacamba: '327' }), true);
+  assert.equal(rascunhoTemConteudo({ ...vazio, fotos: [{ id: 'f', categoria: 'CDR', observacao: '', capturadaEm: '' }] }), true);
+});

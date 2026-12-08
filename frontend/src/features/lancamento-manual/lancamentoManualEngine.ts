@@ -214,3 +214,15 @@ export function mesclarRascunhos(
   }
   return { rascunhos, enviar };
 }
+
+/**
+ * O rascunho tem algo digitado? (data e galpão vêm preenchidos por padrão e não contam.)
+ * Rascunho sem conteúdo = posição Livre.
+ */
+export function rascunhoTemConteudo(r: RascunhoManual | undefined | null): boolean {
+  if (!r) return false;
+  return Boolean(
+    r.numeroProcesso.trim() || r.cacamba.trim() || r.pesoKg.trim() || r.condicao || r.cliente.trim() ||
+    r.material.trim() || r.rua || r.colaboradores.length > 0 || (r.fotos ?? []).length > 0
+  );
+}
