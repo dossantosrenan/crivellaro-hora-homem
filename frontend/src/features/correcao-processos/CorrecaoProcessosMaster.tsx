@@ -10,7 +10,7 @@ import { api } from '../../api/client';
 import { CLIENTES_OFICIAIS } from '../../services/sessionAllocationEngine';
 import { GALPOES } from '../funcoes/funcoesOperacionais';
 
-const RUAS = Array.from({ length: 12 }, (_, i) => `2.${String(i + 1).padStart(2, '0')}`);
+import { RUAS_PRODUCAO as RUAS } from '../ruas/ruas';
 
 interface SessaoAdmin {
   id: string;
@@ -316,7 +316,10 @@ const EditorProcesso: React.FC<{ processo: ProcessoAdmin; onSalvo: () => void; o
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <label><span className={rotulo}>Nº Processo</span><input className={campo} value={f.numero_processo} onChange={set('numero_processo')} /></label>
         <label><span className={rotulo}>Rua</span>
-          <select className={campo} value={f.rua} onChange={set('rua')}>{RUAS.map(r => <option key={r}>{r}</option>)}</select>
+          <select className={campo} value={f.rua} onChange={set('rua')}>
+            {!RUAS.includes(f.rua) && <option value={f.rua}>{f.rua} (antiga)</option>}
+            {RUAS.map(r => <option key={r}>{r}</option>)}
+          </select>
         </label>
         <label><span className={rotulo}>Caçamba</span><input className={campo} value={f.cacamba} onChange={set('cacamba')} /></label>
         <label><span className={rotulo}>Peso (kg)</span><input className={campo} inputMode="decimal" value={f.peso_kg} onChange={set('peso_kg')} /></label>

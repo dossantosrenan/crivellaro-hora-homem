@@ -108,7 +108,7 @@ export const PainelOperacaoAoVivo: React.FC = () => {
         <>
           {/* KPIs */}
           <div className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-8">
-            <Kpi icone={Activity} rotulo="Ruas em execução" valor={`${op.kpis.ruasExecutando}/12`} detalhe={`${op.kpis.ruasLivres} livres`} destaque />
+            <Kpi icone={Activity} rotulo="Ruas em execução" valor={`${op.kpis.ruasExecutando}/${op.ruas.length}`} detalhe={`${op.kpis.ruasLivres} livres`} destaque />
             <Kpi icone={PauseCircle} rotulo="Ruas pausadas" valor={String(op.kpis.ruasPausadas)} />
             <Kpi icone={Users} rotulo="Trabalhando agora" valor={String(op.kpis.pessoasTrabalhando)} detalhe={`${op.kpis.pessoasPausa} em pausa`} destaque />
             <Kpi icone={Timer} rotulo={`HH ${rotuloPeriodo}`} valor={hm(op.kpis.hhPeriodoMin)} />

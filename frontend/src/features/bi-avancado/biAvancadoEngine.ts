@@ -10,6 +10,7 @@
  */
 import type { AlocacaoOperador, ProcessoCacamba } from '../../services/sessionAllocationEngine';
 import { funcaoDoNome } from '../funcoes/funcoesOperacionais.ts';
+import { normalizarRua } from '../ruas/ruas.ts';
 
 const MIN = 60_000;
 const ms = (iso?: string | null) => (iso ? new Date(iso).getTime() : NaN);
@@ -164,7 +165,7 @@ export function relatorioBI(processos: ProcessoCacamba[], alocacoes: AlocacaoOpe
 
   const processoPassa = (p: ProcessoCacamba) =>
     (!f.galpao || galpaoDe(p) === f.galpao) &&
-    (!f.rua || p.rua === f.rua) &&
+    (!f.rua || normalizarRua(p.rua) === normalizarRua(f.rua)) &&
     (!f.cliente || p.cliente_id === f.cliente) &&
     (!f.material || p.material === f.material) &&
     (!f.status || (f.status === 'FINALIZADO' ? p.status === 'FINALIZADO' : p.status !== 'FINALIZADO'));

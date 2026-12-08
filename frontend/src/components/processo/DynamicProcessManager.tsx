@@ -33,6 +33,7 @@ import { FUNCAO_PADRAO, GALPOES, galpaoValido, rotuloComFuncao } from '../../fea
 import { FuncaoSelect } from '../../features/funcoes/FuncaoSelect';
 import { temErros, validarNovoProcesso } from '../../features/validacao-processo/validarNovoProcesso';
 import { RuaOverviewDrawer } from '../../features/patio-overview/RuaOverviewDrawer';
+import { normalizarRua } from '../../features/ruas/ruas';
 import { LISTA_COLABORADORES_ID } from '../../features/colaboradores/ColaboradoresSugestoes';
 
 interface OperationalReportExport {
@@ -142,13 +143,13 @@ export const DynamicProcessManager: React.FC<{ galpao?: string }> = ({ galpao })
   const selectedProcesso: ProcessoCacamba | null = useMemo(() => {
     if (!visibleRuaPanel) return null;
     if (selectedProcessId) {
-      return processos.find(p => p.id === selectedProcessId) ?? activeProcessos.find(p => p.rua === visibleRuaPanel) ?? null;
+      return processos.find(p => p.id === selectedProcessId) ?? activeProcessos.find(p => normalizarRua(p.rua) === visibleRuaPanel) ?? null;
     }
-    return activeProcessos.find(p => p.rua === visibleRuaPanel) ?? null;
+    return activeProcessos.find(p => normalizarRua(p.rua) === visibleRuaPanel) ?? null;
   }, [processos, activeProcessos, selectedProcessId, visibleRuaPanel]);
 
   const procNaRuaForm = useMemo(
-    () => activeProcessos.find(p => p.rua === rua) ?? null,
+    () => activeProcessos.find(p => normalizarRua(p.rua) === rua) ?? null,
     [activeProcessos, rua]
   );
 
@@ -157,8 +158,9 @@ export const DynamicProcessManager: React.FC<{ galpao?: string }> = ({ galpao })
     for (const r of RUAS_PRODUCAO) map[r] = [];
     for (const a of alocacoes) {
       if (a.status === 'ATIVO') {
-        if (!map[a.rua]) map[a.rua] = [];
-        map[a.rua].push(a);
+        const r = normalizarRua(a.rua);
+        if (!map[r]) map[r] = [];
+        map[r].push(a);
       }
     }
     return map;
@@ -238,7 +240,7 @@ export const DynamicProcessManager: React.FC<{ galpao?: string }> = ({ galpao })
     () => (selectedProcesso ? alocacoes.filter(a => a.processo_id === selectedProcesso.id) : []),
     [alocacoes, selectedProcesso]
   );
-  const drawerProcess = activeProcessos.find(p => p.rua === drawerRua) ?? null;
+  const drawerProcess = activeProcessos.find(p => normalizarRua(p.rua) === drawerRua) ?? null;
   const drawerAlocacoes = drawerProcess
     ? alocacoes.filter(a => a.processo_id === drawerProcess.id)
     : [];
@@ -569,12 +571,12 @@ export const DynamicProcessManager: React.FC<{ galpao?: string }> = ({ galpao })
         <div>
           <label className="block text-[11px] font-bold uppercase text-slate-400 mb-2">
             <MapPin className="w-3.5 h-3.5 inline mr-1 text-emerald-400" />
-            Rua de Produção (2.01 a 2.12)
+            Rua de Produção (2.01 a 2.12 — ruas 2.09 a 2.12 com duas posições: /01 e /02)
           </label>
-          <div className="grid grid-cols-3 sm:grid-cols-6 lg:grid-cols-12 gap-2">
+          <div className="grid grid-cols-4 sm:grid-cols-8 gap-2">
             {RUAS_PRODUCAO.map(r => {
               const activeCount = activeOpsByRua[r]?.length ?? 0;
-              const procNaRua = activeProcessos.find(p => p.rua === r);
+              const procNaRua = activeProcessos.find(p => normalizarRua(p.rua) === r);
               const isSelected = rua === r;
               return (
                 <div key={r} className="flex flex-col gap-1">
@@ -598,7 +600,14 @@ export const DynamicProcessManager: React.FC<{ galpao?: string }> = ({ galpao })
                         : 'bg-slate-950 border-slate-800 text-slate-400 hover:border-emerald-500/40'
                     }`}
                   >
-                    <span>{r}</span>
+                    {r.includes('/') ? (
+                      <span className="leading-tight">
+                        {r.split('/')[0]}
+                        <span className="ml-0.5 rounded bg-sky-500/20 px-1 text-[9px] font-black text-sky-200">/{r.split('/')[1]}</span>
+                      </span>
+                    ) : (
+                      <span>{r}</span>
+                    )}
                     {procNaRua ? (
                       <span className="mt-0.5 text-[9px] font-bold text-emerald-300 truncate max-w-full">
                         #{procNaRua.numero_processo}

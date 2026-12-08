@@ -8,7 +8,9 @@
 import type { AlocacaoOperador, ProcessoCacamba } from '../../services/sessionAllocationEngine';
 import { funcaoDoNome } from '../funcoes/funcoesOperacionais.ts';
 
-export const RUAS = Array.from({ length: 12 }, (_, i) => `2.${String(i + 1).padStart(2, '0')}`);
+import { normalizarRua, RUAS_PRODUCAO } from '../ruas/ruas.ts';
+
+export const RUAS = RUAS_PRODUCAO;
 export type Periodo = 'hoje' | '7d' | '30d';
 
 const MIN = 60_000;
@@ -104,7 +106,7 @@ export function calcularOperacaoAoVivo(
 
   // ── Ruas agora ──
   const ruas: RuaAoVivo[] = RUAS.map(rua => {
-    const p = ativos.find(x => x.rua === rua) ?? null;
+    const p = ativos.find(x => normalizarRua(x.rua) === rua) ?? null;
     const doProc = p ? alocs.filter(a => a.processo_id === p.id) : [];
     const abertas = doProc.filter(a => a.status === 'ATIVO' && !a.data_hora_fim);
     const segmento = p?.status === 'EM_ANDAMENTO' && p.execucao_iniciada_em ? agora - ms(p.execucao_iniciada_em) : 0;

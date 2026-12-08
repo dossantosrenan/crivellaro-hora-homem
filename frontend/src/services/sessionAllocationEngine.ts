@@ -30,10 +30,8 @@ export const CLIENTES_OFICIAIS: string[] = [
 
 export const MATERIAIS_DESTAQUE = ['MISTA', 'PLÁSTICO', 'PAPELÃO'] as const;
 
-export const RUAS_PRODUCAO = [
-  '2.01', '2.02', '2.03', '2.04', '2.05', '2.06',
-  '2.07', '2.08', '2.09', '2.10', '2.11', '2.12',
-] as const;
+// Lista única de ruas (2.09 a 2.12 com posições /01 e /02) — ver features/ruas/ruas.ts
+export { RUAS_PRODUCAO } from '../features/ruas/ruas';
 
 export const MOTIVOS_PARADA = [
   'Realocado para urgência',

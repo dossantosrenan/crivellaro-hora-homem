@@ -7,6 +7,7 @@ import {
   ProcessClosingReport,
 } from '../services/sessionAllocationEngine';
 import { lerPendente, marcarPendente, mesclarSnapshot } from '../features/sincronizacao/mesclarSnapshot';
+import { migrarRuasDivididas } from '../features/ruas/ruas';
 
 const PROCESSOS_KEY = 'crivellaro_hh_processos_v3';
 const ALOCACOES_KEY = 'crivellaro_hh_alocacoes_v3';
@@ -47,12 +48,12 @@ function loadJson<T>(key: string, fallback: T): T {
 }
 
 export function useProcessSessions() {
-  const [processos, setProcessos] = useState<ProcessoCacamba[]>(() =>
-    loadJson<ProcessoCacamba[]>(PROCESSOS_KEY, [])
+  // Cópia local já com as ruas 2.09–2.12 migradas para a posição /01 (se ainda abertas).
+  const [inicial] = useState(() =>
+    migrarRuasDivididas(loadJson<ProcessoCacamba[]>(PROCESSOS_KEY, []), loadJson<AlocacaoOperador[]>(ALOCACOES_KEY, []))
   );
-  const [alocacoes, setAlocacoes] = useState<AlocacaoOperador[]>(() =>
-    loadJson<AlocacaoOperador[]>(ALOCACOES_KEY, [])
-  );
+  const [processos, setProcessos] = useState<ProcessoCacamba[]>(inicial.processos);
+  const [alocacoes, setAlocacoes] = useState<AlocacaoOperador[]>(inicial.alocacoes);
   const [isReady, setIsReady] = useState(false);
   const [syncStatus, setSyncStatus] = useState<SyncStatus>('conectando');
   const syncQueue = useRef(Promise.resolve());
@@ -73,9 +74,11 @@ export function useProcessSessions() {
         idsNoServidor.current = new Set(snapshot.processos.map(process => process.id));
         // Não deixa o banco apagar o que o aparelho ainda não conseguiu salvar (ex.: rua finalizada).
         const mesclado = mesclarSnapshot(snapshot, localProcesses, localAllocations, lerPendente());
-        if (mesclado.precisaEnviar) marcarPendente(true);
-        setProcessos(mesclado.processos);
-        setAlocacoes(mesclado.alocacoes);
+        // Ruas 2.09–2.12 viraram /01 e /02: processos abertos na rua antiga vão para /01.
+        const migrado = migrarRuasDivididas(mesclado.processos, mesclado.alocacoes);
+        if (mesclado.precisaEnviar || migrado.mudou) marcarPendente(true);
+        setProcessos(migrado.processos);
+        setAlocacoes(migrado.alocacoes);
         setSyncStatus('sincronizado');
         setIsReady(true);
       })

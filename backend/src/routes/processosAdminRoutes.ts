@@ -16,6 +16,7 @@ import { z } from 'zod';
 import { prisma } from '../lib/prisma.js';
 import { requireRole } from '../middleware/auth.js';
 import { ACAO_EXCLUIDO, registrarExclusao } from '../lib/protecaoSincronizacao.js';
+import { RUAS_PRODUCAO } from '../lib/ruas.js';
 
 const router = Router();
 router.use(requireRole('Master'));
@@ -23,7 +24,7 @@ router.use(requireRole('Master'));
 const seguro = (fn: (req: Request, res: Response) => Promise<void>) =>
   (req: Request, res: Response, next: NextFunction) => { fn(req, res).catch(next); };
 
-const RUAS = Array.from({ length: 12 }, (_, i) => `2.${String(i + 1).padStart(2, '0')}`);
+const RUAS = RUAS_PRODUCAO;
 const motivoSchema = z.string().trim().min(5, 'Informe o motivo da correção (mín. 5 letras).').max(300);
 
 const processoPatch = z.object({

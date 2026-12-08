@@ -40,7 +40,7 @@ test('estado das ruas e pessoas agora (galpão G2)', () => {
   const r = calcularOperacaoAoVivo(d.processos, d.alocacoes, { agoraMs: agora, galpao: 'G2' });
   assert.equal(r.kpis.ruasExecutando, 1);
   assert.equal(r.kpis.ruasPausadas, 1);
-  assert.equal(r.kpis.ruasLivres, 10);
+  assert.equal(r.kpis.ruasLivres, 14);
   assert.equal(r.kpis.pessoasTrabalhando, 2);
   assert.equal(r.kpis.pessoasPausa, 1);
   assert.equal(r.ruas.find(x => x.rua === '2.01')!.abertaHaMin, 180);
@@ -76,4 +76,12 @@ test('agrupa fatias pequenas em Outros e funções pelo nome', () => {
   assert.equal(funcaoDoNome('Maria'), 'Operador de Triagem');
   assert.equal(rotuloComFuncao(' João ', 'Tratorista'), 'João (Tratorista)');
   assert.equal(galpaoValido('G2 - Piloto'), 'G2');
+});
+
+test('processo antigo gravado como "2.11" aparece na posição 2.11/01', () => {
+  const r = calcularOperacaoAoVivo([proc('X', '2.11')], [ses('9', 'X', '2.11', 'Gil', agora - H, null)], { agoraMs: agora });
+  const rua = r.ruas.find(x => x.rua === '2.11/01')!;
+  assert.equal(rua.estado, 'EXECUTANDO');
+  assert.equal(rua.pessoasAtivas, 1);
+  assert.equal(r.ruas.length, 16);
 });
