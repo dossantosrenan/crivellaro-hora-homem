@@ -7,9 +7,10 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { CheckCircle2, ChevronDown, ChevronUp, Clock, Download, Gauge, RefreshCw, Scale, Search, Timer } from 'lucide-react';
 import { api } from '../../api/client';
 import type { AlocacaoOperador, ProcessoCacamba } from '../../services/sessionAllocationEngine';
-import { GALPOES, funcaoDoNome } from '../funcoes/funcoesOperacionais';
+import { GALPOES } from '../funcoes/funcoesOperacionais';
 import { formatarMinutos } from '../finalizar-rua/fechamentoRuaEngine';
 import { historicoParaCSV, montarHistorico } from './historicoRuasEngine';
+import { EquipeDoProcesso } from '../equipe-processo/EquipeDoProcesso';
 
 interface Snapshot { processos: ProcessoCacamba[]; alocacoes: AlocacaoOperador[] }
 
@@ -161,7 +162,14 @@ export const HistoricoRuasFinalizadas: React.FC = () => {
                       <tr className="border-t border-slate-800/70 hover:bg-slate-900/50">
                         <td className="px-3 py-2">{new Date(p.finalizado_em!).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</td>
                         <td className="px-3 py-2 font-black">{p.rua}<span className="ml-1 text-[10px] font-normal text-slate-500">{p.galpao ?? 'G2'}</span></td>
-                        <td className="px-3 py-2 font-bold">#{p.numero_processo}<span className="ml-1 font-normal text-slate-500">cç {p.cacamba}</span></td>
+                        <td className="px-3 py-2">
+                          <button type="button" onClick={() => setAberto(exp ? null : p.id)} title="Ver quem trabalhou neste processo"
+                            className="inline-flex items-center gap-1 font-bold text-sky-300 underline decoration-dotted underline-offset-2 hover:text-sky-200">
+                            #{p.numero_processo}
+                            {exp ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+                          </button>
+                          <span className="ml-1 font-normal text-slate-500">cç {p.cacamba}</span>
+                        </td>
                         <td className="px-3 py-2">{p.cliente_id}</td>
                         <td className="px-3 py-2">{p.material} • {p.molhado ? 'Molhado' : 'Seco'}</td>
                         <td className="px-3 py-2 text-right">{p.peso_kg.toLocaleString('pt-BR')}</td>
@@ -179,28 +187,24 @@ export const HistoricoRuasFinalizadas: React.FC = () => {
                       {exp && (
                         <tr>
                           <td colSpan={11} className="bg-slate-900/60 px-6 py-3">
-                            {i.colaboradores.length === 0 ? (
-                              <p className="text-xs text-slate-500">Nenhum colaborador apontado neste processo.</p>
-                            ) : (
-                              <table className="w-full max-w-3xl text-xs">
-                                <thead className="text-[10px] uppercase text-slate-400">
-                                  <tr><th className="py-1 text-left">Colaborador</th><th className="py-1 text-left">Função</th>
-                                    <th className="py-1 text-right">Horas líquidas</th><th className="py-1 text-right">Sessões</th>
-                                    <th className="py-1 text-right">Produção atribuída (kg)</th></tr>
-                                </thead>
-                                <tbody>
-                                  {i.colaboradores.map(c => (
-                                    <tr key={c.chave} className="border-t border-slate-800/60">
-                                      <td className="py-1 font-bold">{c.nome}</td>
-                                      <td className="py-1 text-slate-300">{funcaoDoNome(c.nome)}</td>
-                                      <td className="py-1 text-right font-mono text-emerald-300">{formatarMinutos(c.minutosLiquidos)}</td>
-                                      <td className="py-1 text-right">{c.sessoes}</td>
-                                      <td className="py-1 text-right">{c.producaoKg.toLocaleString('pt-BR')}</td>
-                                    </tr>
-                                  ))}
-                                </tbody>
-                              </table>
-                            )}
+                            <h4 className="mb-2 text-[11px] font-black uppercase tracking-wide text-sky-300">
+                              Equipe do processo #{p.numero_processo} — Rua {p.rua} • {p.cliente_id}
+                            </h4>
+                            <EquipeDoProcesso
+                              fimDoProcesso={p.finalizado_em}
+                              producaoKg={Object.fromEntries(i.colaboradores.map(c => [c.chave, c.producaoKg]))}
+                              sessoes={(dados?.alocacoes ?? [])
+                                .filter(a => a.processo_id === p.id)
+                                .map(a => ({
+                                  id: a.id,
+                                  colaborador: a.operador_nome,
+                                  inicio: a.data_hora_inicio,
+                                  fim: a.data_hora_fim,
+                                  almocoMin: a.desconto_almoco_min || 0,
+                                  status: a.status,
+                                  motivo: a.motivo_parada,
+                                }))}
+                            />
                           </td>
                         </tr>
                       )}

@@ -9,6 +9,7 @@ import { ChevronDown, ChevronUp, Loader2, Pencil, Save, Search, ShieldAlert, Tra
 import { api } from '../../api/client';
 import { CLIENTES_OFICIAIS } from '../../services/sessionAllocationEngine';
 import { GALPOES } from '../funcoes/funcoesOperacionais';
+import { EquipeDoProcesso } from '../equipe-processo/EquipeDoProcesso';
 
 import { RUAS_PRODUCAO as RUAS } from '../ruas/ruas';
 
@@ -57,6 +58,7 @@ export const CorrecaoProcessosMaster: React.FC = () => {
   const [carregando, setCarregando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const [aberto, setAberto] = useState<string | null>(null);
+  const [equipeAberta, setEquipeAberta] = useState<string | null>(null);
   // Exclusão em lote (só Master — esta tela inteira só aparece para o Master).
   const [selecionados, setSelecionados] = useState<Set<string>>(new Set());
   const [confirmando, setConfirmando] = useState(false);
@@ -212,7 +214,17 @@ export const CorrecaoProcessosMaster: React.FC = () => {
                   <td className="px-3 py-2">
                     <input type="checkbox" className="h-4 w-4 accent-rose-500" checked={selecionados.has(p.id)} onChange={() => alternar(p.id)} aria-label={`Selecionar processo ${p.numero_processo}`} />
                   </td>
-                  <td className="px-3 py-2 font-bold">#{p.numero_processo}</td>
+                  <td className="px-3 py-2">
+                    <button
+                      type="button"
+                      onClick={() => setEquipeAberta(e => (e === p.id ? null : p.id))}
+                      className="inline-flex items-center gap-1 font-bold text-sky-300 underline decoration-dotted underline-offset-2 hover:text-sky-200"
+                      title="Ver quem trabalhou neste processo"
+                    >
+                      #{p.numero_processo}
+                      {equipeAberta === p.id ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+                    </button>
+                  </td>
                   <td className="px-3 py-2">{p.rua}</td>
                   <td className="px-3 py-2">{p.cliente_id}</td>
                   <td className="px-3 py-2">{p.cacamba}</td>
@@ -229,6 +241,26 @@ export const CorrecaoProcessosMaster: React.FC = () => {
                     </button>
                   </td>
                 </tr>
+                {equipeAberta === p.id && aberto !== p.id && (
+                  <tr>
+                    <td colSpan={9} className="bg-slate-900/60 px-6 py-3">
+                      <h4 className="mb-2 text-[11px] font-black uppercase tracking-wide text-sky-300">
+                        Equipe do processo #{p.numero_processo} — Rua {p.rua}
+                      </h4>
+                      <EquipeDoProcesso
+                        fimDoProcesso={p.finalizado_em}
+                        sessoes={p.sessoes.map(s => ({
+                          id: s.id,
+                          colaborador: s.colaborador,
+                          inicio: s.inicio,
+                          fim: s.fim,
+                          almocoMin: s.desconto_almoco_min,
+                          status: s.status,
+                        }))}
+                      />
+                    </td>
+                  </tr>
+                )}
                 {aberto === p.id && (
                   <tr>
                     <td colSpan={9} className="bg-slate-900/60 p-4">
