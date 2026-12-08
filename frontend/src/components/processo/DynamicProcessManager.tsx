@@ -250,8 +250,15 @@ export const DynamicProcessManager: React.FC<{ galpao?: string }> = ({ galpao })
     [alocacoes, selectedProcesso]
   );
   const drawerProcess = activeProcessos.find(p => normalizarRua(p.rua) === drawerRua) ?? null;
+  // Inclui também sessões abertas na mesma rua que ficaram "órfãs" (ligadas a um
+  // processo que não está mais ativo) — antes elas contavam no card mas sumiam da tela.
   const drawerAlocacoes = drawerProcess
-    ? alocacoes.filter(a => a.processo_id === drawerProcess.id)
+    ? alocacoes.filter(a =>
+        a.processo_id === drawerProcess.id ||
+        (!a.data_hora_fim &&
+          normalizarRua(a.rua) === drawerRua &&
+          !activeProcessos.some(p => p.id === a.processo_id))
+      )
     : [];
 
   const exportOperationalReport = async () => {
