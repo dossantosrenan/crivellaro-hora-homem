@@ -34,6 +34,7 @@ import { FuncaoSelect } from '../../features/funcoes/FuncaoSelect';
 import { temErros, validarNovoProcesso } from '../../features/validacao-processo/validarNovoProcesso';
 import { RuaOverviewDrawer } from '../../features/patio-overview/RuaOverviewDrawer';
 import { normalizarRua } from '../../features/ruas/ruas';
+import { OUTRO_CLIENTE, clientesConhecidos, resolverCliente } from '../../features/clientes/clientes';
 import { LISTA_COLABORADORES_ID } from '../../features/colaboradores/ColaboradoresSugestoes';
 
 interface OperationalReportExport {
@@ -93,6 +94,7 @@ export const DynamicProcessManager: React.FC<{ galpao?: string }> = ({ galpao })
   const [numeroProcesso, setNumeroProcesso] = useState('');
   const [clienteSearch, setClienteSearch] = useState('');
   const [clienteId, setClienteId] = useState<string>('');
+  const [clienteOutro, setClienteOutro] = useState('');
   const [cacamba, setCacamba] = useState('');
   const [material, setMaterial] = useState<string>('');
   const [customMaterial, setCustomMaterial] = useState('');
@@ -129,11 +131,17 @@ export const DynamicProcessManager: React.FC<{ galpao?: string }> = ({ galpao })
   const [reportLoading, setReportLoading] = useState(false);
   const [reportError, setReportError] = useState<string | null>(null);
 
+  // Oficiais + clientes novos já usados em algum processo (vêm do banco central).
+  const listaClientes = useMemo(() => clientesConhecidos(CLIENTES_OFICIAIS, processos), [processos]);
   const filteredClientes = useMemo(() => {
     const q = clienteSearch.trim().toLowerCase();
-    if (!q) return CLIENTES_OFICIAIS;
-    return CLIENTES_OFICIAIS.filter(c => c.toLowerCase().includes(q));
-  }, [clienteSearch]);
+    const filtra = (l: string[]) => (q ? l.filter(c => c.toLowerCase().includes(q)) : l);
+    return { oficiais: filtra(listaClientes.oficiais), extras: filtra(listaClientes.extras) };
+  }, [clienteSearch, listaClientes]);
+  const usandoOutroCliente = clienteId === OUTRO_CLIENTE;
+  const clienteFinal = usandoOutroCliente
+    ? resolverCliente(clienteOutro, [...listaClientes.oficiais, ...listaClientes.extras])
+    : clienteId;
 
   const activeProcessos = useMemo(
     () => processos.filter(p => p.status !== 'FINALIZADO'),
@@ -169,11 +177,11 @@ export const DynamicProcessManager: React.FC<{ galpao?: string }> = ({ galpao })
   const finalMaterialForm = showCustomMaterial ? customMaterial.trim() : material;
   const errosForm = useMemo(
     () => validarNovoProcesso(
-      { numeroProcesso, cacamba, pesoKg, condicao, cliente: clienteId, material: finalMaterialForm, galpao: galpaoProcesso },
+      { numeroProcesso, cacamba, pesoKg, condicao, cliente: clienteFinal, material: finalMaterialForm, galpao: galpaoProcesso },
       activeProcessos,
-      CLIENTES_OFICIAIS
+      usandoOutroCliente ? [] : [...listaClientes.oficiais, ...listaClientes.extras]
     ),
-    [numeroProcesso, cacamba, pesoKg, condicao, clienteId, finalMaterialForm, galpaoProcesso, activeProcessos]
+    [numeroProcesso, cacamba, pesoKg, condicao, clienteFinal, usandoOutroCliente, listaClientes, finalMaterialForm, galpaoProcesso, activeProcessos]
   );
 
   const handleCreateProcesso = (e: React.FormEvent) => {
@@ -183,7 +191,7 @@ export const DynamicProcessManager: React.FC<{ galpao?: string }> = ({ galpao })
     if (temErros(errosForm)) return; // Todos os campos são obrigatórios
     const novo = createProcesso({
       numero_processo: numeroProcesso.trim(),
-      cliente_id: clienteId,
+      cliente_id: clienteFinal,
       cacamba: cacamba.trim(),
       material: finalMaterialForm,
       peso_kg: Number(pesoKg.replace(',', '.')),
@@ -198,6 +206,7 @@ export const DynamicProcessManager: React.FC<{ galpao?: string }> = ({ galpao })
     setPesoKg('');
     setCondicao('');
     setClienteId('');
+    setClienteOutro('');
     setClienteSearch('');
     setMaterial('');
     setCustomMaterial('');
@@ -471,7 +480,7 @@ export const DynamicProcessManager: React.FC<{ galpao?: string }> = ({ galpao })
           <div>
             <label className="block text-[11px] font-bold uppercase text-slate-400 mb-1">
               <Building2 className="w-3.5 h-3.5 inline mr-1 text-emerald-400" />
-              Cliente (27 Oficiais)
+              Cliente ({CLIENTES_OFICIAIS.length} oficiais{listaClientes.extras.length ? ` + ${listaClientes.extras.length} outros` : ''})
             </label>
             <div className="flex gap-2">
               <input
@@ -487,13 +496,36 @@ export const DynamicProcessManager: React.FC<{ galpao?: string }> = ({ galpao })
                 className="w-2/3 px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white focus:outline-none focus:border-emerald-400"
               >
                 <option value="">Selecione o cliente...</option>
-                {filteredClientes.map(c => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
+                <optgroup label="Clientes oficiais">
+                  {filteredClientes.oficiais.map(c => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
+                </optgroup>
+                {filteredClientes.extras.length > 0 && (
+                  <optgroup label="Outros clientes já usados">
+                    {filteredClientes.extras.map(c => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+                <option value={OUTRO_CLIENTE}>➕ Outro cliente (não está na lista)</option>
               </select>
             </div>
+            {usandoOutroCliente && (
+              <input
+                type="text"
+                autoFocus
+                value={clienteOutro}
+                onChange={e => setClienteOutro(e.target.value)}
+                placeholder="Digite o nome do cliente"
+                maxLength={80}
+                className="mt-2 w-full px-3 py-2 rounded-xl bg-slate-950 border border-amber-500/50 text-xs text-white uppercase focus:outline-none focus:border-amber-400"
+              />
+            )}
             {tentouCriar && errosForm.cliente && <p className="mt-1 text-[11px] font-semibold text-rose-300">{errosForm.cliente}</p>}
           </div>
 

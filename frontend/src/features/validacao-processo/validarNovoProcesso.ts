@@ -45,6 +45,7 @@ export function validarNovoProcesso(
   if (!c.condicao) e.condicao = 'Escolha Seco ou Molhado.';
 
   if (!c.cliente.trim()) e.cliente = 'Selecione o cliente.';
+  else if (c.cliente.trim().length < 3) e.cliente = 'Digite o nome do cliente (mínimo 3 letras).';
   else if (clientesValidos.length > 0 && !clientesValidos.includes(c.cliente)) e.cliente = 'Cliente não está na lista oficial.';
 
   if (!c.material.trim()) e.material = 'Escolha o material.';

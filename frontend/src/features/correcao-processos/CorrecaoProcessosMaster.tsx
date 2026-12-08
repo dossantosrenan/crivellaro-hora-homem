@@ -287,7 +287,7 @@ const EditorProcesso: React.FC<{ processo: ProcessoAdmin; onSalvo: () => void; o
     const mudou: Record<string, unknown> = {};
     if (f.numero_processo.trim() !== processo.numero_processo) mudou.numero_processo = f.numero_processo.trim();
     if (f.cacamba.trim() !== processo.cacamba) mudou.cacamba = f.cacamba.trim();
-    if (f.cliente_id !== processo.cliente_id) mudou.cliente_id = f.cliente_id;
+    if (f.cliente_id.trim().toUpperCase() !== processo.cliente_id) mudou.cliente_id = f.cliente_id.replace(/\s+/g, ' ').trim().toUpperCase();
     if (f.material.trim() !== processo.material) mudou.material = f.material.trim();
     if (peso !== processo.peso_kg) mudou.peso_kg = peso;
     if (f.rua !== processo.rua) mudou.rua = f.rua;
@@ -324,10 +324,11 @@ const EditorProcesso: React.FC<{ processo: ProcessoAdmin; onSalvo: () => void; o
         <label><span className={rotulo}>Caçamba</span><input className={campo} value={f.cacamba} onChange={set('cacamba')} /></label>
         <label><span className={rotulo}>Peso (kg)</span><input className={campo} inputMode="decimal" value={f.peso_kg} onChange={set('peso_kg')} /></label>
         <label className="md:col-span-2"><span className={rotulo}>Cliente</span>
-          <select className={campo} value={f.cliente_id} onChange={set('cliente_id')}>
-            {!CLIENTES_OFICIAIS.includes(f.cliente_id) && <option value={f.cliente_id}>{f.cliente_id}</option>}
-            {CLIENTES_OFICIAIS.map(c => <option key={c}>{c}</option>)}
-          </select>
+          {/* Lista dos oficiais, mas aceita digitar outro cliente. */}
+          <input className={campo} list={`clientes-${processo.id}`} value={f.cliente_id} onChange={set('cliente_id')} />
+          <datalist id={`clientes-${processo.id}`}>
+            {CLIENTES_OFICIAIS.map(c => <option key={c} value={c} />)}
+          </datalist>
         </label>
         <label><span className={rotulo}>Material</span><input className={campo} value={f.material} onChange={set('material')} /></label>
         <div className="grid grid-cols-2 gap-2">
