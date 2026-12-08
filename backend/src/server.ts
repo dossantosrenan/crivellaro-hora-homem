@@ -11,6 +11,7 @@ import gestaoAvancadaRoutes from './routes/gestaoAvancadaRoutes.js';
 import authRoutes from './routes/authRoutes.js';
 import dadosTesteRoutes from './routes/dadosTesteRoutes.js';
 import processosAdminRoutes from './routes/processosAdminRoutes.js';
+import lancamentoManualRoutes from './routes/lancamentoManualRoutes.js';
 import { requireAuth } from './middleware/auth.js';
 import { limitarPerfilCampo } from './middleware/perfilOperacional.js';
 import { ensureInitialAdministrator } from './lib/bootstrap.js';
@@ -37,6 +38,8 @@ app.get('/health', (_req, res) => {
 app.use('/api/auth', authRoutes);
 app.use('/api/dados-teste', requireAuth, limitarPerfilCampo, dadosTesteRoutes);
 app.use('/api/processos-admin', requireAuth, limitarPerfilCampo, processosAdminRoutes);
+// Antes de '/api': o apontador (perfil de campo) usa o lançamento manual.
+app.use('/api/operations/lancamento-manual', requireAuth, limitarPerfilCampo, lancamentoManualRoutes);
 app.use('/api', requireAuth, limitarPerfilCampo, routes);
 app.use('/api/avancado', requireAuth, limitarPerfilCampo, gestaoAvancadaRoutes);
 

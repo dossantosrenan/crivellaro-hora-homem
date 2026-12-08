@@ -13,6 +13,7 @@ import { AccessManagement } from './components/portal/AccessManagement';
 import { LimparDadosTeste } from './features/dados-teste/LimparDadosTeste';
 import { PainelOperacaoAoVivo } from './features/operacao-ao-vivo/PainelOperacaoAoVivo';
 import { RelatorioHHColaboradores } from './features/hh-colaborador/RelatorioHHColaboradores';
+import { LancamentoManual } from './features/lancamento-manual/LancamentoManual';
 import { CorrecaoProcessosMaster } from './features/correcao-processos/CorrecaoProcessosMaster';
 import { HistoricoRuasFinalizadas } from './features/historico-ruas/HistoricoRuasFinalizadas';
 import { useEmAndamentoAoVivo } from './features/operacao-ao-vivo/useEmAndamentoAoVivo';
@@ -61,7 +62,12 @@ export function App() {
                 </SecaoRecolhivel>
               </>
             )}
-            {aba === 'processo' && <DynamicProcessManager galpao={session.galpao} />}
+            {aba === 'processo' && (
+              <>
+                <DynamicProcessManager galpao={session.galpao} />
+                <LancamentoManual galpaoPadrao={session.galpao} />
+              </>
+            )}
             {aba === 'patio' && <PatioView />}
             {aba === 'ruas_finalizadas' && (
               <>
