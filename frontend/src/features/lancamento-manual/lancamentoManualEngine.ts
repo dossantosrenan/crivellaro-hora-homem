@@ -13,11 +13,13 @@
 import { rotuloComFuncao, FUNCAO_PADRAO } from '../funcoes/funcoesOperacionais.ts';
 import { RUAS_PRODUCAO } from '../ruas/ruas.ts';
 
-export const SLOTS_MANUAIS = [1, 2, 3] as const;
+export const SLOTS_MANUAIS = [1, 2, 3, 4, 5] as const;
 export type SlotManual = (typeof SLOTS_MANUAIS)[number];
 
 export interface ParadaManual { id: string; motivo: string; inicio: string; fim: string }
 export interface ColaboradorManual { id: string; nome: string; funcao: string; inicio: string; fim: string; paradas: ParadaManual[] }
+/** Foto já enviada ao servidor (sem processo) — ligada ao processo no lançamento. */
+export interface FotoManual { id: string; categoria: string; observacao: string; capturadaEm: string }
 
 export interface RascunhoManual {
   slot: SlotManual;
@@ -31,6 +33,7 @@ export interface RascunhoManual {
   galpao: string;
   rua: string;                // rua real onde a caçamba foi trabalhada
   colaboradores: ColaboradorManual[];
+  fotos?: FotoManual[];
   atualizadoEm: string;
 }
 
@@ -60,7 +63,7 @@ const MIN = 60_000;
 export function rascunhoVazio(slot: SlotManual, hoje: string): RascunhoManual {
   return {
     slot, data: hoje, numeroProcesso: '', cacamba: '', pesoKg: '', condicao: '', cliente: '', material: '',
-    galpao: '', rua: '', colaboradores: [], atualizadoEm: new Date().toISOString(),
+    galpao: '', rua: '', colaboradores: [], fotos: [], atualizadoEm: new Date().toISOString(),
   };
 }
 
@@ -181,4 +184,33 @@ export function montarLancamento(
     porColaborador,
     totalMinutos,
   };
+}
+
+/**
+ * Junta o rascunho do aparelho com o do servidor: vale o mais recente.
+ * Se a posição foi limpa/lançada no servidor DEPOIS da última edição local,
+ * a cópia local é descartada (evita "ressuscitar" um processo já lançado).
+ */
+export function mesclarRascunhos(
+  locais: Partial<Record<SlotManual, RascunhoManual>>,
+  servidor: Record<string, { rascunho?: RascunhoManual; limpoEm?: string }>
+): { rascunhos: Partial<Record<SlotManual, RascunhoManual>>; enviar: SlotManual[] } {
+  const rascunhos: Partial<Record<SlotManual, RascunhoManual>> = {};
+  const enviar: SlotManual[] = [];
+  for (const slot of SLOTS_MANUAIS) {
+    const local = locais[slot];
+    const remoto = servidor[String(slot)];
+    const tLocal = local ? new Date(local.atualizadoEm).getTime() : -Infinity;
+    if (remoto?.rascunho) {
+      const tRemoto = new Date(remoto.rascunho.atualizadoEm).getTime();
+      if (local && tLocal > tRemoto) { rascunhos[slot] = local; enviar.push(slot); }
+      else rascunhos[slot] = remoto.rascunho;
+    } else if (remoto?.limpoEm) {
+      if (local && tLocal > new Date(remoto.limpoEm).getTime()) { rascunhos[slot] = local; enviar.push(slot); }
+    } else if (local) {
+      rascunhos[slot] = local;
+      enviar.push(slot);
+    }
+  }
+  return { rascunhos, enviar };
 }

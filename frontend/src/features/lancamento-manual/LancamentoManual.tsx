@@ -1,18 +1,21 @@
 /**
- * <LancamentoManual /> — 3 posições editáveis para lançar à mão processos que
+ * <LancamentoManual /> — 5 posições editáveis para lançar à mão processos que
  * não puderam ser apontados ao vivo (projeto piloto / apontador único).
  *
- * - O rascunho de cada posição fica salvo neste aparelho enquanto é preenchido.
+ * - O rascunho de cada posição é salvo no aparelho E no servidor enquanto é
+ *   preenchido (aparece igual em qualquer computador/tablet e não se perde).
+ * - Fotos podem ser tiradas durante o rascunho; no lançamento viram do processo.
  * - "Finalizar e lançar" grava no banco central um processo FINALIZADO com as
  *   horas de cada colaborador — entra no BI, Ruas Finalizadas e hora-homem.
  * - Depois de lançar, a posição fica livre para o próximo.
  *
  * Componente isolado: não altera a tela de processos ao vivo.
  */
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AlertTriangle, CheckCircle2, ClipboardEdit, Copy, Loader2, Plus, Send, Trash2, UserPlus, X,
+  AlertTriangle, ArrowLeft, Camera, CheckCircle2, ClipboardEdit, Cloud, CloudOff, Copy, Loader2, Plus, Send, Trash2, UserPlus, X,
 } from 'lucide-react';
+import { LiveCameraModal } from '../patio-overview/LiveCameraModal';
 import { api } from '../../api/client';
 import { CLIENTES_OFICIAIS, MATERIAIS_DESTAQUE } from '../../services/sessionAllocationEngine';
 import { MOTIVOS_PARADA_CATALOGO } from '../patio-overview/motivosParadaCatalog';
@@ -21,8 +24,11 @@ import { FuncaoSelect } from '../funcoes/FuncaoSelect';
 import { LISTA_COLABORADORES_ID } from '../colaboradores/ColaboradoresSugestoes';
 import { RUAS_PRODUCAO } from '../ruas/ruas';
 import {
-  ColaboradorManual, montarLancamento, RascunhoManual, rascunhoVazio, SLOTS_MANUAIS, SlotManual,
+  ColaboradorManual, FotoManual, mesclarRascunhos, montarLancamento, RascunhoManual, rascunhoVazio, SLOTS_MANUAIS, SlotManual,
 } from './lancamentoManualEngine';
+
+const API_RASCUNHOS = '/operations/lancamento-manual/rascunhos';
+type RespostaServidor = Record<string, { rascunho?: RascunhoManual; limpoEm?: string; salvoPor?: string }>;
 
 const CHAVE = '@crivellaro:lancamento_manual_v1';
 type Rascunhos = Partial<Record<SlotManual, RascunhoManual>>;
@@ -49,15 +55,61 @@ export const LancamentoManual: React.FC<{ galpaoPadrao?: string }> = ({ galpaoPa
   const [rascunhos, setRascunhos] = useState<Rascunhos>(ler);
   const [aberto, setAberto] = useState<SlotManual | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
+  const [nuvem, setNuvem] = useState<'carregando' | 'ok' | 'offline'>('carregando');
+  const [salvoNuvemEm, setSalvoNuvemEm] = useState<Date | null>(null);
+  const timers = useRef<Partial<Record<SlotManual, number>>>({});
+
+  /** Envia o rascunho ao servidor 1,2 s depois da última digitação. */
+  const enviarServidor = useCallback((slot: SlotManual, r: RascunhoManual) => {
+    window.clearTimeout(timers.current[slot]);
+    timers.current[slot] = window.setTimeout(() => {
+      api.put(`${API_RASCUNHOS}/${slot}`, { rascunho: r })
+        .then(() => { setNuvem('ok'); setSalvoNuvemEm(new Date()); })
+        .catch(() => setNuvem('offline'));
+    }, 1200);
+  }, []);
+
+  /** Lê os rascunhos do servidor e junta com os deste aparelho (vale o mais recente). */
+  const sincronizar = useCallback(async () => {
+    try {
+      const servidor = await api.get<RespostaServidor>(API_RASCUNHOS);
+      const m = mesclarRascunhos(ler(), servidor);
+      gravar(m.rascunhos);
+      setRascunhos(m.rascunhos);
+      m.enviar.forEach(slot => enviarServidor(slot, m.rascunhos[slot]!));
+      setNuvem('ok');
+    } catch {
+      setNuvem('offline');
+    }
+  }, [enviarServidor]);
+
+  useEffect(() => { sincronizar(); }, [sincronizar]);
+  // Com nenhuma posição aberta, atualiza a cada minuto (mostra o que outro aparelho fez).
+  useEffect(() => {
+    if (aberto !== null) return;
+    const t = window.setInterval(sincronizar, 60000);
+    return () => window.clearInterval(t);
+  }, [aberto, sincronizar]);
 
   const salvar = (slot: SlotManual, r: RascunhoManual | null) => {
+    const marcado = r ? { ...r, atualizadoEm: new Date().toISOString() } : null;
     setRascunhos(atual => {
       const novo = { ...atual };
-      if (r) novo[slot] = { ...r, atualizadoEm: new Date().toISOString() };
+      if (marcado) novo[slot] = marcado;
       else delete novo[slot];
       gravar(novo);
       return novo;
     });
+    if (marcado) enviarServidor(slot, marcado);
+    else window.clearTimeout(timers.current[slot]);
+  };
+
+  /** Limpa a posição: apaga o rascunho (aqui e no servidor) e as fotos que não foram lançadas. */
+  const limpar = (slot: SlotManual) => {
+    const fotos = rascunhos[slot]?.fotos ?? [];
+    salvar(slot, null);
+    fotos.forEach(f => api.del(`/operations/evidence/${encodeURIComponent(f.id)}`).catch(() => undefined));
+    api.del(`${API_RASCUNHOS}/${slot}`).catch(() => undefined);
   };
 
   const abrir = (slot: SlotManual) => {
@@ -69,18 +121,31 @@ export const LancamentoManual: React.FC<{ galpaoPadrao?: string }> = ({ galpaoPa
     setAberto(slot);
   };
 
+  const fechar = () => {
+    setAberto(null);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   return (
     <section className="mt-6 rounded-2xl border border-amber-500/30 bg-slate-950/90 p-4 text-white shadow-xl sm:p-5">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <h2 className="flex items-center gap-2 text-base font-black">
-            <ClipboardEdit className="h-5 w-5 text-amber-400" /> Lançamento manual (3 posições editáveis)
+            <ClipboardEdit className="h-5 w-5 text-amber-400" /> Lançamento manual (5 posições editáveis)
           </h2>
           <p className="text-xs text-slate-400">
             Para processos que não deu para apontar no app na hora. Preencha os dados da caçamba e, para cada colaborador,
             o início, as paradas (almoço, parada técnica…) e o fim. Ao finalizar, o processo entra no BI e nos relatórios.
           </p>
         </div>
+        <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-bold ${
+          nuvem === 'offline' ? 'border-rose-500/40 text-rose-300' : 'border-emerald-500/40 text-emerald-300'
+        }`}>
+          {nuvem === 'offline' ? <CloudOff className="h-3.5 w-3.5" /> : <Cloud className="h-3.5 w-3.5" />}
+          {nuvem === 'carregando' ? 'Conectando...' : nuvem === 'offline'
+            ? 'Sem conexão — salvo só neste aparelho'
+            : `Rascunhos salvos no servidor${salvoNuvemEm ? ` às ${salvoNuvemEm.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}` : ''}`}
+        </span>
       </div>
 
       {aviso && (
@@ -89,7 +154,7 @@ export const LancamentoManual: React.FC<{ galpaoPadrao?: string }> = ({ galpaoPa
         </p>
       )}
 
-      <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+      <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
         {SLOTS_MANUAIS.map(slot => {
           const r = rascunhos[slot];
           return (
@@ -105,7 +170,8 @@ export const LancamentoManual: React.FC<{ galpaoPadrao?: string }> = ({ galpaoPa
               {r ? (
                 <div className="mt-1 space-y-0.5 text-[11px] text-amber-100">
                   <div className="font-bold">Em edição{r.numeroProcesso ? ` • #${r.numeroProcesso}` : ''}{r.rua ? ` • Rua ${r.rua}` : ''}</div>
-                  <div>{r.colaboradores.length} colaborador(es) • salvo às {new Date(r.atualizadoEm).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</div>
+                  <div>{r.colaboradores.length} colaborador(es) • {(r.fotos ?? []).length} foto(s)</div>
+                  <div className="text-amber-200/70">salvo às {new Date(r.atualizadoEm).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</div>
                 </div>
               ) : (
                 <div className="mt-1 text-[11px] text-slate-400">Livre — toque para lançar um processo</div>
@@ -114,15 +180,15 @@ export const LancamentoManual: React.FC<{ galpaoPadrao?: string }> = ({ galpaoPa
           );
         })}
       </div>
-      <p className="mt-2 text-[10px] text-slate-500">O rascunho fica salvo neste aparelho até ser lançado.</p>
+      <p className="mt-2 text-[10px] text-slate-500">O rascunho é salvo sozinho no servidor — continue de qualquer computador ou tablet.</p>
 
       {aberto && rascunhos[aberto] && (
         <EditorManual
           rascunho={rascunhos[aberto]!}
           onChange={r => salvar(aberto, r)}
-          onFechar={() => setAberto(null)}
-          onLimpar={() => { salvar(aberto, null); setAberto(null); }}
-          onLancado={msg => { salvar(aberto, null); setAberto(null); setAviso(msg); }}
+          onFechar={fechar}
+          onLimpar={() => { limpar(aberto); fechar(); }}
+          onLancado={msg => { salvar(aberto, null); fechar(); setAviso(msg); }}
         />
       )}
     </section>
@@ -142,6 +208,42 @@ const EditorManual: React.FC<{
   const [materialOutro, setMaterialOutro] = useState(
     () => !!r.material && !(MATERIAIS_DESTAQUE as readonly string[]).includes(r.material)
   );
+  const [cameraAberta, setCameraAberta] = useState(false);
+  const [fotoMsg, setFotoMsg] = useState<string | null>(null);
+  const [fotosEnviando, setFotosEnviando] = useState(0);
+  // Sempre a versão mais recente do rascunho (as fotos terminam de enviar depois).
+  const atual = useRef(r);
+  atual.current = r;
+  const fotos = r.fotos ?? [];
+
+  const tirarFoto = async (dataUrl: string, _ts: string, local: string, categoria: string, observacao: string) => {
+    const id = novoId();
+    setFotosEnviando(n => n + 1);
+    setFotoMsg(null);
+    try {
+      await api.post('/operations/evidence', {
+        id,
+        processoId: null, // ainda não existe: é ligada ao processo no lançamento
+        rua: atual.current.rua || `MANUAL ${atual.current.slot}`,
+        categoria,
+        observacao,
+        dataUrl,
+        localizacao: local,
+        capturadaEm: new Date().toISOString(),
+      });
+      const meta: FotoManual = { id, categoria, observacao, capturadaEm: new Date().toISOString() };
+      onChange({ ...atual.current, fotos: [...(atual.current.fotos ?? []), meta] });
+    } catch (e) {
+      setFotoMsg(e instanceof Error ? `Foto não salva: ${e.message}` : 'Foto não salva. Tente de novo.');
+    } finally {
+      setFotosEnviando(n => n - 1);
+    }
+  };
+
+  const removerFoto = (id: string) => {
+    onChange({ ...atual.current, fotos: (atual.current.fotos ?? []).filter(f => f.id !== id) });
+    api.del(`/operations/evidence/${encodeURIComponent(id)}`).catch(() => undefined);
+  };
 
   const set = <K extends keyof RascunhoManual>(k: K, v: RascunhoManual[K]) => onChange({ ...r, [k]: v });
   const setColab = (id: string, patch: Partial<ColaboradorManual>) =>
@@ -150,10 +252,10 @@ const EditorManual: React.FC<{
   const previa = useMemo(() => montarLancamento(r), [r]);
 
   useEffect(() => {
-    const esc = (e: KeyboardEvent) => e.key === 'Escape' && !enviando && onFechar();
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && !enviando && !cameraAberta && onFechar();
     window.addEventListener('keydown', esc);
     return () => window.removeEventListener('keydown', esc);
-  }, [enviando, onFechar]);
+  }, [enviando, cameraAberta, onFechar]);
 
   const adicionarColaborador = (copiarDe?: ColaboradorManual) =>
     set('colaboradores', [
@@ -169,10 +271,16 @@ const EditorManual: React.FC<{
     setEnviando(true);
     setErroEnvio(null);
     try {
-      await api.post('/operations/lancamento-manual', { processo: resultado.processo, sessoes: resultado.sessoes });
+      await api.post('/operations/lancamento-manual', {
+        processo: resultado.processo,
+        sessoes: resultado.sessoes,
+        evidencias: (r.fotos ?? []).map(f => f.id),
+        slot: String(r.slot),
+      });
       onLancado(
         `Processo #${resultado.processo.numero_processo} lançado na rua ${resultado.processo.rua}: ` +
-        `${resultado.porColaborador.length} colaborador(es), ${hm(resultado.totalMinutos)} de HH.`
+        `${resultado.porColaborador.length} colaborador(es), ${hm(resultado.totalMinutos)} de HH` +
+        `${(r.fotos ?? []).length ? `, ${(r.fotos ?? []).length} foto(s)` : ''}.`
       );
     } catch (e) {
       setErroEnvio(e instanceof Error ? e.message : 'Falha ao lançar. Os dados continuam salvos no rascunho.');
@@ -185,6 +293,10 @@ const EditorManual: React.FC<{
       <div className="w-full max-w-5xl rounded-2xl border border-amber-500/40 bg-slate-950 text-white shadow-2xl">
         <div className="sticky top-0 z-10 flex items-center justify-between rounded-t-2xl border-b border-slate-800 bg-slate-900 px-5 py-3">
           <h3 className="flex items-center gap-2 text-sm font-black">
+            <button type="button" onClick={onFechar}
+              className="mr-1 inline-flex items-center gap-1 rounded-lg border border-slate-700 px-2.5 py-1.5 text-xs font-bold text-slate-200 hover:bg-slate-800">
+              <ArrowLeft className="h-4 w-4" /> Voltar
+            </button>
             <ClipboardEdit className="h-5 w-5 text-amber-400" /> Lançamento manual — MANUAL {r.slot}
             <span className="text-[10px] font-normal text-slate-400">(salva sozinho enquanto você digita)</span>
           </h3>
@@ -330,9 +442,42 @@ const EditorManual: React.FC<{
             </div>
           </div>
 
+          {/* Fotos */}
+          <div>
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+              <h4 className="text-[11px] font-black uppercase tracking-wide text-amber-300">3. Fotos (CDR, balança, caçamba)</h4>
+              <button type="button" onClick={() => setCameraAberta(true)}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-sky-600 px-3 py-1.5 text-xs font-bold hover:bg-sky-500">
+                <Camera className="h-4 w-4" /> Tirar foto (câmera)
+              </button>
+            </div>
+            {fotos.length === 0 && fotosEnviando === 0 ? (
+              <p className="text-xs text-slate-500">Nenhuma foto ainda (opcional).</p>
+            ) : (
+              <ul className="space-y-1.5">
+                {fotos.map(f => (
+                  <li key={f.id} className="flex items-center justify-between gap-2 rounded-lg bg-slate-900/70 px-3 py-2 text-xs">
+                    <span>
+                      <Camera className="mr-1 inline h-3.5 w-3.5 text-sky-300" />
+                      <b>{f.categoria}</b> • {new Date(f.capturadaEm).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
+                      {f.observacao && <span className="text-slate-400"> — {f.observacao}</span>}
+                      <span className="ml-2 text-emerald-300">salva</span>
+                    </span>
+                    <button type="button" onClick={() => removerFoto(f.id)} aria-label="Remover foto"
+                      className="rounded-md p-1 text-rose-300 hover:bg-rose-500/10"><X className="h-4 w-4" /></button>
+                  </li>
+                ))}
+                {fotosEnviando > 0 && (
+                  <li className="flex items-center gap-2 text-xs text-slate-300"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Enviando foto...</li>
+                )}
+              </ul>
+            )}
+            {fotoMsg && <p className="mt-1 text-xs font-bold text-rose-300">{fotoMsg}</p>}
+          </div>
+
           {/* Conferência */}
           <div>
-            <h4 className="mb-2 text-[11px] font-black uppercase tracking-wide text-amber-300">3. Conferência</h4>
+            <h4 className="mb-2 text-[11px] font-black uppercase tracking-wide text-amber-300">4. Conferência</h4>
             {previa.erros.length > 0 ? (
               <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 p-3 text-xs text-rose-100">
                 <div className="mb-1 flex items-center gap-1.5 font-black"><AlertTriangle className="h-4 w-4" /> Falta completar para lançar:</div>
@@ -370,13 +515,19 @@ const EditorManual: React.FC<{
             <button type="button" onClick={onFechar} className="rounded-lg bg-slate-800 px-4 py-2 text-xs font-bold text-slate-200">
               Fechar (continua salvo)
             </button>
-            <button type="button" onClick={lancar} disabled={previa.erros.length > 0 || enviando}
+            <button type="button" onClick={lancar} disabled={previa.erros.length > 0 || enviando || fotosEnviando > 0}
               className="inline-flex items-center gap-1.5 rounded-lg bg-amber-500 px-4 py-2 text-xs font-black text-slate-950 hover:bg-amber-400 disabled:cursor-not-allowed disabled:opacity-40">
               {enviando ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />} Finalizar e lançar
             </button>
           </div>
         </div>
       </div>
+      <LiveCameraModal
+        isOpen={cameraAberta}
+        rua={r.rua || `MANUAL ${r.slot}`}
+        onCapture={(dataUrl, ts, local, categoria, observacao) => { tirarFoto(dataUrl, ts, local, categoria, observacao); }}
+        onClose={() => setCameraAberta(false)}
+      />
     </div>
   );
 };

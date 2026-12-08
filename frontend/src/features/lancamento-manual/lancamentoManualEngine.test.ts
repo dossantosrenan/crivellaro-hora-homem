@@ -72,3 +72,21 @@ test('nome repetido é recusado', () => {
   const r = montarLancamento(base({ colaboradores: [c, { ...c, id: 'y', nome: ' ana ' }] }), opts);
   assert.match(r.erros.join(), /repetido/);
 });
+
+test('rascunhos: vale o mais recente; posição limpa no servidor não volta', async () => {
+  const { mesclarRascunhos } = await import('./lancamentoManualEngine.ts');
+  const r = (slot: 1 | 2 | 3 | 4 | 5, quando: string, num = '') => ({ ...rascunhoVazio(slot, '2026-12-08'), numeroProcesso: num, atualizadoEm: quando });
+  const m = mesclarRascunhos(
+    { 1: r(1, '2026-12-08T10:00:00Z', 'local'), 2: r(2, '2026-12-08T09:00:00Z', 'velho'), 3: r(3, '2026-12-08T09:00:00Z'), 4: r(4, '2026-12-08T09:00:00Z', 'so-local') },
+    {
+      '1': { rascunho: r(1, '2026-12-08T09:00:00Z', 'servidor') },
+      '2': { rascunho: r(2, '2026-12-08T11:00:00Z', 'novo') },
+      '3': { limpoEm: '2026-12-08T10:00:00Z' },
+    }
+  );
+  assert.equal(m.rascunhos[1]!.numeroProcesso, 'local');
+  assert.equal(m.rascunhos[2]!.numeroProcesso, 'novo');
+  assert.equal(m.rascunhos[3], undefined);
+  assert.equal(m.rascunhos[4]!.numeroProcesso, 'so-local');
+  assert.deepEqual(m.enviar, [1, 4]);
+});
