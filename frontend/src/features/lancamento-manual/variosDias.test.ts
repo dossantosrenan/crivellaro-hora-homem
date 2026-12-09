@@ -1,0 +1,83 @@
+// Rodar (dentro de frontend): node --test src/features/lancamento-manual/variosDias.test.ts
+// Rua que leva mais de um dia: Paulo trabalhou ontem, hoje entra outra pessoa (ou ele mesmo).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  continuarEmOutroDia, montarLancamento, rascunhoVazio, tempoExecucaoMin, type ColaboradorManual, type RascunhoManual,
+} from './lancamentoManualEngine.ts';
+
+process.env.TZ = 'America/Sao_Paulo';
+let n = 0;
+const gid = () => `id${++n}`;
+const AGORA = new Date(2026, 11, 9, 11, 30).getTime(); // 09/12 11:30
+const opts = { agoraMs: AGORA, gerarId: gid };
+const col = (nome: string, inicio: string, fim: string, extra: Partial<ColaboradorManual> = {}): ColaboradorManual =>
+  ({ id: `${nome}-${inicio}`, nome, funcao: 'Operador de Triagem', inicio, fim, paradas: [], ...extra });
+const base = (colaboradores: ColaboradorManual[]): RascunhoManual => ({
+  ...rascunhoVazio(1, '2026-12-08'),
+  numeroProcesso: '216058', cacamba: '349', pesoKg: '1880', condicao: 'MOLHADO', cliente: 'SASAS', material: 'MISTA', galpao: 'G2', rua: '2.05/02',
+  colaboradores,
+});
+
+test('Paulo ontem (completo) + Renan hoje ainda trabalhando → processo aberto na rua', () => {
+  const r = montarLancamento(base([
+    col('Paulo Alves Fidelis', '12:30', '16:11'),
+    col('Renan', '11:01', '', { dataInicio: '2026-12-09' }),
+  ]), opts);
+  assert.deepEqual(r.erros, []);
+  assert.equal(r.processo!.status, 'EM_ANDAMENTO');
+  assert.equal(r.processo!.finalizado_em, null);
+  assert.equal(r.processo!.criado_em, new Date(2026, 11, 8, 12, 30).toISOString());
+  assert.equal(r.processo!.execucao_iniciada_em, new Date(AGORA).toISOString());
+  // Execução = 3h41 de ontem + 29 min de hoje (a noite não conta).
+  assert.equal(r.processo!.tempo_execucao_ms, (221 + 29) * 60_000);
+  const renan = r.sessoes.find(s => s.operador_nome === 'Renan')!;
+  assert.equal(renan.status, 'ATIVO');
+  assert.equal(renan.data_hora_fim, null);
+  assert.deepEqual(r.dias, ['2026-12-08', '2026-12-09']);
+  assert.equal(r.porColaborador.find(c => c.nome === 'Renan')!.minutos, 29);
+});
+
+test('mesma pessoa em dois dias (continuação) e processo finalizado no outro dia', () => {
+  let rasc = base([col('Paulo', '12:30', '16:11')]);
+  rasc = continuarEmOutroDia(rasc, rasc.colaboradores[0].id, '2026-12-09', gid);
+  assert.equal(rasc.colaboradores.length, 2);
+  assert.equal(rasc.colaboradores[1].nome, 'Paulo');
+  rasc.colaboradores[1] = { ...rasc.colaboradores[1], inicio: '07:00:00', fim: '10:15:30' };
+  const r = montarLancamento(rasc, opts);
+  assert.deepEqual(r.erros, []);
+  assert.equal(r.processo!.status, 'FINALIZADO');
+  assert.equal(r.processo!.finalizado_em, new Date(2026, 11, 9, 10, 15, 30).toISOString());
+  assert.equal(r.totalMinutos, 221 + 196); // 3h15m30s arredonda para 196
+  assert.equal(tempoExecucaoMin(rasc, AGORA), 417);
+});
+
+test('entrada de ontem sem saída é recusada com orientação', () => {
+  const r = montarLancamento(base([col('Paulo', '12:30', '')]), opts);
+  assert.match(r.erros.join(), /Continuar em outro dia/);
+});
+
+test('saída em outro dia informada explicitamente', () => {
+  const r = montarLancamento(base([col('Gil', '22:00', '02:00', { dataFim: '2026-12-09' })]), opts);
+  assert.deepEqual(r.erros, []);
+  assert.equal(r.porColaborador[0].minutos, 240);
+  assert.equal(r.porColaborador[0].viraDia, true);
+});
+
+test('parada aberta de quem ainda está na rua → processo pausado', () => {
+  const r = montarLancamento(base([
+    col('Ana', '08:00', '', { dataInicio: '2026-12-09', paradas: [{ id: 'p', motivo: 'Motivo Técnico', inicio: '10:00', fim: '' }] }),
+  ]), opts);
+  assert.deepEqual(r.erros, []);
+  assert.equal(r.processo!.status, 'PAUSADO');
+  assert.equal(r.sessoes.length, 1);
+  assert.equal(r.sessoes[0].status, 'PAUSADO');
+  assert.equal(r.sessoes[0].motivo_parada, 'Motivo Técnico');
+  assert.equal(r.processo!.pausado_em, new Date(2026, 11, 9, 10).toISOString());
+});
+
+test('segundos são aceitos', () => {
+  const r = montarLancamento(base([col('Ana', '07:00:15', '07:30:45')]), opts);
+  assert.deepEqual(r.erros, []);
+  assert.equal(r.sessoes[0].data_hora_inicio, new Date(2026, 11, 8, 7, 0, 15).toISOString());
+});

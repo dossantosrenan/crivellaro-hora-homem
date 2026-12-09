@@ -16,8 +16,25 @@ import { RUAS_PRODUCAO } from '../ruas/ruas.ts';
 export const SLOTS_MANUAIS = [1, 2, 3, 4, 5] as const;
 export type SlotManual = (typeof SLOTS_MANUAIS)[number];
 
-export interface ParadaManual { id: string; motivo: string; inicio: string; fim: string }
-export interface ColaboradorManual { id: string; nome: string; funcao: string; inicio: string; fim: string; paradas: ParadaManual[] }
+/**
+ * Datas: cada colaborador tem o DIA de entrada (dataInicio) e, se terminou em outro
+ * dia, o dia da saída (dataFim). Sem dia informado vale a "Data do processo".
+ * Uma rua pode levar vários dias: quem volta no dia seguinte ganha OUTRA linha
+ * (mesmo nome, outro dia) — "Continuar em outro dia". Fim vazio = ainda trabalhando:
+ * o processo é lançado ABERTO na rua e continua no Centro de Operação.
+ */
+export interface ParadaManual {
+  id: string; motivo: string; inicio: string; fim: string;
+  /** Dia da parada (AAAA-MM-DD). Vazio = mesmo dia da entrada do colaborador. */
+  data?: string;
+}
+export interface ColaboradorManual {
+  id: string; nome: string; funcao: string; inicio: string; fim: string; paradas: ParadaManual[];
+  /** Dia da entrada (AAAA-MM-DD). Vazio = data do processo. */
+  dataInicio?: string;
+  /** Dia da saída (AAAA-MM-DD). Vazio = mesmo dia da entrada (ou o seguinte, se a hora for menor). */
+  dataFim?: string;
+}
 /** Foto já enviada ao servidor (sem processo) — ligada ao processo no lançamento. */
 export interface FotoManual { id: string; categoria: string; observacao: string; capturadaEm: string }
 
@@ -41,24 +58,43 @@ export interface SessaoGerada {
   id: string;
   operador_nome: string;
   data_hora_inicio: string;
-  data_hora_fim: string;
-  status: 'PAUSADO' | 'FINALIZADO';
+  /** null = ainda trabalhando (sessão ATIVO). */
+  data_hora_fim: string | null;
+  status: 'ATIVO' | 'PAUSADO' | 'FINALIZADO';
   motivo_parada: string | null;
 }
+
+export type StatusLancamento = 'FINALIZADO' | 'EM_ANDAMENTO' | 'PAUSADO';
 
 export interface ResultadoLancamento {
   erros: string[];
   processo: {
     id: string; numero_processo: string; cliente_id: string; cacamba: string; material: string; peso_kg: number;
-    rua: string; molhado: boolean; galpao: string; criado_em: string; finalizado_em: string;
+    rua: string; molhado: boolean; galpao: string; criado_em: string;
+    /** null = processo continua aberto na rua. */
+    finalizado_em: string | null;
+    status: StatusLancamento;
+    tempo_execucao_ms: number;
+    execucao_iniciada_em: string | null;
+    pausado_em: string | null;
   } | null;
   sessoes: SessaoGerada[];
-  porColaborador: { id: string; nome: string; minutos: number; minutosParado: number; viraDia: boolean }[];
+  porColaborador: {
+    id: string; nome: string; minutos: number; minutosParado: number; viraDia: boolean;
+    /** Ainda trabalhando (sem fim) / parado numa parada aberta. */
+    aberto: boolean; pausado: boolean;
+    inicioIso: string; fimIso: string | null;
+  }[];
   totalMinutos: number;
+  /** Dias (AAAA-MM-DD) em que houve trabalho, em ordem. */
+  dias: string[];
 }
 
-const HORA = /^([01]?\d|2[0-3]):([0-5]\d)$/;
+export const HORA = /^([01]?\d|2[0-3]):([0-5]\d)(?::([0-5]\d))?$/;
+const DATA = /^\d{4}-\d{2}-\d{2}$/;
 const MIN = 60_000;
+const SEG = 1000;
+const MAX_JORNADA_MS = 16 * 60 * MIN;
 
 export function rascunhoVazio(slot: SlotManual, hoje: string): RascunhoManual {
   return {
@@ -67,15 +103,61 @@ export function rascunhoVazio(slot: SlotManual, hoje: string): RascunhoManual {
   };
 }
 
-/** "07:30" no dia `data`, empurrado para o dia seguinte se ficar antes de `naoAntesDe`. */
-function absoluto(data: string, hhmm: string, naoAntesDe?: number): number {
-  const [h, m] = hhmm.split(':').map(Number);
+/** "07:30" ou "07:30:15" no dia `data`, empurrado para o dia seguinte se ficar antes de `naoAntesDe`. */
+export function absoluto(data: string, hhmm: string, naoAntesDe?: number): number {
+  const [h, m, s] = hhmm.split(':').map(Number);
   const d = new Date(`${data}T00:00:00`);
-  d.setHours(h, m, 0, 0);
+  d.setHours(h, m, s || 0, 0);
   let t = d.getTime();
   if (naoAntesDe !== undefined && t < naoAntesDe) t += 24 * 60 * MIN;
   return t;
 }
+
+/** AAAA-MM-DD no horário local. */
+export function diaLocal(ms: number): string {
+  const d = new Date(ms);
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+/** "08/12/2026" a partir de AAAA-MM-DD. */
+export function diaBR(dia: string): string {
+  const [a, m, d] = dia.split('-');
+  return a && m && d ? `${d}/${m}/${a}` : dia;
+}
+
+/** Dia de entrada efetivo do colaborador. */
+export const diaEntrada = (r: RascunhoManual, c: ColaboradorManual) => c.dataInicio || r.data;
+
+/** Início/fim absolutos da entrada (fim null = ainda trabalhando). null se o início não é válido. */
+export function intervaloColaborador(r: RascunhoManual, c: ColaboradorManual): { ini: number; fim: number | null } | null {
+  const dia = diaEntrada(r, c);
+  if (!DATA.test(dia) || !HORA.test(c.inicio)) return null;
+  const ini = absoluto(dia, c.inicio);
+  if (!HORA.test(c.fim)) return { ini, fim: null };
+  const fim = c.dataFim && DATA.test(c.dataFim) ? absoluto(c.dataFim, c.fim) : absoluto(dia, c.fim, ini + SEG);
+  return { ini, fim };
+}
+
+/** Soma de intervalos sem contar duas vezes o que se sobrepõe (tempo de rua com alguém trabalhando). */
+export function uniaoMs(intervalos: { ini: number; fim: number }[]): number {
+  const ord = intervalos.filter(i => i.fim > i.ini).sort((a, b) => a.ini - b.ini);
+  let total = 0;
+  let curIni = -Infinity;
+  let curFim = -Infinity;
+  for (const i of ord) {
+    if (i.ini > curFim) {
+      if (curFim > curIni) total += curFim - curIni;
+      curIni = i.ini;
+      curFim = i.fim;
+    } else curFim = Math.max(curFim, i.fim);
+  }
+  if (curFim > curIni) total += curFim - curIni;
+  return total;
+}
+
+const hhmmss = (ms: number) => new Date(ms).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+const quando = (ms: number) => `${diaBR(diaLocal(ms))} ${hhmmss(ms)}`;
 
 export function montarLancamento(
   r: RascunhoManual,
@@ -86,7 +168,7 @@ export function montarLancamento(
   const erros: string[] = [];
 
   // ── Dados do processo ──
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(r.data)) erros.push('Informe a data do processo.');
+  if (!DATA.test(r.data)) erros.push('Informe a data do processo.');
   if (!r.numeroProcesso.trim()) erros.push('Informe o Nº do processo.');
   if (!r.cacamba.trim()) erros.push('Informe a caçamba.');
   const peso = Number(r.pesoKg.replace(',', '.'));
@@ -100,37 +182,77 @@ export function montarLancamento(
 
   const sessoes: SessaoGerada[] = [];
   const porColaborador: ResultadoLancamento['porColaborador'] = [];
-  const nomesVistos = new Set<string>();
+  /** Entradas por pessoa (a mesma pessoa pode voltar em outro dia). */
+  const entradasPorNome = new Map<string, { ini: number; fim: number; aberto: boolean; quem: string }[]>();
+  /** Intervalos com gente na rua (para o tempo de execução do processo). */
+  const naRua: { ini: number; fim: number }[] = [];
+  let pausaAbertaMaisRecente: number | null = null;
 
   for (const [i, c] of r.colaboradores.entries()) {
     const quem = c.nome.trim() || `Colaborador ${i + 1}`;
     if (c.nome.trim().length < 2) { erros.push(`${quem}: informe o nome.`); continue; }
-    const chave = c.nome.trim().toLowerCase();
-    if (nomesVistos.has(chave)) { erros.push(`${quem}: nome repetido — junte as horas na mesma pessoa.`); continue; }
-    nomesVistos.add(chave);
-    if (!HORA.test(c.inicio) || !HORA.test(c.fim)) { erros.push(`${quem}: informe hora de início e de fim (ex.: 07:00).`); continue; }
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(r.data)) continue;
+    const dia = diaEntrada(r, c);
+    if (!DATA.test(dia)) { erros.push(`${quem}: informe o dia de entrada.`); continue; }
+    if (!HORA.test(c.inicio)) { erros.push(`${quem}: informe a hora de entrada (ex.: 07:00).`); continue; }
+    if (c.fim.trim() && !HORA.test(c.fim)) { erros.push(`${quem}: hora de saída inválida (ex.: 16:00).`); continue; }
 
-    const ini = absoluto(r.data, c.inicio);
-    const fim = absoluto(r.data, c.fim, ini + MIN);
-    if (fim - ini > 16 * 60 * MIN) { erros.push(`${quem}: jornada de mais de 16h — confira os horários.`); continue; }
-    if (fim > agora) { erros.push(`${quem}: o fim (${c.fim}) ainda não aconteceu.`); continue; }
+    const intervalo = intervaloColaborador(r, c)!;
+    const ini = intervalo.ini;
+    const aberto = intervalo.fim === null;
+    if (ini > agora + MIN) { erros.push(`${quem}: a entrada (${diaBR(dia)} ${c.inicio}) ainda não aconteceu.`); continue; }
+    let fim: number;
+    if (aberto) {
+      if (agora - ini > MAX_JORNADA_MS) {
+        erros.push(`${quem}: entrou em ${quando(ini)} e está sem saída há mais de 16h — informe a saída desse dia ` +
+          'e, se continuou hoje, use "Continuar em outro dia".');
+        continue;
+      }
+      fim = Math.max(ini, agora);
+    } else {
+      fim = intervalo.fim!;
+      if (fim <= ini) { erros.push(`${quem}: a saída precisa ser depois da entrada.`); continue; }
+      if (fim - ini > MAX_JORNADA_MS) {
+        erros.push(`${quem}: jornada de mais de 16h — confira os dias e horários (se voltou outro dia, use "Continuar em outro dia").`);
+        continue;
+      }
+      if (fim > agora + MIN) { erros.push(`${quem}: a saída (${c.fim}) ainda não aconteceu.`); continue; }
+    }
 
-    const paradas: { ini: number; fim: number; motivo: string; texto: string }[] = [];
+    const paradas: { ini: number; fim: number | null; motivo: string; texto: string }[] = [];
     let paradaInvalida = false;
     for (const p of c.paradas) {
       const texto = `${p.motivo || 'parada'} ${p.inicio}–${p.fim}`;
       if (!p.motivo) { erros.push(`${quem}: escolha o motivo da parada.`); paradaInvalida = true; continue; }
-      if (!HORA.test(p.inicio) || !HORA.test(p.fim)) { erros.push(`${quem}: parada "${p.motivo}" sem horário de início e fim.`); paradaInvalida = true; continue; }
-      const pi = absoluto(r.data, p.inicio, ini);
-      const pf = absoluto(r.data, p.fim, pi + MIN);
-      if (pi < ini || pf > fim) { erros.push(`${quem}: a parada ${texto} está fora do horário de trabalho (${c.inicio}–${c.fim}).`); paradaInvalida = true; continue; }
+      if (!HORA.test(p.inicio)) { erros.push(`${quem}: parada "${p.motivo}" sem horário de início.`); paradaInvalida = true; continue; }
+      const pi = p.data && DATA.test(p.data) ? absoluto(p.data, p.inicio) : absoluto(dia, p.inicio, ini);
+      if (!p.fim.trim()) {
+        if (!aberto) {
+          erros.push(`${quem}: a parada "${p.motivo}" (${p.inicio}) ainda está aberta — clique em "Retomar Operação" ou informe o fim.`);
+          paradaInvalida = true; continue;
+        }
+        if (pi < ini || pi > fim) { erros.push(`${quem}: a parada ${texto} está fora do horário de trabalho.`); paradaInvalida = true; continue; }
+        paradas.push({ ini: pi, fim: null, motivo: p.motivo, texto });
+        continue;
+      }
+      if (!HORA.test(p.fim)) { erros.push(`${quem}: parada "${p.motivo}" com fim inválido.`); paradaInvalida = true; continue; }
+      const pf = absoluto(diaLocal(pi), p.fim, pi + SEG);
+      if (pi < ini || pf > fim) {
+        erros.push(`${quem}: a parada ${texto} está fora do horário de trabalho (${c.inicio}–${c.fim || 'agora'}).`);
+        paradaInvalida = true; continue;
+      }
       paradas.push({ ini: pi, fim: pf, motivo: p.motivo, texto });
     }
     if (paradaInvalida) continue;
     paradas.sort((a, b) => a.ini - b.ini);
-    const sobreposta = paradas.find((p, k) => k > 0 && p.ini < paradas[k - 1].fim);
+    const sobreposta = paradas.find((p, k) => k > 0 && p.ini < (paradas[k - 1].fim ?? Infinity));
     if (sobreposta) { erros.push(`${quem}: a parada ${sobreposta.texto} se sobrepõe a outra.`); continue; }
+    const aberta = paradas.find(p => p.fim === null);
+    if (aberta && aberta !== paradas[paradas.length - 1]) { erros.push(`${quem}: só a última parada pode ficar aberta.`); continue; }
+
+    const chave = c.nome.trim().toLowerCase();
+    const lista = entradasPorNome.get(chave) ?? [];
+    lista.push({ ini, fim, aberto, quem });
+    entradasPorNome.set(chave, lista);
 
     const nome = rotuloComFuncao(c.nome, c.funcao || FUNCAO_PADRAO);
     let cursor = ini;
@@ -141,30 +263,62 @@ export function montarLancamento(
           data_hora_fim: new Date(p.ini).toISOString(), status: 'PAUSADO', motivo_parada: p.motivo });
         minutos += (p.ini - cursor) / MIN;
       }
-      cursor = p.fim;
+      cursor = p.fim ?? Infinity;
     }
-    if (fim > cursor) {
+    if (aberto && !aberta) {
+      sessoes.push({ id: gerarId(), operador_nome: nome, data_hora_inicio: new Date(cursor).toISOString(),
+        data_hora_fim: null, status: 'ATIVO', motivo_parada: null });
+      minutos += Math.max(0, agora - cursor) / MIN;
+    } else if (!aberto && fim > cursor) {
       sessoes.push({ id: gerarId(), operador_nome: nome, data_hora_inicio: new Date(cursor).toISOString(),
         data_hora_fim: new Date(fim).toISOString(), status: 'FINALIZADO', motivo_parada: null });
       minutos += (fim - cursor) / MIN;
     }
+    if (aberta) pausaAbertaMaisRecente = Math.max(pausaAbertaMaisRecente ?? 0, aberta.ini);
+    naRua.push({ ini, fim: aberta ? aberta.ini : fim });
     porColaborador.push({
       id: c.id,
       nome,
       minutos: Math.round(minutos),
-      minutosParado: Math.round(paradas.reduce((t, p) => t + (p.fim - p.ini) / MIN, 0)),
-      viraDia: new Date(fim).getDate() !== new Date(ini).getDate(),
+      minutosParado: Math.round(paradas.reduce((t, p) => t + ((p.fim ?? agora) - p.ini) / MIN, 0)),
+      viraDia: !aberto && diaLocal(fim) !== diaLocal(ini),
+      aberto,
+      pausado: !!aberta,
+      inicioIso: new Date(ini).toISOString(),
+      fimIso: aberto ? null : new Date(fim).toISOString(),
     });
   }
 
-  const totalMinutos = porColaborador.reduce((t, c) => t + c.minutos, 0);
-  if (erros.length > 0 || sessoes.length === 0) {
-    if (erros.length === 0) erros.push('Nenhuma hora trabalhada para lançar.');
-    return { erros, processo: null, sessoes: [], porColaborador, totalMinutos };
+  // A mesma pessoa em várias linhas (vários dias): sem horários sobrepostos e só a última aberta.
+  for (const lista of entradasPorNome.values()) {
+    lista.sort((a, b) => a.ini - b.ini);
+    for (let k = 1; k < lista.length; k++) {
+      if (lista[k].ini < lista[k - 1].fim) {
+        erros.push(`${lista[k].quem}: aparece em duas linhas com horários sobrepostos (${quando(lista[k - 1].ini)} e ${quando(lista[k].ini)}).`);
+        break;
+      }
+    }
+    if (lista.slice(0, -1).some(e => e.aberto)) {
+      erros.push(`${lista[0].quem}: a entrada anterior está sem saída — informe a saída antes de continuar em outro dia.`);
+    }
   }
 
-  const inicioProc = Math.min(...sessoes.map(s => new Date(s.data_hora_inicio).getTime()));
-  const fimProc = Math.max(...sessoes.map(s => new Date(s.data_hora_fim).getTime()));
+  const totalMinutos = porColaborador.reduce((t, c) => t + c.minutos, 0);
+  const dias = [...new Set(porColaborador.flatMap(c => {
+    const ds = [diaLocal(new Date(c.inicioIso).getTime())];
+    if (c.fimIso) ds.push(diaLocal(new Date(c.fimIso).getTime()));
+    return ds;
+  }))].sort();
+  if (erros.length > 0 || sessoes.length === 0) {
+    if (erros.length === 0) erros.push('Nenhuma hora trabalhada para lançar.');
+    return { erros, processo: null, sessoes: [], porColaborador, totalMinutos, dias };
+  }
+
+  const algumAberto = porColaborador.some(c => c.aberto);
+  const algumTrabalhando = porColaborador.some(c => c.aberto && !c.pausado);
+  const status: StatusLancamento = !algumAberto ? 'FINALIZADO' : algumTrabalhando ? 'EM_ANDAMENTO' : 'PAUSADO';
+  const inicioProc = Math.min(...porColaborador.map(c => new Date(c.inicioIso).getTime()));
+  const fimProc = algumAberto ? null : Math.max(...porColaborador.map(c => new Date(c.fimIso!).getTime()));
   return {
     erros: [],
     processo: {
@@ -178,11 +332,18 @@ export function montarLancamento(
       molhado: r.condicao === 'MOLHADO',
       galpao: r.galpao,
       criado_em: new Date(inicioProc).toISOString(),
-      finalizado_em: new Date(fimProc).toISOString(),
+      finalizado_em: fimProc === null ? null : new Date(fimProc).toISOString(),
+      status,
+      // Tempo com alguém na rua (noite entre um dia e outro não conta).
+      tempo_execucao_ms: Math.round(uniaoMs(naRua)),
+      // Em andamento: o relógio da rua segue a partir de agora no Centro de Operação.
+      execucao_iniciada_em: status === 'EM_ANDAMENTO' ? new Date(agora).toISOString() : null,
+      pausado_em: status === 'PAUSADO' && pausaAbertaMaisRecente !== null ? new Date(pausaAbertaMaisRecente).toISOString() : null,
     },
     sessoes,
     porColaborador,
     totalMinutos,
+    dias,
   };
 }
 
@@ -225,4 +386,89 @@ export function rascunhoTemConteudo(r: RascunhoManual | undefined | null): boole
     r.numeroProcesso.trim() || r.cacamba.trim() || r.pesoKg.trim() || r.condicao || r.cliente.trim() ||
     r.material.trim() || r.rua || r.colaboradores.length > 0 || (r.fotos ?? []).length > 0
   );
+}
+
+// ───────────────────────── Botões inteligentes (iguais aos do Centro de Operação) ─────────────────────────
+
+export const MOTIVO_ALMOCO = 'Almoço / Refeição';
+
+/** A operação está pausada? (alguma parada da equipe começou e ainda não terminou) */
+export function operacaoPausada(r: RascunhoManual): boolean {
+  return r.colaboradores.some(c => !c.fim.trim() && c.paradas.some(p => HORA.test(p.inicio) && !p.fim.trim()));
+}
+
+/**
+ * Lança a mesma parada (almoço, pausa da operação…) para toda a equipe que já tem início.
+ * `fim` vazio = parada aberta (operação pausada agora; "Retomar" fecha).
+ * Quem já tem uma parada com o mesmo motivo e início não recebe outra.
+ */
+export function adicionarParadaEquipe(
+  r: RascunhoManual,
+  parada: { motivo: string; inicio: string; fim: string; data?: string },
+  gerarId: () => string = () => crypto.randomUUID()
+): { rascunho: RascunhoManual; afetados: number } {
+  let afetados = 0;
+  const colaboradores = r.colaboradores.map(c => {
+    if (!HORA.test(c.inicio)) return c;
+    if (!parada.fim && c.fim.trim()) return c; // já saiu: não pausa
+    if (c.paradas.some(p => p.motivo === parada.motivo && p.inicio === parada.inicio && (p.data ?? '') === (parada.data ?? ''))) return c;
+    afetados++;
+    const { data, ...resto } = parada;
+    return { ...c, paradas: [...c.paradas, { id: gerarId(), ...resto, ...(data ? { data } : {}) }] };
+  });
+  return { rascunho: { ...r, colaboradores }, afetados };
+}
+
+/** Retoma a operação: fecha no horário `hhmm` toda parada que estava aberta. */
+export function retomarOperacao(r: RascunhoManual, hhmm: string): RascunhoManual {
+  return {
+    ...r,
+    colaboradores: r.colaboradores.map(c => ({
+      ...c,
+      paradas: c.paradas.map(p => (HORA.test(p.inicio) && !p.fim.trim() ? { ...p, fim: hhmm } : p)),
+    })),
+  };
+}
+
+/** "Editar Tudo": aplica início/fim/função para toda a equipe (campo vazio = não mexe). */
+export function aplicarParaEquipe(r: RascunhoManual, v: { inicio?: string; fim?: string; funcao?: string }): RascunhoManual {
+  return {
+    ...r,
+    colaboradores: r.colaboradores.map(c => ({
+      ...c,
+      ...(v.inicio ? { inicio: v.inicio } : {}),
+      ...(v.fim ? { fim: v.fim } : {}),
+      ...(v.funcao ? { funcao: v.funcao } : {}),
+    })),
+  };
+}
+
+/**
+ * Tempo de execução do processo: tempo em que havia alguém na rua (a noite entre
+ * um dia e outro não conta). Com alguém ainda trabalhando (sem fim), conta até agora.
+ */
+export function tempoExecucaoMin(r: RascunhoManual, agoraMs: number = Date.now()): number {
+  const intervalos: { ini: number; fim: number }[] = [];
+  for (const c of r.colaboradores) {
+    const it = intervaloColaborador(r, c);
+    if (!it) continue;
+    intervalos.push({ ini: it.ini, fim: it.fim ?? Math.max(it.ini, agoraMs) });
+  }
+  return Math.round(uniaoMs(intervalos) / MIN);
+}
+
+/**
+ * "Continuar em outro dia": a mesma pessoa volta para a rua em outro dia —
+ * nova linha logo abaixo, com o mesmo nome e função, no dia informado.
+ */
+export function continuarEmOutroDia(
+  r: RascunhoManual, colaboradorId: string, dia: string, gerarId: () => string = () => crypto.randomUUID()
+): RascunhoManual {
+  const idx = r.colaboradores.findIndex(c => c.id === colaboradorId);
+  if (idx < 0) return r;
+  const c = r.colaboradores[idx];
+  const nova: ColaboradorManual = { id: gerarId(), nome: c.nome, funcao: c.funcao, inicio: '', fim: '', paradas: [], dataInicio: dia };
+  const colaboradores = [...r.colaboradores];
+  colaboradores.splice(idx + 1, 0, nova);
+  return { ...r, colaboradores };
 }

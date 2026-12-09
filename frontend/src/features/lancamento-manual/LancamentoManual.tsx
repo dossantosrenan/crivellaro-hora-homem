@@ -7,26 +7,33 @@
  * - Fotos podem ser tiradas durante o rascunho; no lançamento viram do processo.
  * - "Finalizar e lançar" grava no banco central um processo FINALIZADO com as
  *   horas de cada colaborador — entra no BI, Ruas Finalizadas e hora-homem.
+ * - Rua de vários dias: cada colaborador tem o DIA de entrada (e de saída) e a hora
+ *   com segundos. Quem volta outro dia ganha outra linha ("Continuar em outro dia").
+ *   Quem ainda está trabalhando fica sem saída: o processo é lançado ABERTO na rua
+ *   e continua no Centro de Operação até ser finalizado (no mesmo dia ou em outro).
  * - Depois de lançar, a posição fica livre para o próximo.
  *
  * Componente isolado: não altera a tela de processos ao vivo.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AlertTriangle, ArrowLeft, Camera, CheckCircle2, ClipboardEdit, Cloud, CloudOff, Copy, Loader2, Plus, Send, Trash2, UserPlus, X,
+  AlertTriangle, ArrowLeft, CalendarPlus, Camera, CheckCircle2, ClipboardEdit, Clock, Cloud, CloudOff, Copy, Edit3, Flag, Loader2, Pencil,
+  PauseCircle, Play, Plus, Send, Trash2, UserPlus, UtensilsCrossed, X,
 } from 'lucide-react';
 import { LiveCameraModal } from '../patio-overview/LiveCameraModal';
 import { api } from '../../api/client';
 import { CLIENTES_OFICIAIS, MATERIAIS_DESTAQUE } from '../../services/sessionAllocationEngine';
 import { MOTIVOS_PARADA_CATALOGO } from '../patio-overview/motivosParadaCatalog';
-import { FUNCAO_PADRAO, GALPOES } from '../funcoes/funcoesOperacionais';
+import { FUNCAO_PADRAO, FUNCOES_OPERACIONAIS, GALPOES } from '../funcoes/funcoesOperacionais';
 import { FuncaoSelect } from '../funcoes/FuncaoSelect';
 import { LISTA_COLABORADORES_ID } from '../colaboradores/ColaboradoresSugestoes';
 import { RUAS_PRODUCAO } from '../ruas/ruas';
 import {
   ColaboradorManual, FotoManual, mesclarRascunhos, montarLancamento, RascunhoManual, rascunhoTemConteudo, rascunhoVazio,
-  SLOTS_MANUAIS, SlotManual,
+  SLOTS_MANUAIS, SlotManual, adicionarParadaEquipe, aplicarParaEquipe, MOTIVO_ALMOCO, operacaoPausada, retomarOperacao,
+  tempoExecucaoMin, continuarEmOutroDia, diaBR, diaEntrada,
 } from './lancamentoManualEngine';
+import { EVENTO_PROCESSO_LANCADO } from '../../hooks/useProcessSessions';
 
 const API_RASCUNHOS = '/operations/lancamento-manual/rascunhos';
 type RespostaServidor = Record<string, { rascunho?: RascunhoManual; limpoEm?: string; salvoPor?: string }>;
@@ -40,6 +47,17 @@ const hojeISO = () => {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 };
 const novoId = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`);
+const agoraHHMM = () => new Date().toTimeString().slice(0, 5);
+const dataHoraSeg = (iso: string) =>
+  new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+const CHAVE_ALMOCO = '@crivellaro:almoco_padrao_v1'; // mesmo horário padrão do "Lançar Almoço" do Centro de Operação
+function almocoPadrao(): { inicio: string; fim: string } {
+  try {
+    const v = JSON.parse(localStorage.getItem(CHAVE_ALMOCO) ?? 'null');
+    if (v?.inicio && v?.fim) return v;
+  } catch { /* usa o padrão */ }
+  return { inicio: '11:00', fim: '12:00' };
+}
 const hm = (m: number) => `${Math.floor(m / 60)}h ${String(Math.round(m % 60)).padStart(2, '0')}m`;
 
 function ler(): Rascunhos {
@@ -151,7 +169,9 @@ export const LancamentoManual: React.FC<{ galpaoPadrao?: string }> = ({ galpaoPa
           </h2>
           <p className="text-xs text-slate-400">
             Para processos que não deu para apontar no app na hora. Preencha os dados da caçamba e, para cada colaborador,
-            o início, as paradas (almoço, parada técnica…) e o fim. Ao finalizar, o processo entra no BI e nos relatórios.
+            o dia e a hora de entrada, as paradas (almoço, parada técnica…) e a saída. A rua pode levar vários dias: quem volta
+            em outro dia ganha outra linha (botão do calendário). Quem ainda está trabalhando fica sem saída e o processo
+            continua aberto na rua.
           </p>
         </div>
         <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-bold ${
@@ -262,6 +282,19 @@ const EditorManual: React.FC<{
     api.del(`/operations/evidence/${encodeURIComponent(id)}`).catch(() => undefined);
   };
 
+  const [acao, setAcao] = useState<null | 'pausa' | 'almoco' | 'editarTudo'>(null);
+  const [aviso, setAviso] = useState<string | null>(null);
+  const [agora, setAgora] = useState(Date.now());
+  const topoDadosRef = useRef<HTMLDivElement>(null);
+
+  // Relógio da barra (Execução).
+  useEffect(() => {
+    const t = window.setInterval(() => setAgora(Date.now()), 30000);
+    return () => window.clearInterval(t);
+  }, []);
+  const pausada = operacaoPausada(r);
+  const execucaoMin = tempoExecucaoMin(r, agora);
+
   const set = <K extends keyof RascunhoManual>(k: K, v: RascunhoManual[K]) => onChange({ ...r, [k]: v });
   const setColab = (id: string, patch: Partial<ColaboradorManual>) =>
     set('colaboradores', r.colaboradores.map(c => (c.id === id ? { ...c, ...patch } : c)));
@@ -269,18 +302,48 @@ const EditorManual: React.FC<{
   const previa = useMemo(() => montarLancamento(r), [r]);
 
   useEffect(() => {
-    const esc = (e: KeyboardEvent) => e.key === 'Escape' && !enviando && !cameraAberta && onFechar();
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && !enviando && !cameraAberta && !acao && onFechar();
     window.addEventListener('keydown', esc);
     return () => window.removeEventListener('keydown', esc);
-  }, [enviando, cameraAberta, onFechar]);
+  }, [enviando, cameraAberta, acao, onFechar]);
 
-  const adicionarColaborador = (copiarDe?: ColaboradorManual) =>
+  const lancarParadaEquipe = (parada: { motivo: string; inicio: string; fim: string }) => {
+    // Pausa sem fim = operação parada AGORA (hoje). Almoço/parada com fim: vale o dia de cada colaborador.
+    const { rascunho, afetados } = adicionarParadaEquipe(atual.current, parada.fim ? parada : { ...parada, data: hojeISO() }, novoId);
+    onChange(rascunho);
+    setAcao(null);
+    setAviso(afetados > 0
+      ? `${parada.motivo} lançado para ${afetados} colaborador(es)${parada.fim ? ` (${parada.inicio}–${parada.fim})` : ` a partir das ${parada.inicio}`}.`
+      : 'Ninguém recebeu a parada: confira se a equipe tem horário de início (ou se já tinha essa parada).');
+  };
+
+  const retomar = () => {
+    const h = agoraHHMM();
+    onChange(retomarOperacao(atual.current, h));
+    setAviso(`Operação retomada às ${h}.`);
+  };
+
+  const irParaDados = () => {
+    topoDadosRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    topoDadosRef.current?.querySelector<HTMLInputElement>('input:not([type=date])')?.focus();
+  };
+
+  const adicionarColaborador = (copiarDe?: ColaboradorManual) => {
+    // Novo colaborador entra no mesmo dia do último da lista (ou na data do processo).
+    const ultimo = r.colaboradores[r.colaboradores.length - 1];
+    const dia = ultimo?.dataInicio;
     set('colaboradores', [
       ...r.colaboradores,
       copiarDe
         ? { ...copiarDe, id: novoId(), nome: '', paradas: copiarDe.paradas.map(p => ({ ...p, id: novoId() })) }
-        : { id: novoId(), nome: '', funcao: FUNCAO_PADRAO, inicio: '', fim: '', paradas: [] },
+        : { id: novoId(), nome: '', funcao: FUNCAO_PADRAO, inicio: '', fim: '', paradas: [], ...(dia ? { dataInicio: dia } : {}) },
     ]);
+  };
+
+  const continuarOutroDia = (c: ColaboradorManual) => {
+    onChange(continuarEmOutroDia(atual.current, c.id, hojeISO(), novoId));
+    setAviso(`${c.nome || 'Colaborador'}: nova linha para ${diaBR(hojeISO())}. Informe a hora de entrada de hoje (saída vazia = ainda trabalhando).`);
+  };
 
   const lancar = async () => {
     const resultado = montarLancamento(r);
@@ -294,10 +357,24 @@ const EditorManual: React.FC<{
         evidencias: (r.fotos ?? []).map(f => f.id),
         slot: String(r.slot),
       });
+      const aberto = resultado.processo.status !== 'FINALIZADO';
+      if (aberto) {
+        // Já aparece no Centro de Operação da rua, sem recarregar a página.
+        window.dispatchEvent(new CustomEvent(EVENTO_PROCESSO_LANCADO, {
+          detail: {
+            processo: { ...resultado.processo },
+            alocacoes: resultado.sessoes.map(s => ({
+              ...s, processo_id: resultado.processo!.id, rua: resultado.processo!.rua, desconto_almoco_min: 0,
+              motivo_parada: s.motivo_parada ?? undefined,
+            })),
+          },
+        }));
+      }
       onLancado(
         `Processo #${resultado.processo.numero_processo} lançado na rua ${resultado.processo.rua}: ` +
         `${resultado.porColaborador.length} colaborador(es), ${hm(resultado.totalMinutos)} de HH` +
-        `${(r.fotos ?? []).length ? `, ${(r.fotos ?? []).length} foto(s)` : ''}.`
+        `${(r.fotos ?? []).length ? `, ${(r.fotos ?? []).length} foto(s)` : ''}` +
+        (aberto ? '. O processo continua ABERTO na rua — acompanhe e finalize pelo Centro de Operação.' : '.')
       );
     } catch (e) {
       setErroEnvio(e instanceof Error ? e.message : 'Falha ao lançar. Os dados continuam salvos no rascunho.');
@@ -308,26 +385,83 @@ const EditorManual: React.FC<{
   return (
     <div className="fixed inset-0 z-[75] flex items-start justify-center overflow-y-auto bg-black/80 p-3 backdrop-blur-sm sm:p-6">
       <div className="w-full max-w-5xl rounded-2xl border border-amber-500/40 bg-slate-950 text-white shadow-2xl">
-        <div className="sticky top-0 z-10 flex items-center justify-between rounded-t-2xl border-b border-slate-800 bg-slate-900 px-5 py-3">
-          <h3 className="flex items-center gap-2 text-sm font-black">
-            <button type="button" onClick={onFechar}
-              className="mr-1 inline-flex items-center gap-1 rounded-lg border border-slate-700 px-2.5 py-1.5 text-xs font-bold text-slate-200 hover:bg-slate-800">
-              <ArrowLeft className="h-4 w-4" /> Voltar
+        <div className="sticky top-0 z-10 rounded-t-2xl border-b border-slate-800 bg-slate-900 px-5 py-3">
+          <div className="flex items-center justify-between">
+            <h3 className="flex items-center gap-2 text-sm font-black">
+              <button type="button" onClick={onFechar}
+                className="mr-1 inline-flex items-center gap-1 rounded-lg border border-slate-700 px-2.5 py-1.5 text-xs font-bold text-slate-200 hover:bg-slate-800">
+                <ArrowLeft className="h-4 w-4" /> Voltar
+              </button>
+              <ClipboardEdit className="h-5 w-5 text-amber-400" /> Lançamento manual — MANUAL {r.slot}
+              <span className="text-[10px] font-normal text-slate-400">(salva sozinho enquanto você digita)</span>
+              {pausada && (
+                <span className="rounded-full border border-amber-400/30 bg-amber-500/20 px-2 py-0.5 text-[10px] font-black text-amber-300">OPERAÇÃO PAUSADA</span>
+              )}
+            </h3>
+            <button type="button" onClick={onFechar} className="rounded-lg p-1.5 text-slate-400 hover:text-white" aria-label="Fechar">
+              <X className="h-5 w-5" />
             </button>
-            <ClipboardEdit className="h-5 w-5 text-amber-400" /> Lançamento manual — MANUAL {r.slot}
-            <span className="text-[10px] font-normal text-slate-400">(salva sozinho enquanto você digita)</span>
-          </h3>
-          <button type="button" onClick={onFechar} className="rounded-lg p-1.5 text-slate-400 hover:text-white" aria-label="Fechar">
-            <X className="h-5 w-5" />
-          </button>
+          </div>
+
+          {/* Botões inteligentes — os mesmos do Centro de Operação */}
+          <div className="mt-2.5 flex flex-wrap items-center gap-2">
+            <div className="flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-xs font-bold text-emerald-300">
+              <Clock className="h-4 w-4" /> Execução: {hm(execucaoMin)}
+            </div>
+            <BotaoBarra cor="bg-sky-600 hover:bg-sky-500" onClick={() => setCameraAberta(true)}>
+              <Camera className="h-4 w-4" /> Tirar Foto (Câmera)
+            </BotaoBarra>
+            {pausada ? (
+              <BotaoBarra cor="bg-emerald-600 hover:bg-emerald-500" onClick={retomar}>
+                <Play className="h-4 w-4" /> Retomar Operação
+              </BotaoBarra>
+            ) : (
+              <BotaoBarra cor="bg-amber-500 hover:bg-amber-400 text-slate-950" onClick={() => setAcao('pausa')} disabled={r.colaboradores.length === 0}>
+                <PauseCircle className="h-4 w-4" /> Pausar Operação
+              </BotaoBarra>
+            )}
+            <BotaoBarra cor="bg-orange-600 hover:bg-orange-500" onClick={() => setAcao('almoco')} disabled={r.colaboradores.length === 0}>
+              <UtensilsCrossed className="h-4 w-4" /> Lançar Almoço
+            </BotaoBarra>
+            <BotaoBarra cor="bg-violet-600 hover:bg-violet-500" onClick={() => setAcao('editarTudo')} disabled={r.colaboradores.length === 0}>
+              <Pencil className="h-4 w-4" /> Editar Tudo
+            </BotaoBarra>
+            <BotaoBarra cor="bg-rose-600 hover:bg-rose-500" onClick={() => setConfirmaLimpar(true)}>
+              <Trash2 className="h-4 w-4" /> Excluir
+            </BotaoBarra>
+            <BotaoBarra cor="bg-emerald-700 hover:bg-emerald-600" onClick={lancar} disabled={previa.erros.length > 0 || enviando || fotosEnviando > 0}
+              title={previa.erros.length > 0 ? 'Complete os dados (veja a Conferência) para finalizar.' : 'Lança o processo'}>
+              {enviando ? <Loader2 className="h-4 w-4 animate-spin" /> : <Flag className="h-4 w-4" />}
+              {previa.processo && previa.processo.status !== 'FINALIZADO' ? 'Lançar (rua continua aberta)' : 'Finalizar Rua'}
+            </BotaoBarra>
+            <BotaoBarra cor="bg-slate-800 hover:bg-slate-700" onClick={irParaDados}>
+              <Edit3 className="h-4 w-4" /> Alterar / Editar
+            </BotaoBarra>
+            <BotaoBarra cor="border border-rose-500/40 bg-rose-600/20 text-rose-200 hover:bg-rose-600/30" onClick={onFechar}>
+              <X className="h-4 w-4" /> Fechar Tela
+            </BotaoBarra>
+          </div>
+          {confirmaLimpar && (
+            <p className="mt-2 flex flex-wrap items-center gap-2 text-xs">
+              <span className="font-bold text-rose-300">Excluir este rascunho (dados e fotos não lançados)?</span>
+              <button type="button" onClick={onLimpar} className="rounded-lg bg-rose-600 px-3 py-1 font-bold">Sim, excluir</button>
+              <button type="button" onClick={() => setConfirmaLimpar(false)} className="rounded-lg bg-slate-800 px-3 py-1 font-bold">Não</button>
+            </p>
+          )}
+          {aviso && (
+            <p className="mt-2 flex items-center justify-between gap-2 rounded-lg border border-sky-500/40 bg-sky-500/10 px-3 py-1.5 text-[11px] font-bold text-sky-100">
+              <span>{aviso}</span>
+              <button type="button" onClick={() => setAviso(null)} aria-label="Fechar aviso" className="text-sky-300 hover:text-white"><X className="h-3.5 w-3.5" /></button>
+            </p>
+          )}
         </div>
 
         <div className="space-y-5 p-5">
           {/* Dados do processo */}
-          <div>
+          <div ref={topoDadosRef} className="scroll-mt-40">
             <h4 className="mb-2 text-[11px] font-black uppercase tracking-wide text-amber-300">1. Dados do processo</h4>
             <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-              <label><span className={rotulo}>Data do processo</span>
+              <label><span className={rotulo}>Data de início do processo</span>
                 <input type="date" className={campo} value={r.data} max={hojeISO()} onChange={e => set('data', e.target.value)} />
               </label>
               <label><span className={rotulo}>Nº Processo</span>
@@ -397,20 +531,30 @@ const EditorManual: React.FC<{
                 const calc = previa.porColaborador.find(p => p.id === c.id);
                 return (
                   <div key={c.id} className="rounded-xl border border-slate-800 bg-slate-900/60 p-3">
-                    <div className="grid grid-cols-2 gap-2 md:grid-cols-[1.4fr_1fr_0.7fr_0.7fr_auto]">
+                    <div className="grid grid-cols-2 gap-2 md:grid-cols-[1.3fr_1fr_0.9fr_0.75fr_0.75fr_0.9fr_auto]">
                       <label className="col-span-2 md:col-span-1"><span className={rotulo}>Colaborador {idx + 1}</span>
                         <input className={campo} list={LISTA_COLABORADORES_ID} value={c.nome} onChange={e => setColab(c.id, { nome: e.target.value })} placeholder="Nome" />
                       </label>
                       <label><span className={rotulo}>Função</span>
                         <FuncaoSelect value={c.funcao || FUNCAO_PADRAO} onChange={f => setColab(c.id, { funcao: f })} className="w-full" />
                       </label>
-                      <label><span className={rotulo}>Início</span>
-                        <input type="time" className={campo} value={c.inicio} onChange={e => setColab(c.id, { inicio: e.target.value })} />
+                      <label><span className={rotulo}>Dia da entrada</span>
+                        <input type="date" className={campo} value={diaEntrada(r, c)} max={hojeISO()}
+                          onChange={e => setColab(c.id, { dataInicio: e.target.value || undefined })} />
                       </label>
-                      <label><span className={rotulo}>Fim</span>
-                        <input type="time" className={campo} value={c.fim} onChange={e => setColab(c.id, { fim: e.target.value })} />
+                      <label><span className={rotulo}>Entrada (h:m:s)</span>
+                        <input type="time" step={1} className={campo} value={c.inicio} onChange={e => setColab(c.id, { inicio: e.target.value })} />
+                      </label>
+                      <label><span className={rotulo}>Saída (h:m:s)</span>
+                        <input type="time" step={1} className={campo} value={c.fim} onChange={e => setColab(c.id, { fim: e.target.value })} />
+                      </label>
+                      <label><span className={rotulo} title="Só se saiu em outro dia (ex.: virou a noite)">Dia da saída</span>
+                        <input type="date" className={campo} value={c.dataFim ?? ''} max={hojeISO()} title="Vazio = mesmo dia da entrada"
+                          onChange={e => setColab(c.id, { dataFim: e.target.value || undefined })} />
                       </label>
                       <div className="flex items-end gap-1">
+                        <button type="button" title="Continuar em outro dia: a mesma pessoa volta para esta rua hoje" onClick={() => continuarOutroDia(c)}
+                          className="rounded-lg border border-sky-500/40 p-2 text-sky-300 hover:bg-sky-500/10"><CalendarPlus className="h-4 w-4" /></button>
                         <button type="button" title="Novo colaborador com os mesmos horários e paradas" onClick={() => adicionarColaborador(c)}
                           className="rounded-lg border border-slate-700 p-2 text-slate-300 hover:bg-slate-800"><Copy className="h-4 w-4" /></button>
                         <button type="button" title="Remover colaborador" onClick={() => set('colaboradores', r.colaboradores.filter(x => x.id !== c.id))}
@@ -420,7 +564,7 @@ const EditorManual: React.FC<{
 
                     <div className="mt-2 space-y-1.5">
                       {c.paradas.map(p => (
-                        <div key={p.id} className="grid grid-cols-[1fr_auto_auto_auto] items-center gap-2 rounded-lg bg-slate-950/60 px-2 py-1.5">
+                        <div key={p.id} className="grid grid-cols-[1fr_auto_auto_auto_auto] items-center gap-2 rounded-lg bg-slate-950/60 px-2 py-1.5">
                           <select className={campo} value={p.motivo}
                             onChange={e => setColab(c.id, { paradas: c.paradas.map(x => (x.id === p.id ? { ...x, motivo: e.target.value } : x)) })}>
                             <option value="">Motivo da parada...</option>
@@ -430,9 +574,11 @@ const EditorManual: React.FC<{
                               </optgroup>
                             ))}
                           </select>
-                          <input type="time" className={`${campo} w-28`} value={p.inicio} aria-label="Início da parada"
+                          <input type="date" className={`${campo} w-36`} value={p.data || diaEntrada(r, c)} aria-label="Dia da parada" title="Dia da parada"
+                            onChange={e => setColab(c.id, { paradas: c.paradas.map(x => (x.id === p.id ? { ...x, data: e.target.value || undefined } : x)) })} />
+                          <input type="time" step={1} className={`${campo} w-32`} value={p.inicio} aria-label="Início da parada"
                             onChange={e => setColab(c.id, { paradas: c.paradas.map(x => (x.id === p.id ? { ...x, inicio: e.target.value } : x)) })} />
-                          <input type="time" className={`${campo} w-28`} value={p.fim} aria-label="Fim da parada"
+                          <input type="time" step={1} className={`${campo} w-32`} value={p.fim} aria-label="Fim da parada"
                             onChange={e => setColab(c.id, { paradas: c.paradas.map(x => (x.id === p.id ? { ...x, fim: e.target.value } : x)) })} />
                           <button type="button" aria-label="Remover parada" onClick={() => setColab(c.id, { paradas: c.paradas.filter(x => x.id !== p.id) })}
                             className="rounded-md p-1.5 text-rose-300 hover:bg-rose-500/10"><X className="h-4 w-4" /></button>
@@ -446,6 +592,14 @@ const EditorManual: React.FC<{
                         </button>
                         {calc && (
                           <span className="text-[11px] text-slate-300">
+                            <span className="mr-2 text-slate-400">
+                              Entrou {dataHoraSeg(calc.inicioIso)}{calc.fimIso ? ` • saiu ${dataHoraSeg(calc.fimIso)}` : ''}
+                            </span>
+                            {calc.aberto && (
+                              <span className={`mr-2 rounded-full px-2 py-0.5 text-[10px] font-black ${calc.pausado ? 'bg-amber-500/20 text-amber-300' : 'bg-emerald-500/20 text-emerald-300'}`}>
+                                {calc.pausado ? 'EM PAUSA AGORA' : 'TRABALHANDO AGORA'}
+                              </span>
+                            )}
                             Trabalhou <b className="font-mono text-emerald-300">{hm(calc.minutos)}</b>
                             {calc.minutosParado > 0 && <> • parado <b className="font-mono text-amber-300">{hm(calc.minutosParado)}</b></>}
                             {calc.viraDia && <span className="ml-1 text-sky-300">(termina no dia seguinte)</span>}
@@ -504,8 +658,13 @@ const EditorManual: React.FC<{
               <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-3 text-xs text-emerald-100">
                 <div className="mb-1 flex items-center gap-1.5 font-black"><CheckCircle2 className="h-4 w-4" /> Pronto para lançar</div>
                 Processo <b>#{previa.processo?.numero_processo}</b> • Rua <b>{previa.processo?.rua}</b> • {previa.processo?.cliente_id} •{' '}
-                {new Date(previa.processo!.criado_em).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} até{' '}
-                {new Date(previa.processo!.finalizado_em).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}
+                início {dataHoraSeg(previa.processo!.criado_em)}{' '}
+                {previa.processo!.finalizado_em
+                  ? <>• fim {dataHoraSeg(previa.processo!.finalizado_em)}</>
+                  : <b className="text-amber-200">• continua ABERTO na rua (tem gente sem saída)</b>}
+                {previa.dias.length > 1 && (
+                  <div className="mt-1 text-sky-200">Rua trabalhada em {previa.dias.length} dias: {previa.dias.map(diaBR).join(', ')}</div>
+                )}
                 <div className="mt-1 text-sm font-black">
                   {previa.porColaborador.length} colaborador(es) • Total de horas do processo: <span className="font-mono">{hm(previa.totalMinutos)}</span>
                 </div>
@@ -534,11 +693,29 @@ const EditorManual: React.FC<{
             </button>
             <button type="button" onClick={lancar} disabled={previa.erros.length > 0 || enviando || fotosEnviando > 0}
               className="inline-flex items-center gap-1.5 rounded-lg bg-amber-500 px-4 py-2 text-xs font-black text-slate-950 hover:bg-amber-400 disabled:cursor-not-allowed disabled:opacity-40">
-              {enviando ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />} Finalizar e lançar
+              {enviando ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+              {previa.processo && previa.processo.status !== 'FINALIZADO' ? 'Lançar e continuar na rua' : 'Finalizar e lançar'}
             </button>
           </div>
         </div>
       </div>
+      {(acao === 'pausa' || acao === 'almoco') && (
+        <ParadaEquipeModal
+          tipo={acao}
+          onCancelar={() => setAcao(null)}
+          onConfirmar={lancarParadaEquipe}
+        />
+      )}
+      {acao === 'editarTudo' && (
+        <EditarTudoModal
+          onCancelar={() => setAcao(null)}
+          onConfirmar={v => {
+            onChange(aplicarParaEquipe(atual.current, v));
+            setAcao(null);
+            setAviso(`Horários aplicados para os ${atual.current.colaboradores.length} colaborador(es).`);
+          }}
+        />
+      )}
       <LiveCameraModal
         isOpen={cameraAberta}
         rua={r.rua || `MANUAL ${r.slot}`}
@@ -557,3 +734,113 @@ const Pilula: React.FC<{ ativo: boolean; onClick: () => void; children: React.Re
     {children}
   </button>
 );
+
+const BotaoBarra: React.FC<{ cor: string; onClick: () => void; disabled?: boolean; title?: string; children: React.ReactNode }> = (
+  { cor, onClick, disabled, title, children }
+) => (
+  <button type="button" onClick={onClick} disabled={disabled} title={title}
+    className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-black text-white disabled:cursor-not-allowed disabled:opacity-40 ${cor}`}>
+    {children}
+  </button>
+);
+
+const JanelaPequena: React.FC<{ titulo: React.ReactNode; onCancelar: () => void; children: React.ReactNode }> = ({ titulo, onCancelar, children }) => (
+  <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/70 p-4" onClick={onCancelar}>
+    <div className="w-full max-w-md rounded-2xl border border-slate-700 bg-slate-950 p-5 text-white shadow-2xl" onClick={e => e.stopPropagation()}>
+      <div className="mb-3 flex items-center justify-between">
+        <h4 className="flex items-center gap-2 text-sm font-black">{titulo}</h4>
+        <button type="button" onClick={onCancelar} aria-label="Fechar" className="text-slate-400 hover:text-white"><X className="h-5 w-5" /></button>
+      </div>
+      {children}
+    </div>
+  </div>
+);
+
+/** "Pausar Operação" e "Lançar Almoço": a mesma parada para toda a equipe. */
+const ParadaEquipeModal: React.FC<{
+  tipo: 'pausa' | 'almoco';
+  onCancelar: () => void;
+  onConfirmar: (p: { motivo: string; inicio: string; fim: string }) => void;
+}> = ({ tipo, onCancelar, onConfirmar }) => {
+  const almoco = tipo === 'almoco';
+  const padrao = almoco ? almocoPadrao() : { inicio: agoraHHMM(), fim: '' };
+  const [motivo, setMotivo] = useState(almoco ? MOTIVO_ALMOCO : '');
+  const [inicio, setInicio] = useState(padrao.inicio);
+  const [fim, setFim] = useState(padrao.fim);
+  const valido = !!motivo && /^\d{2}:\d{2}$/.test(inicio) && (!almoco || /^\d{2}:\d{2}$/.test(fim));
+  return (
+    <JanelaPequena onCancelar={onCancelar}
+      titulo={almoco ? <><UtensilsCrossed className="h-4 w-4 text-orange-400" /> Lançar Almoço da equipe</> : <><PauseCircle className="h-4 w-4 text-amber-400" /> Pausar Operação (equipe toda)</>}>
+      <div className="space-y-3">
+        {!almoco && (
+          <label className="block"><span className={rotulo}>Motivo da parada</span>
+            <select className={campo} value={motivo} onChange={e => setMotivo(e.target.value)}>
+              <option value="">Escolha o motivo...</option>
+              {MOTIVOS_PARADA_CATALOGO.map(cat => (
+                <optgroup key={cat.categoria} label={cat.categoria}>
+                  {cat.motivos.map(m => <option key={m} value={m}>{m}</option>)}
+                </optgroup>
+              ))}
+            </select>
+          </label>
+        )}
+        <div className="grid grid-cols-2 gap-2">
+          <label><span className={rotulo}>Início</span>
+            <input type="time" className={campo} value={inicio} onChange={e => setInicio(e.target.value)} />
+          </label>
+          <label><span className={rotulo}>Fim {almoco ? '' : '(vazio = pausada agora)'}</span>
+            <input type="time" className={campo} value={fim} onChange={e => setFim(e.target.value)} />
+          </label>
+        </div>
+        <p className="text-[11px] text-slate-400">
+          {almoco
+            ? 'O almoço é lançado para todos os colaboradores com horário de início e não conta como hora trabalhada.'
+            : 'Sem fim, a operação fica pausada até você clicar em "Retomar Operação".'}
+        </p>
+        <div className="flex justify-end gap-2">
+          <button type="button" onClick={onCancelar} className="rounded-lg bg-slate-800 px-3 py-2 text-xs font-bold">Cancelar</button>
+          <button type="button" disabled={!valido} onClick={() => onConfirmar({ motivo, inicio, fim })}
+            className="rounded-lg bg-amber-500 px-3 py-2 text-xs font-black text-slate-950 disabled:opacity-40">
+            {almoco ? 'Lançar almoço' : fim ? 'Lançar parada' : 'Pausar agora'}
+          </button>
+        </div>
+      </div>
+    </JanelaPequena>
+  );
+};
+
+/** "Editar Tudo": mesmo início/fim/função para toda a equipe. */
+const EditarTudoModal: React.FC<{
+  onCancelar: () => void;
+  onConfirmar: (v: { inicio?: string; fim?: string; funcao?: string }) => void;
+}> = ({ onCancelar, onConfirmar }) => {
+  const [inicio, setInicio] = useState('');
+  const [fim, setFim] = useState('');
+  const [funcao, setFuncao] = useState('');
+  return (
+    <JanelaPequena onCancelar={onCancelar} titulo={<><Pencil className="h-4 w-4 text-violet-400" /> Editar Tudo — equipe inteira</>}>
+      <div className="space-y-3">
+        <div className="grid grid-cols-2 gap-2">
+          <label><span className={rotulo}>Início de todos</span>
+            <input type="time" className={campo} value={inicio} onChange={e => setInicio(e.target.value)} />
+          </label>
+          <label><span className={rotulo}>Fim de todos</span>
+            <input type="time" className={campo} value={fim} onChange={e => setFim(e.target.value)} />
+          </label>
+        </div>
+        <label className="block"><span className={rotulo}>Função de todos (opcional)</span>
+          <select className={campo} value={funcao} onChange={e => setFuncao(e.target.value)}>
+            <option value="">Não mudar</option>
+            {FUNCOES_OPERACIONAIS.map(f => <option key={f} value={f}>{f}</option>)}
+          </select>
+        </label>
+        <p className="text-[11px] text-slate-400">Campo vazio não é alterado. Paradas de cada colaborador continuam como estão.</p>
+        <div className="flex justify-end gap-2">
+          <button type="button" onClick={onCancelar} className="rounded-lg bg-slate-800 px-3 py-2 text-xs font-bold">Cancelar</button>
+          <button type="button" disabled={!inicio && !fim && !funcao} onClick={() => onConfirmar({ inicio, fim, funcao })}
+            className="rounded-lg bg-violet-600 px-3 py-2 text-xs font-black disabled:opacity-40">Aplicar para todos</button>
+        </div>
+      </div>
+    </JanelaPequena>
+  );
+};

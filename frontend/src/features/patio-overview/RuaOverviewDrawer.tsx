@@ -1,4 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { RegistroPorDia } from '../registro-dias/RegistroPorDia';
+import { dataHoraSeg, diaLocal } from '../registro-dias/registroDias';
 import {
   X,
   Play,
@@ -68,6 +70,10 @@ interface RuaOverviewDrawerProps {
   onProcessoExcluido?: () => void;
   /** Opcional (só Master): botões extras no topo, ex.: Editar Tudo. */
   acoesMaster?: React.ReactNode;
+  /** Opcional (só Master): "Alterar / Editar" abre a edição completa em vez da barra de peso. */
+  onAbrirEdicaoCompleta?: () => void;
+  /** Opcional: grava o peso alterado na barra "Alterar / Editar". */
+  onEditarPeso?: (pesoKg: number) => void;
 }
 
 const EVIDENCE_DB_NAME = 'crivellaro-operational-evidence';
@@ -238,6 +244,8 @@ export const RuaOverviewDrawer: React.FC<RuaOverviewDrawerProps> = ({
   onLancarAlmoco,
   onProcessoExcluido,
   acoesMaster,
+  onAbrirEdicaoCompleta,
+  onEditarPeso,
 }) => {
   const [nowMs, setNowMs] = useState(Date.now());
   const [pauseTarget, setPauseTarget] = useState<{ id: string | null; nome: string } | null>(null);
@@ -286,9 +294,9 @@ export const RuaOverviewDrawer: React.FC<RuaOverviewDrawerProps> = ({
   if (!isOpen) return null;
 
   const nowIso = new Date(nowMs).toISOString();
-  const processAlocacoes = processo
-    ? alocacoes.filter(a => a.processo_id === processo.id)
-    : [];
+  // A tela-mãe já entrega só as sessões desta rua/processo (inclusive as "órfãs"
+  // abertas nesta rua). Antes elas eram filtradas de novo aqui e sumiam das listas.
+  const processAlocacoes = processo ? alocacoes : [];
   const sessionsByCollaborator = new Map<string, AlocacaoOperador[]>();
   for (const alocacao of processAlocacoes) {
     const sessions = sessionsByCollaborator.get(alocacao.operador_nome) ?? [];
@@ -334,8 +342,15 @@ export const RuaOverviewDrawer: React.FC<RuaOverviewDrawerProps> = ({
         year: 'numeric',
         hour: '2-digit',
         minute: '2-digit',
+        second: '2-digit',
       })
     : null;
+  // Rua de vários dias: em que dia da rua estamos e quando cada pessoa entrou pela 1ª vez.
+  const diasDaRua = processo
+    ? Array.from(new Set(processAlocacoes.map(a => diaLocal(new Date(a.data_hora_inicio).getTime())).concat(diaLocal(nowMs)))).sort()
+    : [];
+  const primeiraEntrada = (nome: string) =>
+    Math.min(...(sessionsByCollaborator.get(nome) ?? []).map(s => new Date(s.data_hora_inicio).getTime()));
 
   const persistCapturedPhoto = (
     dataUrl: string,
@@ -552,7 +567,14 @@ export const RuaOverviewDrawer: React.FC<RuaOverviewDrawerProps> = ({
                   {processo.peso_kg.toLocaleString('pt-BR')} kg
                 </p>
                 {operationStartDate && (
-                  <p className="text-[10px] capitalize text-slate-400">Iniciada em {operationStartDate}</p>
+                  <p className="text-[10px] text-slate-400">
+                    <span className="capitalize">Iniciada em {operationStartDate}</span>
+                    {diasDaRua.length > 1 && (
+                      <span className="ml-1.5 rounded-md border border-sky-400/40 bg-sky-500/10 px-1.5 py-0.5 font-black text-sky-200">
+                        Dia {diasDaRua.length} da rua
+                      </span>
+                    )}
+                  </p>
                 )}
               </div>
             ) : (
@@ -623,7 +645,7 @@ export const RuaOverviewDrawer: React.FC<RuaOverviewDrawerProps> = ({
 
           <button
             type="button"
-            onClick={() => setIsEditing(v => !v)}
+            onClick={() => (onAbrirEdicaoCompleta && processo ? onAbrirEdicaoCompleta() : setIsEditing(v => !v))}
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold"
           >
             <Edit3 className="w-4 h-4" />
@@ -660,7 +682,12 @@ export const RuaOverviewDrawer: React.FC<RuaOverviewDrawerProps> = ({
             </div>
             <button
               type="button"
-              onClick={() => setIsEditing(false)}
+              onClick={() => {
+                const peso = Number(String(editPeso).replace(',', '.'));
+                if (!Number.isFinite(peso) || peso <= 0) return;
+                if (peso !== processo.peso_kg) onEditarPeso?.(peso);
+                setIsEditing(false);
+              }}
               className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-bold"
             >
               <Check className="w-4 h-4" />
@@ -734,6 +761,14 @@ export const RuaOverviewDrawer: React.FC<RuaOverviewDrawerProps> = ({
                         <p className="text-xs text-emerald-300 font-bold mt-0.5">
                           Tempo ativo: {formatMinutesToHHMM(netMin)}
                         </p>
+                        <p className="text-[11px] text-slate-400 mt-0.5">
+                          Entrou: {dataHoraSeg(new Date(a.data_hora_inicio).getTime())}
+                        </p>
+                        {diaLocal(primeiraEntrada(a.operador_nome)) !== diaLocal(new Date(a.data_hora_inicio).getTime()) && (
+                          <p className="text-[11px] text-sky-300 mt-0.5">
+                            Na rua desde {dataHoraSeg(primeiraEntrada(a.operador_nome))} (continuação)
+                          </p>
+                        )}
                       </div>
                       <div className="flex flex-wrap items-center justify-end gap-2">
                         {renderCollaboratorControls(a.operador_nome)}
@@ -807,6 +842,10 @@ export const RuaOverviewDrawer: React.FC<RuaOverviewDrawerProps> = ({
                             </p>
                             <p className="text-[11px] text-slate-400 mt-0.5">
                               Parado há: {formatMinutesToHHMM(idleMin)}
+                              {a.data_hora_fim && <> • parou em {dataHoraSeg(new Date(a.data_hora_fim).getTime())}</>}
+                            </p>
+                            <p className="text-[11px] text-slate-500 mt-0.5">
+                              Entrou: {dataHoraSeg(new Date(a.data_hora_inicio).getTime())}
                             </p>
                           </div>
                           <div className="flex flex-wrap items-center gap-2">
@@ -829,6 +868,8 @@ export const RuaOverviewDrawer: React.FC<RuaOverviewDrawerProps> = ({
             )}
           </div>
         </div>
+
+        {processo && <RegistroPorDia sessoes={processAlocacoes} agoraMs={nowMs} />}
 
         <section className="bg-slate-900/70 border border-sky-500/25 rounded-2xl p-5 space-y-4">
           <div className="flex flex-wrap items-end justify-between gap-2">

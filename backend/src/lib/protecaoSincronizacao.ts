@@ -7,11 +7,28 @@
  *     (só pela tela de correção do Master).
  *  2. Processo ou sessão EXCLUÍDO não volta: fica uma "lápide" no AuditLog
  *     (entidade + acao 'EXCLUIDO') e a sincronização ignora esse id.
+ *  3. Processo REABERTO pelo Master (acao 'REABERTO_MASTER') não volta a ficar
+ *     finalizado por uma cópia antiga do tablet (finalizado antes da reabertura).
  */
 import { Prisma } from '@prisma/client';
 import { prisma } from './prisma.js';
 
 export const ACAO_EXCLUIDO = 'EXCLUIDO';
+export const ACAO_REABERTO = 'REABERTO_MASTER';
+
+/** Última reabertura (pelo Master) de cada processo informado. */
+export async function carregarReaberturas(tx: Prisma.TransactionClient | typeof prisma, processIds?: string[]) {
+  const linhas = await tx.auditLog.findMany({
+    where: { entidade: 'ProcessoOperacional', acao: ACAO_REABERTO, ...(processIds ? { entidadeId: { in: processIds } } : {}) },
+    select: { entidadeId: true, createdAt: true },
+  });
+  const mapa = new Map<string, Date>();
+  for (const l of linhas) {
+    const atual = mapa.get(l.entidadeId);
+    if (!atual || l.createdAt > atual) mapa.set(l.entidadeId, l.createdAt);
+  }
+  return mapa;
+}
 
 export async function carregarBloqueios(tx: Prisma.TransactionClient, processIds: string[], sessionIds: string[]) {
   const [finalizados, lapides] = await Promise.all([

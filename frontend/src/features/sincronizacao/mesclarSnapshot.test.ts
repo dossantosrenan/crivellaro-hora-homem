@@ -39,3 +39,12 @@ test('excluídos não voltam e itens só do aparelho são mantidos', () => {
   assert.deepEqual(r.processos.map(p => p.id), ['novo']);
   assert.deepEqual(r.alocacoes.map(a => a.id), ['s2']);
 });
+
+test('processo reaberto pelo Master não volta a ficar finalizado pela cópia antiga do aparelho', () => {
+  const remoto = P('x', 'PAUSADO', { reaberto_em: '2026-12-09T12:00:00.000Z' });
+  const r = mesclarSnapshot({ processos: [remoto], alocacoes: [] }, [P('x', 'FINALIZADO')], [], true);
+  assert.equal(r.processos[0].status, 'PAUSADO');
+  // Finalizado de novo no aparelho DEPOIS da reabertura: vale o aparelho.
+  const depois = P('x', 'FINALIZADO', { finalizado_em: '2026-12-09T15:00:00.000Z' });
+  assert.equal(mesclarSnapshot({ processos: [remoto], alocacoes: [] }, [depois], [], false).processos[0].status, 'FINALIZADO');
+});

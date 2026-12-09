@@ -63,6 +63,8 @@ export interface ProcessoCacamba {
   pausado_em?: string | null;
   /** Galpão do processo (G1–G4). Processos antigos não têm. */
   galpao?: string | null;
+  /** Quando o Master reabriu o processo (vem do banco; cópia "finalizada" mais antiga é descartada). */
+  reaberto_em?: string | null;
 }
 
 export interface AlocacaoOperador {

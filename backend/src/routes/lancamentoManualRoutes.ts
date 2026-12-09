@@ -1,7 +1,8 @@
 /**
  * Lançamento manual — rota isolada.
  *
- *   POST   /api/operations/lancamento-manual                 → lança o processo (finalizado)
+ *   POST   /api/operations/lancamento-manual                 → lança o processo (finalizado, ou aberto na
+ *                                                              rua quando alguém ainda está trabalhando)
  *   GET    /api/operations/lancamento-manual/rascunhos       → rascunhos das 5 posições
  *   PUT    /api/operations/lancamento-manual/rascunhos/:slot → salva o rascunho de uma posição
  *   DELETE /api/operations/lancamento-manual/rascunhos/:slot → limpa a posição
@@ -53,14 +54,19 @@ const lancamentoSchema = z.object({
     molhado: z.boolean(),
     galpao: z.enum(['G1', 'G2', 'G3', 'G4']),
     criado_em: iso,
-    finalizado_em: iso,
+    /** null = alguém ainda está trabalhando: o processo fica aberto na rua (continua no Centro de Operação). */
+    finalizado_em: iso.nullable(),
+    status: z.enum(['FINALIZADO', 'EM_ANDAMENTO', 'PAUSADO']).optional(),
+    tempo_execucao_ms: z.number().finite().nonnegative().optional(),
+    execucao_iniciada_em: iso.nullable().optional(),
+    pausado_em: iso.nullable().optional(),
   }),
   sessoes: z.array(z.object({
     id: z.string().min(1).max(100),
     operador_nome: z.string().trim().min(2).max(160),
     data_hora_inicio: iso,
-    data_hora_fim: iso,
-    status: z.enum(['PAUSADO', 'FINALIZADO']),
+    data_hora_fim: iso.nullable(),
+    status: z.enum(['ATIVO', 'PAUSADO', 'FINALIZADO']),
     motivo_parada: z.string().max(240).nullable().optional(),
   })).min(1, 'Informe pelo menos um colaborador.').max(500),
   /** Fotos tiradas durante o rascunho (já enviadas sem processo) — ligadas a ele agora. */
@@ -116,17 +122,54 @@ router.delete('/rascunhos/:slot', seguro(async (req, res) => {
 router.post('/', seguro(async (req, res) => {
   const { processo, sessoes, evidencias, slot } = lancamentoSchema.parse(req.body);
   const criado = new Date(processo.criado_em);
-  const finalizado = new Date(processo.finalizado_em);
+  const finalizado = processo.finalizado_em ? new Date(processo.finalizado_em) : null;
+  const status = finalizado ? 'FINALIZADO' : (processo.status === 'PAUSADO' ? 'PAUSADO' : 'EM_ANDAMENTO');
   const agora = Date.now();
 
-  if (finalizado <= criado) { res.status(400).json({ error: 'O fim do processo precisa ser depois do início.' }); return; }
-  if (finalizado.getTime() > agora + 5 * 60_000) { res.status(400).json({ error: 'Não é possível lançar horários no futuro.' }); return; }
+  if (criado.getTime() > agora + 5 * 60_000) { res.status(400).json({ error: 'Não é possível lançar horários no futuro.' }); return; }
+  if (finalizado && finalizado <= criado) { res.status(400).json({ error: 'O fim do processo precisa ser depois do início.' }); return; }
+  if (finalizado && finalizado.getTime() > agora + 5 * 60_000) { res.status(400).json({ error: 'Não é possível lançar horários no futuro.' }); return; }
+  if (finalizado && sessoes.some(s => !s.data_hora_fim)) {
+    res.status(400).json({ error: 'Processo finalizado não pode ter colaborador sem horário de saída.' }); return;
+  }
   for (const s of sessoes) {
     const ini = new Date(s.data_hora_inicio).getTime();
-    const fim = new Date(s.data_hora_fim).getTime();
-    if (!(fim > ini)) { res.status(400).json({ error: `${s.operador_nome}: o fim precisa ser depois do início.` }); return; }
-    if (ini < criado.getTime() || fim > finalizado.getTime()) {
+    const fim = s.data_hora_fim ? new Date(s.data_hora_fim).getTime() : null;
+    if (fim !== null && !(fim > ini)) { res.status(400).json({ error: `${s.operador_nome}: o fim precisa ser depois do início.` }); return; }
+    if (ini < criado.getTime() || (finalizado && fim !== null && fim > finalizado.getTime())) {
       res.status(400).json({ error: `${s.operador_nome}: horário fora do período do processo.` }); return;
+    }
+    if (ini > agora + 5 * 60_000 || (fim !== null && fim > agora + 5 * 60_000)) {
+      res.status(400).json({ error: `${s.operador_nome}: não é possível lançar horários no futuro.` }); return;
+    }
+  }
+
+  // Processo que continua aberto: a rua precisa estar livre e ninguém pode estar ativo em outra rua.
+  if (!finalizado) {
+    const ocupada = await prisma.processoOperacional.findFirst({
+      where: { rua: processo.rua, status: { not: 'FINALIZADO' } },
+      select: { numeroProcesso: true },
+    });
+    if (ocupada) {
+      res.status(409).json({
+        error: `A rua ${processo.rua} já tem o processo #${ocupada.numeroProcesso} aberto. ` +
+          'Finalize-o antes, ou lance este com o horário de saída de todos (processo finalizado).',
+      });
+      return;
+    }
+    const abertos = sessoes.filter(s => s.status === 'ATIVO').map(s => s.operador_nome);
+    if (abertos.length) {
+      const emOutraRua = await prisma.sessaoOperador.findFirst({
+        where: { status: 'ATIVO', fim: null, colaboradorNome: { in: abertos, mode: 'insensitive' as const } },
+        select: { colaboradorNome: true, processo: { select: { rua: true, numeroProcesso: true } } },
+      });
+      if (emOutraRua) {
+        res.status(409).json({
+          error: `${emOutraRua.colaboradorNome} já está trabalhando na rua ${emOutraRua.processo.rua} ` +
+            `(processo #${emOutraRua.processo.numeroProcesso}). Pare a hora dele lá antes de lançar aqui.`,
+        });
+        return;
+      }
     }
   }
 
@@ -156,12 +199,16 @@ router.post('/', seguro(async (req, res) => {
         rua: processo.rua,
         molhado: processo.molhado,
         galpao: processo.galpao,
-        status: 'FINALIZADO',
+        status,
         criadoEm: criado,
         finalizadoEm: finalizado,
-        tempoExecucaoMs: BigInt(finalizado.getTime() - criado.getTime()),
-        execucaoIniciadaEm: null,
-        pausadoEm: null,
+        // Tempo com gente na rua (a noite entre um dia e outro não conta).
+        tempoExecucaoMs: BigInt(Math.round(processo.tempo_execucao_ms ??
+          ((finalizado ?? new Date(agora)).getTime() - criado.getTime()))),
+        execucaoIniciadaEm: status === 'EM_ANDAMENTO'
+          ? new Date(processo.execucao_iniciada_em ?? new Date(agora).toISOString())
+          : null,
+        pausadoEm: status === 'PAUSADO' ? new Date(processo.pausado_em ?? new Date(agora).toISOString()) : null,
         atualizadoPor: autor,
       },
     }),
@@ -172,7 +219,7 @@ router.post('/', seguro(async (req, res) => {
         colaboradorNome: s.operador_nome,
         funcao: funcaoPorNome(s.operador_nome),
         inicio: new Date(s.data_hora_inicio),
-        fim: new Date(s.data_hora_fim),
+        fim: s.data_hora_fim ? new Date(s.data_hora_fim) : null,
         descontoAlmocoMin: 0,
         status: s.status,
         motivoParada: s.motivo_parada ?? null,
@@ -195,7 +242,7 @@ router.post('/', seguro(async (req, res) => {
   ]);
   if (slot) await limparRascunho(slot, autor);
 
-  res.status(201).json({ ok: true, id: processo.id });
+  res.status(201).json({ ok: true, id: processo.id, status });
 }));
 
 export default router;

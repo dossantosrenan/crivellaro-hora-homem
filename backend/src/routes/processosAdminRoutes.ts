@@ -2,7 +2,9 @@
  * Correção de processos — rota isolada, SOMENTE Master.
  *
  *   GET    /api/processos-admin?busca=&status=          → lista processos com sessões
- *   PATCH  /api/processos-admin/:id                     → corrige dados do processo (inclui a rua)
+ *   PATCH  /api/processos-admin/:id                     → corrige dados do processo (rua, datas de início/fim)
+ *   POST   /api/processos-admin/:id/reabrir {motivo}    → reabre um processo finalizado (volta para a rua, pausado)
+ *   POST   /api/processos-admin/:id/sessoes             → inclui uma entrada/saída de colaborador
  *   DELETE /api/processos-admin/:id?motivo=             → exclui processo, sessões e fotos
  *   POST   /api/processos-admin/excluir-lote {ids, motivo} → exclui vários processos de uma vez
  *   PATCH  /api/processos-admin/sessoes/:id             → corrige colaborador/horários de uma sessão
@@ -15,7 +17,7 @@ import { Router, Request, Response, NextFunction } from 'express';
 import { z } from 'zod';
 import { prisma } from '../lib/prisma.js';
 import { requireRole } from '../middleware/auth.js';
-import { ACAO_EXCLUIDO, registrarExclusao } from '../lib/protecaoSincronizacao.js';
+import { ACAO_EXCLUIDO, ACAO_REABERTO, registrarExclusao } from '../lib/protecaoSincronizacao.js';
 import { RUAS_PRODUCAO } from '../lib/ruas.js';
 
 const router = Router();
@@ -37,6 +39,18 @@ const processoPatch = z.object({
   rua: z.enum(RUAS as [string, ...string[]]).optional(),
   molhado: z.boolean().optional(),
   galpao: z.enum(['G1', 'G2', 'G3', 'G4']).optional(),
+  /** Dia e hora (com segundos) em que o processo começou / terminou. */
+  criado_em: z.string().datetime().optional(),
+  finalizado_em: z.string().datetime().optional(),
+});
+
+const novaSessao = z.object({
+  motivo: motivoSchema,
+  colaborador: z.string().trim().min(2).max(160),
+  inicio: z.string().datetime(),
+  fim: z.string().datetime().nullable(),
+  desconto_almoco_min: z.number().int().min(0).max(600).default(0),
+  motivo_parada: z.string().trim().max(240).nullable().optional(),
 });
 
 const sessaoPatch = z.object({
@@ -97,6 +111,7 @@ router.get('/', seguro(async (req, res) => {
       fim: s.fim?.toISOString() ?? null,
       desconto_almoco_min: s.descontoAlmocoMin,
       status: s.status,
+      motivo: s.motivoParada ?? null,
     })),
   })));
 }));
@@ -157,7 +172,24 @@ router.patch('/:id', seguro(async (req, res) => {
     }
   }
 
+  const criadoEm = input.criado_em ? new Date(input.criado_em) : atual.criadoEm;
+  const finalizadoEm = input.finalizado_em ? new Date(input.finalizado_em) : atual.finalizadoEm;
+  if (input.finalizado_em && atual.status !== 'FINALIZADO') {
+    res.status(400).json({ error: 'Só processo finalizado tem data de fim. Para encerrar, use "Finalizar Rua".' });
+    return;
+  }
+  if (finalizadoEm && finalizadoEm <= criadoEm) {
+    res.status(400).json({ error: 'A data/hora de fim precisa ser depois da de início.' });
+    return;
+  }
+  if (criadoEm.getTime() > Date.now() + 5 * 60_000 || (finalizadoEm && finalizadoEm.getTime() > Date.now() + 5 * 60_000)) {
+    res.status(400).json({ error: 'Data/hora no futuro.' });
+    return;
+  }
+
   const data = {
+    ...(input.criado_em !== undefined ? { criadoEm } : {}),
+    ...(input.finalizado_em !== undefined ? { finalizadoEm } : {}),
     ...(input.numero_processo !== undefined ? { numeroProcesso: input.numero_processo } : {}),
     ...(input.cacamba !== undefined ? { cacamba: input.cacamba } : {}),
     ...(input.cliente_id !== undefined ? { cliente: input.cliente_id } : {}),
@@ -179,6 +211,72 @@ router.patch('/:id', seguro(async (req, res) => {
     }),
   ]);
   res.json({ ok: true, alterados });
+}));
+
+/**
+ * Reabre um processo finalizado para corrigir horários ou continuar o trabalho.
+ * Volta para a rua PAUSADO (o relógio não corre até alguém retomar no Centro de Operação).
+ */
+router.post('/:id/reabrir', seguro(async (req, res) => {
+  const id = z.string().min(1).parse(req.params.id);
+  const { motivo } = z.object({ motivo: motivoSchema }).parse(req.body);
+  const atual = await prisma.processoOperacional.findUnique({ where: { id } });
+  if (!atual) { res.status(404).json({ error: 'Processo não encontrado.' }); return; }
+  if (atual.status !== 'FINALIZADO') { res.status(400).json({ error: 'Este processo já está aberto.' }); return; }
+  const ocupada = await prisma.processoOperacional.findFirst({
+    where: { rua: atual.rua, status: { not: 'FINALIZADO' }, id: { not: id } },
+    select: { numeroProcesso: true },
+  });
+  if (ocupada) {
+    res.status(409).json({
+      error: `A rua ${atual.rua} já tem o processo #${ocupada.numeroProcesso} aberto. Finalize-o ou troque a rua deste processo antes de reabrir.`,
+    });
+    return;
+  }
+  const agora = new Date();
+  await prisma.$transaction([
+    prisma.processoOperacional.update({
+      where: { id },
+      data: { status: 'PAUSADO', finalizadoEm: null, pausadoEm: agora, execucaoIniciadaEm: null, atualizadoPor: autor(req) },
+    }),
+    prisma.auditLog.create({
+      data: { entidade: 'ProcessoOperacional', entidadeId: id, acao: ACAO_REABERTO, autor: autor(req),
+        payload: JSON.stringify({ motivo, finalizadoEmAntes: atual.finalizadoEm?.toISOString() ?? null }) },
+    }),
+  ]);
+  res.json({ ok: true, status: 'PAUSADO' });
+}));
+
+/** Inclui uma entrada/saída de colaborador (ex.: alguém que trabalhou e não foi apontado). */
+router.post('/:id/sessoes', seguro(async (req, res) => {
+  const processoId = z.string().min(1).parse(req.params.id);
+  const input = novaSessao.parse(req.body);
+  const processo = await prisma.processoOperacional.findUnique({ where: { id: processoId } });
+  if (!processo) { res.status(404).json({ error: 'Processo não encontrado.' }); return; }
+  const inicio = new Date(input.inicio);
+  const fim = input.fim ? new Date(input.fim) : null;
+  if (fim && fim <= inicio) { res.status(400).json({ error: 'O fim precisa ser depois do início.' }); return; }
+  if (!fim && processo.status === 'FINALIZADO') {
+    res.status(400).json({ error: 'Processo finalizado: informe o fim (ou reabra o processo).' }); return;
+  }
+  const id = `aloc-master-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  const funcao = /\bempilhadeirista\b/i.test(input.colaborador) ? 'Empilhadeirista'
+    : /\btratorista\b/i.test(input.colaborador) ? 'Tratorista' : 'Operador';
+  await prisma.$transaction([
+    prisma.sessaoOperador.create({
+      data: {
+        id, processoId, colaboradorNome: input.colaborador, funcao, inicio, fim,
+        descontoAlmocoMin: input.desconto_almoco_min,
+        status: fim ? (input.motivo_parada ? 'PAUSADO' : 'FINALIZADO') : 'ATIVO',
+        motivoParada: input.motivo_parada ?? null,
+      },
+    }),
+    prisma.auditLog.create({
+      data: { entidade: 'SessaoOperador', entidadeId: id, acao: 'INCLUSAO_MASTER', autor: autor(req),
+        payload: JSON.stringify({ motivo: input.motivo, processoId, colaborador: input.colaborador, inicio: input.inicio, fim: input.fim }) },
+    }),
+  ]);
+  res.status(201).json({ ok: true, id });
 }));
 
 const loteSchema = z.object({

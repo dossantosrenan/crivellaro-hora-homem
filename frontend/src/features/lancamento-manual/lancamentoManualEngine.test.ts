@@ -67,10 +67,10 @@ test('erros claros: parada fora do horário, sobreposta, sem motivo, futuro, cam
   assert.equal(vazio.processo, null);
 });
 
-test('nome repetido é recusado', () => {
+test('mesma pessoa com horários sobrepostos é recusada', () => {
   const c = { id: 'x', nome: 'Ana', funcao: '', inicio: '07:00', fim: '08:00', paradas: [] };
   const r = montarLancamento(base({ colaboradores: [c, { ...c, id: 'y', nome: ' ana ' }] }), opts);
-  assert.match(r.erros.join(), /repetido/);
+  assert.match(r.erros.join(), /sobrepostos/);
 });
 
 test('rascunhos: vale o mais recente; posição limpa no servidor não volta', async () => {

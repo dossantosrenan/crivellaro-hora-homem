@@ -6,9 +6,11 @@
 import React, { useMemo } from 'react';
 import { Clock, Users } from 'lucide-react';
 import { formatarHM, resumirEquipe, SessaoEquipe } from './equipeProcesso';
+import { RegistroPorDia } from '../registro-dias/RegistroPorDia';
 
+// Dia completo e hora com segundos (uma rua pode levar mais de um dia).
 const dataHora = (iso: string) =>
-  new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+  new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
 export const EquipeDoProcesso: React.FC<{
   sessoes: SessaoEquipe[];
@@ -26,8 +28,14 @@ export const EquipeDoProcesso: React.FC<{
     return <p className="text-xs text-slate-500">Nenhum colaborador apontado neste processo.</p>;
   }
 
+  const porDia = sessoes.map(x => ({
+    operador_nome: x.colaborador, data_hora_inicio: x.inicio, data_hora_fim: x.fim, status: x.status,
+    motivo_parada: x.motivo ?? null, desconto_almoco_min: x.almocoMin,
+  }));
+
   return (
     <div className="space-y-2">
+      <RegistroPorDia sessoes={porDia} agoraMs={fimDoProcesso ? new Date(fimDoProcesso).getTime() : undefined} compacto />
       <div className="flex flex-wrap items-center gap-4 text-xs text-slate-300">
         <span className="inline-flex items-center gap-1"><Users className="h-3.5 w-3.5 text-sky-300" /> <b>{r.pessoas.length}</b> colaborador(es)</span>
         <span className="inline-flex items-center gap-1"><Clock className="h-3.5 w-3.5 text-emerald-300" /> <b>{r.totalEntradas}</b> entrada(s)/saída(s)</span>

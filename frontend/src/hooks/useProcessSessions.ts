@@ -10,6 +10,8 @@ import { lerPendente, marcarPendente, mesclarSnapshot } from '../features/sincro
 import { migrarRuasDivididas } from '../features/ruas/ruas';
 
 const PROCESSOS_KEY = 'crivellaro_hh_processos_v3';
+/** Evento disparado pelo Lançamento manual quando o processo fica aberto na rua. */
+export const EVENTO_PROCESSO_LANCADO = 'crivellaro:processo-lancado-aberto';
 const ALOCACOES_KEY = 'crivellaro_hh_alocacoes_v3';
 
 type SyncStatus = 'conectando' | 'sincronizado' | 'somente-local' | 'sincronizando';
@@ -127,6 +129,23 @@ export function useProcessSessions() {
     api.put('/operations/snapshot', envio)
       .then(() => { if (versao.current === v) marcarPendente(false); })
       .catch(() => undefined);
+  }, []);
+
+  // Lançamento manual com alguém ainda trabalhando: o processo entra aberto na rua
+  // (já gravado no banco) e aparece aqui na hora, sem recarregar a página.
+  useEffect(() => {
+    const receber = (e: Event) => {
+      const det = (e as CustomEvent<{ processo: ProcessoCacamba; alocacoes: AlocacaoOperador[] }>).detail;
+      if (!det?.processo) return;
+      idsNoServidor.current.add(det.processo.id);
+      setProcessos(prev => (prev.some(p => p.id === det.processo.id) ? prev : [det.processo, ...prev]));
+      setAlocacoes(prev => {
+        const ids = new Set(prev.map(a => a.id));
+        return [...det.alocacoes.filter(a => !ids.has(a.id)), ...prev];
+      });
+    };
+    window.addEventListener(EVENTO_PROCESSO_LANCADO, receber);
+    return () => window.removeEventListener(EVENTO_PROCESSO_LANCADO, receber);
   }, []);
 
   const createProcesso = useCallback(
@@ -421,6 +440,22 @@ export function useProcessSessions() {
     }));
   }, []);
 
+  /** Edição completa (Master): inclui uma entrada/saída lançada à mão no processo. */
+  const adicionarSessaoLocal = useCallback((
+    processoId: string,
+    rua: string,
+    nova: Pick<AlocacaoOperador, 'operador_nome' | 'data_hora_inicio' | 'data_hora_fim' | 'desconto_almoco_min' | 'motivo_parada'>
+  ) => {
+    const sessao: AlocacaoOperador = {
+      id: `aloc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      processo_id: processoId,
+      rua,
+      ...nova,
+      status: nova.data_hora_fim ? 'PAUSADO' : 'ATIVO',
+    };
+    setAlocacoes(prev => [sessao, ...prev]);
+  }, []);
+
   const removerSessaoLocal = useCallback((alocacaoId: string) => {
     setAlocacoes(prev => prev.filter(a => a.id !== alocacaoId));
   }, []);
@@ -429,6 +464,7 @@ export function useProcessSessions() {
     editarProcessoLocal,
     editarSessaoLocal,
     removerSessaoLocal,
+    adicionarSessaoLocal,
     removerProcessoLocal,
     definirGalpao,
     processos,
