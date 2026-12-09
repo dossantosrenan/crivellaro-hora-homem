@@ -31,6 +31,7 @@ export const MOTIVOS_PARADA_CATALOGO: MotivoParadaCategoria[] = [
       'Intervalo / Café',
       'Banheiro / Hidratação',
       'Reunião / DDS / Alinhamento',
+      'Fim de expediente',
     ],
   },
 ];
