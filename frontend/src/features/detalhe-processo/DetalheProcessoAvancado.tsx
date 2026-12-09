@@ -18,9 +18,12 @@ interface Props {
   processo: ProcessoCacamba;
   alocacoes: AlocacaoOperador[];
   producaoKg?: Record<string, number>;
+  /** Começa com a tabela de entradas/saídas escondida (abre num botão). */
+  entradasRecolhidas?: boolean;
 }
 
-export const DetalheProcessoAvancado: React.FC<Props> = ({ processo, alocacoes, producaoKg }) => {
+export const DetalheProcessoAvancado: React.FC<Props> = ({ processo, alocacoes, producaoKg, entradasRecolhidas = false }) => {
+  const [verEntradas, setVerEntradas] = useState(!entradasRecolhidas);
   const finalizado = processo.status === 'FINALIZADO';
   const [agora, setAgora] = useState(Date.now());
   useEffect(() => {
@@ -101,8 +104,15 @@ export const DetalheProcessoAvancado: React.FC<Props> = ({ processo, alocacoes, 
 
       {/* Tabela de entradas/saídas */}
       <div>
-        <h4 className="mb-2 text-sm font-black uppercase text-sky-300">Todas as entradas e saídas</h4>
-        <EquipeDoProcesso sessoes={sessoes} fimDoProcesso={processo.finalizado_em} producaoKg={producaoKg} />
+        {entradasRecolhidas ? (
+          <button type="button" onClick={() => setVerEntradas(v => !v)} aria-expanded={verEntradas}
+            className="mb-2 inline-flex items-center gap-1.5 rounded-lg border border-slate-700 px-3 py-1.5 text-xs font-black uppercase text-sky-300 hover:bg-slate-800">
+            {verEntradas ? '▾' : '▸'} Todas as entradas e saídas (por dia)
+          </button>
+        ) : (
+          <h4 className="mb-2 text-sm font-black uppercase text-sky-300">Todas as entradas e saídas</h4>
+        )}
+        {verEntradas && <EquipeDoProcesso sessoes={sessoes} fimDoProcesso={processo.finalizado_em} producaoKg={producaoKg} />}
       </div>
     </div>
   );

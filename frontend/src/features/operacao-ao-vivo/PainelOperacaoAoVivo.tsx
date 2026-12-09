@@ -47,6 +47,7 @@ export const PainelOperacaoAoVivo: React.FC = () => {
   const [galpao, setGalpao] = useState<string>('');
   const [ruaAberta, setRuaAberta] = useState<string | null>(null);
   const cadastro = useColaboradoresCadastrados();
+  const [maisIndicadores, setMaisIndicadores] = useState(false);
 
   const carregar = useCallback(async () => {
     try {
@@ -84,7 +85,6 @@ export const PainelOperacaoAoVivo: React.FC = () => {
     const semTrabalhar = cadastro.filter(c => !trabalhando.has(chave(c.nome)) && !parados.has(chave(c.nome)));
     return { trabalhando: trabalhando.size, parados: parados.size, semTrabalhar: semTrabalhar.length, temCadastro: cadastro.length > 0 };
   }, [dados, op, cadastro]);
-  const ruasLivres = op ? op.ruas.filter(r => r.estado === 'LIVRE').map(r => r.rua) : [];
 
   const rotuloPeriodo = periodo === 'hoje' ? 'hoje' : periodo === '7d' ? 'últimos 7 dias' : 'últimos 30 dias';
 
@@ -138,18 +138,36 @@ export const PainelOperacaoAoVivo: React.FC = () => {
             <Kpi icone={PauseCircle} rotulo="Colaboradores parados" valor={String(pessoasAgora?.parados ?? op.kpis.pessoasPausa)} detalhe="em pausa numa rua" alerta={(pessoasAgora?.parados ?? 0) > 0} />
             <Kpi icone={UserX} rotulo="Sem trabalhar" valor={pessoasAgora?.temCadastro ? String(pessoasAgora.semTrabalhar) : '—'}
               detalhe={pessoasAgora?.temCadastro ? 'cadastrados fora das ruas' : 'cadastre os colaboradores'} />
+            {maisIndicadores && <>
             <Kpi icone={Timer} rotulo={`HH ${rotuloPeriodo}`} valor={hm(op.kpis.hhPeriodoMin)} />
             <Kpi icone={Scale} rotulo={`Kg finalizado`} valor={num(op.kpis.kgPeriodo)} detalhe={`${op.kpis.processosFinalizados} processo(s)`} />
             <Kpi icone={Gauge} rotulo="Kg por HH" valor={num(op.kpis.kgPorHH)} />
             <Kpi icone={Clock} rotulo="Tempo médio de rua" valor={hm(op.kpis.tempoMedioRuaMin)} />
             <Kpi icone={AlertTriangle} rotulo="Horas esquecidas" valor={String(op.kpis.alertas)} alerta={op.kpis.alertas > 0} />
+            </>}
           </div>
 
-          <p className="text-[11px] text-slate-400">
-            <b className="text-slate-300">Ruas livres agora:</b> {ruasLivres.length ? ruasLivres.join(', ') : 'nenhuma — todas ocupadas'}
-          </p>
+          <button type="button" onClick={() => setMaisIndicadores(v => !v)} aria-expanded={maisIndicadores}
+            className="text-[11px] font-bold text-slate-400 underline decoration-dotted underline-offset-2 hover:text-slate-200">
+            {maisIndicadores ? 'Esconder indicadores do período' : `Mais indicadores (${rotuloPeriodo}): HH, kg, kg/HH, tempo médio de rua, horas esquecidas`}
+          </button>
 
-          {/* Ruas agora */}
+          {/* As 24 ruas num relance: livre, executando ou pausada. Clique numa ocupada para ver o processo. */}
+          <div className="grid grid-cols-3 gap-2 sm:grid-cols-6 lg:grid-cols-8 xl:grid-cols-12">
+            {op.ruas.map(r => (
+              <button key={r.rua} type="button" disabled={!r.processo}
+                onClick={() => setRuaAberta(ruaAberta === r.rua ? null : r.rua)}
+                title={r.processo ? `#${r.processo.numero_processo} • ${r.processo.cliente_id} — clique para ver o processo` : 'Rua livre'}
+                className={`rounded-lg border px-2 py-1.5 text-left ${ESTADO[r.estado].classe} ${ruaAberta === r.rua ? 'ring-2 ring-sky-400' : ''} ${r.processo ? 'hover:brightness-125' : 'cursor-default'}`}>
+                <div className="text-xs font-black text-white">{r.rua}</div>
+                <div className="truncate text-[10px] font-bold">{r.processo ? `#${r.processo.numero_processo}` : 'Livre'}</div>
+                {r.processo && <div className="text-[10px]">{r.pessoasAtivas} pessoa(s)</div>}
+              </button>
+            ))}
+          </div>
+
+          {/* Ruas ocupadas agora (as livres estão no quadro acima) */}
+          {op.ruas.some(r => r.processo) && (
           <div className="overflow-x-auto rounded-xl border border-slate-800">
             <table className="w-full min-w-[760px] text-xs">
               <thead className="bg-slate-900 text-[10px] uppercase tracking-wide text-slate-400">
@@ -165,7 +183,7 @@ export const PainelOperacaoAoVivo: React.FC = () => {
                 </tr>
               </thead>
               <tbody>
-                {[...op.ruas].sort(ordemRuas).map(r => (
+                {[...op.ruas].filter(r => r.processo).sort(ordemRuas).map(r => (
                   <React.Fragment key={r.rua}>
                     <LinhaRua r={r} aberta={ruaAberta === r.rua} onClick={r.processo ? () => setRuaAberta(ruaAberta === r.rua ? null : r.rua) : undefined} />
                     {ruaAberta === r.rua && r.processo && (
@@ -183,6 +201,7 @@ export const PainelOperacaoAoVivo: React.FC = () => {
               </tbody>
             </table>
           </div>
+          )}
 
         </>
       )}

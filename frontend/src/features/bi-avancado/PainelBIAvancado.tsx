@@ -8,7 +8,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Cell, Legend, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import {
-  Activity, AlertTriangle, Download, Filter, Gauge, Lightbulb, PauseCircle, RefreshCw, Scale, Target, Timer, Users, X,
+  Activity, AlertTriangle, BarChart3, Download, Filter, Gauge, Lightbulb, PauseCircle, RefreshCw, Scale, Target, Timer, Users, X,
 } from 'lucide-react';
 import { api } from '../../api/client';
 import { leituraPeriodica, lerOperacoes } from '../../lib/leituraOperacoes';
@@ -74,7 +74,8 @@ function baixar(conteudo: string, nome: string) {
   URL.revokeObjectURL(a.href);
 }
 
-export const PainelBIAvancado: React.FC = () => {
+export const PainelBIAvancado: React.FC<{ embutido?: boolean }> = ({ embutido = false }) => {
+  const [mostrarGraficos, setMostrarGraficos] = useState(false);
   const [dados, setDados] = useState<Snapshot | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [agora, setAgora] = useState(Date.now());
@@ -115,11 +116,11 @@ export const PainelBIAvancado: React.FC = () => {
   );
 
   return (
-    <section className="mb-6 space-y-4 rounded-2xl border border-violet-500/30 bg-slate-950/90 p-4 text-white shadow-xl sm:p-5">
+    <section className={embutido ? 'space-y-4 rounded-xl border border-violet-500/30 bg-slate-950/60 p-3 text-white' : 'mb-6 space-y-4 rounded-2xl border border-violet-500/30 bg-slate-950/90 p-4 text-white shadow-xl sm:p-5'}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="flex items-center gap-2 text-base font-black"><Filter className="h-5 w-5 text-violet-400" /> Gráficos e análises — filtros inteligentes</h2>
-          <p className="text-xs text-slate-400">Filtre por dia, galpão, rua, processo, caçamba, colaborador, cliente, material, turno ou desempenho. Clique numa barra de colaborador, rua, cliente, processo ou caçamba para filtrar por ela.</p>
+          <h2 className="flex items-center gap-2 text-base font-black"><Filter className="h-5 w-5 text-violet-400" /> Filtro avançado e análises</h2>
+          <p className="text-xs text-slate-400">Filtre por dia, galpão, rua, processo, caçamba, colaborador, cliente, material, turno ou desempenho. Ex.: escolha o colaborador e o dia para ver quanto ele produziu, em quantos processos e caçambas.</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <button type="button" onClick={carregar} className="rounded-lg border border-slate-700 p-2 text-slate-300 hover:bg-slate-800" title="Atualizar">
@@ -204,6 +205,52 @@ export const PainelBIAvancado: React.FC = () => {
             </Bloco>
           </div>
 
+          {/* Tabela */}
+          <div className="overflow-x-auto rounded-xl border border-slate-800">
+            <table className="w-full min-w-[980px] text-xs">
+              <thead className="bg-slate-900 text-[10px] uppercase tracking-wide text-slate-400">
+                <tr>
+                  {['Colaborador', 'Função', 'Horas', 'Parado', 'Ocupação', 'Kg', 'Kg/HH', 'Eficiência', 'Faixa', 'Processos', 'Ruas', 'Paradas s/ motivo', 'Horas esquecidas'].map((h, i) => (
+                    <th key={h} className={`px-3 py-2 ${i === 0 || i === 1 || i === 10 ? 'text-left' : 'text-right'}`}>{h}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {rel.colaboradores.length === 0 && (
+                  <tr><td colSpan={13} className="px-3 py-6 text-center text-slate-500">Nada encontrado com esses filtros.</td></tr>
+                )}
+                {rel.colaboradores.map(c => (
+                  <tr key={c.nome} className="cursor-pointer border-t border-slate-800 hover:bg-slate-900/60" onClick={() => alternar('colaborador', c.nome)}>
+                    <td className="px-3 py-2 font-bold">{c.nome}</td>
+                    <td className="px-3 py-2 text-slate-300">{c.funcoes.join(', ')}</td>
+                    <td className="px-3 py-2 text-right font-mono">{hm(c.minutos)}</td>
+                    <td className="px-3 py-2 text-right font-mono">{hm(c.minutosParado)}</td>
+                    <td className="px-3 py-2 text-right font-mono">{c.ocupacao}%</td>
+                    <td className="px-3 py-2 text-right font-mono">{num(c.kg)}</td>
+                    <td className="px-3 py-2 text-right font-mono">{c.faixa ? num(c.kgPorHH) : '—'}</td>
+                    <td className="px-3 py-2 text-right font-mono">{c.faixa ? `${c.eficiencia}%` : '—'}</td>
+                    <td className="px-3 py-2 text-right"><Selo faixa={c.faixa} /></td>
+                    <td className="px-3 py-2 text-right font-mono">{c.processos}</td>
+                    <td className="px-3 py-2 text-slate-300">{c.ruas.join(', ')}</td>
+                    <td className={`px-3 py-2 text-right font-mono ${c.paradasSemMotivo ? 'text-amber-300' : ''}`}>{c.paradasSemMotivo}</td>
+                    <td className={`px-3 py-2 text-right font-mono ${c.horasEsquecidas ? 'text-rose-300' : ''}`}>{c.horasEsquecidas}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="text-[11px] text-slate-500">
+            Eficiência = kg/HH ÷ meta. Sem meta definida, compara cada pessoa com a média da equipe no período (100% = média).
+            Kg vem de processos finalizados no período, rateado pelas horas de cada pessoa. Clique num colaborador para filtrar por ele.
+          </p>
+
+          {/* Gráficos: só aparecem quando pedidos, para não poluir a tela. */}
+          <button type="button" onClick={() => setMostrarGraficos(v => !v)}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-violet-500/50 px-3 py-2 text-xs font-bold text-violet-200 hover:bg-violet-500/10">
+            <BarChart3 className="h-4 w-4" /> {mostrarGraficos ? 'Esconder gráficos detalhados' : 'Mostrar gráficos detalhados'}
+          </button>
+          {mostrarGraficos && (
+            <div className="space-y-4">
           {/* Agora: retrato das ruas neste momento */}
           {agoraOp && (
             <div className="grid gap-3 lg:grid-cols-3">
@@ -297,43 +344,8 @@ export const PainelBIAvancado: React.FC = () => {
             </Cartao>
           )}
 
-          {/* Tabela */}
-          <div className="overflow-x-auto rounded-xl border border-slate-800">
-            <table className="w-full min-w-[980px] text-xs">
-              <thead className="bg-slate-900 text-[10px] uppercase tracking-wide text-slate-400">
-                <tr>
-                  {['Colaborador', 'Função', 'Horas', 'Parado', 'Ocupação', 'Kg', 'Kg/HH', 'Eficiência', 'Faixa', 'Ruas', 'Paradas s/ motivo', 'Horas esquecidas'].map((h, i) => (
-                    <th key={h} className={`px-3 py-2 ${i === 0 || i === 1 || i === 9 ? 'text-left' : 'text-right'}`}>{h}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {rel.colaboradores.length === 0 && (
-                  <tr><td colSpan={12} className="px-3 py-6 text-center text-slate-500">Nada encontrado com esses filtros.</td></tr>
-                )}
-                {rel.colaboradores.map(c => (
-                  <tr key={c.nome} className="cursor-pointer border-t border-slate-800 hover:bg-slate-900/60" onClick={() => alternar('colaborador', c.nome)}>
-                    <td className="px-3 py-2 font-bold">{c.nome}</td>
-                    <td className="px-3 py-2 text-slate-300">{c.funcoes.join(', ')}</td>
-                    <td className="px-3 py-2 text-right font-mono">{hm(c.minutos)}</td>
-                    <td className="px-3 py-2 text-right font-mono">{hm(c.minutosParado)}</td>
-                    <td className="px-3 py-2 text-right font-mono">{c.ocupacao}%</td>
-                    <td className="px-3 py-2 text-right font-mono">{num(c.kg)}</td>
-                    <td className="px-3 py-2 text-right font-mono">{c.faixa ? num(c.kgPorHH) : '—'}</td>
-                    <td className="px-3 py-2 text-right font-mono">{c.faixa ? `${c.eficiencia}%` : '—'}</td>
-                    <td className="px-3 py-2 text-right"><Selo faixa={c.faixa} /></td>
-                    <td className="px-3 py-2 text-slate-300">{c.ruas.join(', ')}</td>
-                    <td className={`px-3 py-2 text-right font-mono ${c.paradasSemMotivo ? 'text-amber-300' : ''}`}>{c.paradasSemMotivo}</td>
-                    <td className={`px-3 py-2 text-right font-mono ${c.horasEsquecidas ? 'text-rose-300' : ''}`}>{c.horasEsquecidas}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <p className="text-[11px] text-slate-500">
-            Eficiência = kg/HH ÷ meta. Sem meta definida, compara cada pessoa com a média da equipe no período (100% = média).
-            Kg vem de processos finalizados no período, rateado pelas horas de cada pessoa.
-          </p>
+            </div>
+          )}
         </>
       )}
     </section>
