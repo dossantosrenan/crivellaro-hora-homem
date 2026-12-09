@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { RegistroPorDia } from '../registro-dias/RegistroPorDia';
+import { DadosProcessoChips } from '../detalhe-processo/DadosProcessoChips';
 import { useColaboradoresCadastrados } from '../colaboradores/ColaboradoresSugestoes';
 import { nomeDoCadastro } from '../colaboradores/identidadeColaborador';
 import { dataHoraSeg, diaLocal } from '../registro-dias/registroDias';
@@ -543,7 +544,7 @@ export const RuaOverviewDrawer: React.FC<RuaOverviewDrawerProps> = ({
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <h2 className="text-lg sm:text-xl font-black text-white">
+              <h2 className="text-xl sm:text-2xl font-black text-white">
                 Centro de Operação — Rua {rua}
               </h2>
               <span className="px-2.5 py-0.5 rounded-full text-[11px] font-black bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">
@@ -560,22 +561,24 @@ export const RuaOverviewDrawer: React.FC<RuaOverviewDrawerProps> = ({
               )}
             </div>
             {processo ? (
-              <div className="mt-0.5 space-y-0.5">
-                <p className="text-xs text-emerald-300">
-                  <span className="mr-1.5 inline-flex items-center rounded-md border border-emerald-400/50 bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-black text-emerald-200">
-                    Galpão {processo.galpao ?? 'não informado'}
-                  </span>
-                  Processo #{processo.numero_processo} • Cliente: {processo.cliente_id} • Caçamba {processo.cacamba}
-                </p>
-                <p className="text-[11px] text-slate-300">
-                  {processo.material} • {processo.molhado ? 'Material molhado' : 'Material seco'} •{' '}
-                  {processo.peso_kg.toLocaleString('pt-BR')} kg
-                </p>
+              <div className="mt-2 space-y-1.5">
+                <DadosProcessoChips
+                  compacto
+                  dados={{
+                    numero: processo.numero_processo,
+                    cacamba: processo.cacamba,
+                    cliente: processo.cliente_id,
+                    galpao: processo.galpao,
+                    material: processo.material,
+                    molhado: processo.molhado,
+                    pesoKg: processo.peso_kg,
+                  }}
+                />
                 {operationStartDate && (
-                  <p className="text-[10px] text-slate-400">
+                  <p className="text-sm font-semibold text-slate-200">
                     <span className="capitalize">Iniciada em {operationStartDate}</span>
                     {diasDaRua.length > 1 && (
-                      <span className="ml-1.5 rounded-md border border-sky-400/40 bg-sky-500/10 px-1.5 py-0.5 font-black text-sky-200">
+                      <span className="ml-2 rounded-md border border-sky-400/40 bg-sky-500/10 px-2 py-0.5 text-xs font-black text-sky-200">
                         Dia {diasDaRua.length} da rua
                       </span>
                     )}
