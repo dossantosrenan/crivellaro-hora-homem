@@ -166,7 +166,7 @@ export const LancamentoManual: React.FC<{ galpaoPadrao?: string }> = ({ galpaoPa
   };
 
   return (
-    <section className="mt-6 rounded-2xl border border-amber-500/30 bg-slate-950/90 p-4 text-white shadow-xl sm:p-5">
+    <section className="rounded-2xl border border-amber-500/30 bg-slate-950/90 p-4 text-white shadow-xl sm:p-5">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <h2 className="flex items-center gap-2 text-base font-black">

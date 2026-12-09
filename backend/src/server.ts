@@ -14,6 +14,7 @@ import processosAdminRoutes from './routes/processosAdminRoutes.js';
 import masterDadosRoutes from './routes/masterDadosRoutes.js';
 import finalizarProcessosRoutes from './routes/finalizarProcessosRoutes.js';
 import lancamentoManualRoutes from './routes/lancamentoManualRoutes.js';
+import monteUmidadeRoutes from './routes/monteUmidadeRoutes.js';
 import { requireAuth } from './middleware/auth.js';
 import { limitarPerfilCampo } from './middleware/perfilOperacional.js';
 import { ensureInitialAdministrator } from './lib/bootstrap.js';
@@ -44,6 +45,7 @@ app.use('/api/master-dados', requireAuth, limitarPerfilCampo, masterDadosRoutes)
 app.use('/api/finalizar-processos', requireAuth, limitarPerfilCampo, finalizarProcessosRoutes);
 // Antes de '/api': o apontador (perfil de campo) usa o lançamento manual.
 app.use('/api/operations/lancamento-manual', requireAuth, limitarPerfilCampo, lancamentoManualRoutes);
+app.use('/api/operations/monte-umidade', requireAuth, limitarPerfilCampo, monteUmidadeRoutes);
 app.use('/api', requireAuth, limitarPerfilCampo, routes);
 app.use('/api/avancado', requireAuth, limitarPerfilCampo, gestaoAvancadaRoutes);
 

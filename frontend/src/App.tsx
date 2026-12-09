@@ -14,6 +14,8 @@ import { LimparDadosTeste } from './features/dados-teste/LimparDadosTeste';
 import { PainelOperacaoAoVivo } from './features/operacao-ao-vivo/PainelOperacaoAoVivo';
 import { RelatorioHHColaboradores } from './features/hh-colaborador/RelatorioHHColaboradores';
 import { LancamentoManual } from './features/lancamento-manual/LancamentoManual';
+import { MonteUmidade } from './features/monte-umidade/MonteUmidade';
+import { AbasIniciarProcesso } from './features/processo-abas/AbasIniciarProcesso';
 import { CorrecaoProcessosMaster } from './features/correcao-processos/CorrecaoProcessosMaster';
 import { HistoricoRuasFinalizadas } from './features/historico-ruas/HistoricoRuasFinalizadas';
 import { useEmAndamentoAoVivo } from './features/operacao-ao-vivo/useEmAndamentoAoVivo';
@@ -66,10 +68,13 @@ export function App() {
               </>
             )}
             {aba === 'processo' && (
-              <>
-                <DynamicProcessManager galpao={session.galpao} perfil={session.perfil} />
-                <LancamentoManual galpaoPadrao={session.galpao} />
-              </>
+              <AbasIniciarProcesso
+                conteudo={{
+                  ruas: <DynamicProcessManager galpao={session.galpao} perfil={session.perfil} />,
+                  manual: <LancamentoManual galpaoPadrao={session.galpao} />,
+                  monte_umidade: <MonteUmidade usuario={session.usuario} perfil={session.perfil} galpaoPadrao={session.galpao} />,
+                }}
+              />
             )}
             {aba === 'patio' && <PatioView />}
             {aba === 'ruas_finalizadas' && (
