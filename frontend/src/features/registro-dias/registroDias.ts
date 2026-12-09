@@ -9,8 +9,11 @@
  *  - Cada trecho pertence ao dia em que COMEÇOU (turno que vira a noite fica no dia da entrada).
  *  - Parada = intervalo entre dois trechos da mesma pessoa no mesmo dia; o motivo é o
  *    do trecho que terminou. Se a última sessão está PAUSADA, a parada segue aberta.
+ *  - Quem volta em outro dia mostra "retorno": dia/hora em que parou antes e o motivo.
+ *  - A pessoa é reconhecida mesmo com acento/caixa/função diferente.
  * Puro e testável: node --test src/features/registro-dias/
  */
+import { chaveColaborador } from '../colaboradores/identidadeColaborador.ts';
 
 export interface SessaoDia {
   id?: string;
@@ -26,6 +29,8 @@ export interface TrechoDia { inicioMs: number; fimMs: number | null; status: str
 export interface ParadaDia { inicioMs: number; fimMs: number | null; motivo: string }
 export interface PessoaDia {
   nome: string;
+  /** Continuação de um dia anterior: quando parou lá (e por quê). */
+  retornoDe: { paradaMs: number; motivo: string } | null;
   entradaMs: number;
   saidaMs: number | null;      // null = ainda na rua (trabalhando ou em pausa)
   situacao: 'TRABALHANDO' | 'PAUSADO' | 'SAIU';
@@ -51,17 +56,24 @@ export function agruparPorDia(sessoes: SessaoDia[], agoraMs: number = Date.now()
 
   // Última sessão de cada pessoa no processo (para saber se a parada final segue aberta).
   const ultimaDaPessoa = new Map<string, number>();
-  ordenadas.forEach((x, i) => ultimaDaPessoa.set(x.s.operador_nome.trim().toLowerCase(), i));
+  ordenadas.forEach((x, i) => ultimaDaPessoa.set(chaveColaborador(x.s.operador_nome), i));
+  /** Último trecho já visto de cada pessoa (para mostrar o retorno de um dia anterior). */
+  const anteriorDaPessoa = new Map<string, { fim: number | null; motivo: string | null }>();
 
   const dias = new Map<string, Map<string, PessoaDia>>();
   ordenadas.forEach((x, i) => {
     const dia = diaLocal(x.ini);
-    const chave = x.s.operador_nome.trim().toLowerCase();
+    const chave = chaveColaborador(x.s.operador_nome);
     const pessoas = dias.get(dia) ?? new Map<string, PessoaDia>();
     dias.set(dia, pessoas);
     let p = pessoas.get(chave);
     if (!p) {
-      p = { nome: x.s.operador_nome.trim(), entradaMs: x.ini, saidaMs: null, situacao: 'SAIU', trechos: [], paradas: [], minutos: 0 };
+      const antes = anteriorDaPessoa.get(chave);
+      p = {
+        nome: x.s.operador_nome.trim(),
+        retornoDe: antes && antes.fim !== null ? { paradaMs: antes.fim, motivo: antes.motivo || 'Pausa' } : null,
+        entradaMs: x.ini, saidaMs: null, situacao: 'SAIU', trechos: [], paradas: [], minutos: 0,
+      };
       pessoas.set(chave, p);
     }
     const anterior = p.trechos[p.trechos.length - 1];
@@ -73,6 +85,7 @@ export function agruparPorDia(sessoes: SessaoDia[], agoraMs: number = Date.now()
     const fimConta = x.fim ?? Math.max(x.ini, agoraMs);
     p.minutos += Math.max(0, (fimConta - x.ini) / MIN - (x.s.desconto_almoco_min ?? 0));
 
+    anteriorDaPessoa.set(chave, { fim: x.fim, motivo: x.s.motivo_parada ?? null });
     const ehUltima = ultimaDaPessoa.get(chave) === i;
     if (x.fim === null) { p.situacao = 'TRABALHANDO'; p.saidaMs = null; }
     else if (ehUltima && status === 'PAUSADO') {

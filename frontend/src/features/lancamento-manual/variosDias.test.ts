@@ -81,3 +81,21 @@ test('segundos são aceitos', () => {
   assert.deepEqual(r.erros, []);
   assert.equal(r.sessoes[0].data_hora_inicio, new Date(2026, 11, 8, 7, 0, 15).toISOString());
 });
+
+test('parada com dia de retorno (parou ontem, voltou hoje) não conta a noite', () => {
+  const r = montarLancamento(base([
+    col('Ana', '13:00', '09:00', { dataFim: '2026-12-09', paradas: [{ id: 'p', motivo: 'Fim do expediente', inicio: '16:00', fim: '07:00', data: '2026-12-08', dataFim: '2026-12-09' }] }),
+  ]), opts);
+  // Jornada > 16h é recusada mesmo com parada: precisa ser duas linhas (um dia cada).
+  assert.match(r.erros.join(), /16h/);
+  const ok = montarLancamento(base([
+    col('Ana', '13:00', '16:00', { paradas: [{ id: 'p', motivo: 'Almoço / Refeição', inicio: '14:00', fim: '14:30', dataFim: '2026-12-08' }] }),
+  ]), opts);
+  assert.deepEqual(ok.erros, []);
+  assert.equal(ok.porColaborador[0].minutos, 150);
+});
+
+test('mesma pessoa com acento/caixa diferente em horários sobrepostos é recusada', () => {
+  const r = montarLancamento(base([col('Paulo Fidélis', '12:30', '16:11'), { ...col('paulo fidelis', '15:00', '16:00'), id: 'x' }]), opts);
+  assert.match(r.erros.join(), /sobrepostos/);
+});

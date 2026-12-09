@@ -8,6 +8,8 @@ import {
 } from '../services/sessionAllocationEngine';
 import { lerPendente, marcarPendente, mesclarSnapshot } from '../features/sincronizacao/mesclarSnapshot';
 import { migrarRuasDivididas } from '../features/ruas/ruas';
+import { chaveColaborador } from '../features/colaboradores/identidadeColaborador';
+import { registrarEntradaNaRua } from '../features/colaboradores/entradaNaRua';
 
 const PROCESSOS_KEY = 'crivellaro_hh_processos_v3';
 /** Evento disparado pelo Lançamento manual quando o processo fica aberto na rua. */
@@ -174,9 +176,10 @@ export function useProcessSessions() {
 
   const findActiveAllocation = useCallback(
     (operadorNome: string): { alocacao: AlocacaoOperador; processo?: ProcessoCacamba } | null => {
-      const norm = operadorNome.trim().toLowerCase();
+      // Mesma pessoa mesmo com grafia/acento/função diferente.
+      const chave = chaveColaborador(operadorNome);
       const active = alocacoes.find(
-        a => a.status === 'ATIVO' && a.operador_nome.trim().toLowerCase() === norm
+        a => a.status === 'ATIVO' && chaveColaborador(a.operador_nome) === chave
       );
       if (!active) return null;
       const processo = processos.find(p => p.id === active.processo_id);
@@ -195,20 +198,6 @@ export function useProcessSessions() {
     ) => {
       const now = new Date().toISOString();
       setAlocacoes(prev => {
-        let next = [...prev];
-        if (transferIfActive) {
-          const norm = operadorNome.trim().toLowerCase();
-          next = next.map(a =>
-            a.status === 'ATIVO' && a.operador_nome.trim().toLowerCase() === norm
-              ? {
-                  ...a,
-                  data_hora_fim: now,
-                  status: 'TRANSFERIDO',
-                  motivo_parada: `Transferido para Rua ${rua}`,
-                }
-              : a
-          );
-        }
         const novaAloc: AlocacaoOperador = {
           id: `aloc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
           processo_id: processoId,
@@ -219,7 +208,8 @@ export function useProcessSessions() {
           desconto_almoco_min: descontoAlmocoMin,
           status: 'ATIVO',
         };
-        return [novaAloc, ...next];
+        // Ativo em outra rua → transferido; parado em outra rua (ex.: almoço) → sai da pausa de lá.
+        return registrarEntradaNaRua(prev, novaAloc, transferIfActive, now);
       });
     },
     []
@@ -332,9 +322,9 @@ export function useProcessSessions() {
       const pausados = [...ultima.values()].filter(a => a.status === 'PAUSADO');
       if (pausados.length === 0) return prev;
       // Quem já está ativo em outra rua não é puxado de volta.
-      const ativosEmOutraRua = new Set(prev.filter(a => a.status === 'ATIVO').map(a => a.operador_nome.trim().toLowerCase()));
+      const ativosEmOutraRua = new Set(prev.filter(a => a.status === 'ATIVO').map(a => chaveColaborador(a.operador_nome)));
       const novas: AlocacaoOperador[] = pausados
-        .filter(a => !ativosEmOutraRua.has(a.operador_nome.trim().toLowerCase()))
+        .filter(a => !ativosEmOutraRua.has(chaveColaborador(a.operador_nome)))
         .map((a, i) => ({
           id: `aloc-${Date.now()}-${i}-${Math.random().toString(36).slice(2, 6)}`,
           processo_id: processoId,

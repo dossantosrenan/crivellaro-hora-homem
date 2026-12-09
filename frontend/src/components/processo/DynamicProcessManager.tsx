@@ -34,6 +34,8 @@ import { FUNCAO_PADRAO, GALPOES, galpaoValido, rotuloComFuncao } from '../../fea
 import { FuncaoSelect } from '../../features/funcoes/FuncaoSelect';
 import { temErros, validarNovoProcesso } from '../../features/validacao-processo/validarNovoProcesso';
 import { RuaOverviewDrawer } from '../../features/patio-overview/RuaOverviewDrawer';
+import { useColaboradoresCadastrados } from '../../features/colaboradores/ColaboradoresSugestoes';
+import { nomeDoCadastro } from '../../features/colaboradores/identidadeColaborador';
 import { normalizarRua } from '../../features/ruas/ruas';
 import { OUTRO_CLIENTE, clientesConhecidos, resolverCliente } from '../../features/clientes/clientes';
 import { LISTA_COLABORADORES_ID } from '../../features/colaboradores/ColaboradoresSugestoes';
@@ -95,6 +97,7 @@ export const DynamicProcessManager: React.FC<{ galpao?: string; perfil?: string 
     finalizeProcesso,
     definirGalpao,
   } = useProcessSessions();
+  const nomesCadastrados = useColaboradoresCadastrados().map(c => c.nome);
 
   // Form state for new process
   const [numeroProcesso, setNumeroProcesso] = useState('');
@@ -222,7 +225,8 @@ export const DynamicProcessManager: React.FC<{ galpao?: string; perfil?: string 
 
   const handleAddOperator = () => {
     if (!selectedProcesso || !novoOperador.trim()) return;
-    const nome = rotuloComFuncao(novoOperador, novaFuncao);
+    // Grafia do cadastro (aba Colaboradores) para não criar a mesma pessoa duas vezes.
+    const nome = rotuloComFuncao(nomeDoCadastro(novoOperador, nomesCadastrados) ?? novoOperador, novaFuncao);
     const existing = findActiveAllocation(nome);
     if (existing) {
       setTransferPrompt({

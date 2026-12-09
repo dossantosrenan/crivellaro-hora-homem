@@ -26,3 +26,15 @@ test('rua em dois dias: ontem Paulo, hoje Paulo volta e Renan entra', () => {
   assert.equal(hoje.pessoas[1].paradas[0].fimMs, null);
   assert.equal(hoje.fimMs, null);
 });
+
+test('volta no dia seguinte mostra quando parou antes; grafia diferente é a mesma pessoa', () => {
+  const dias = agruparPorDia([
+    { operador_nome: 'Paulo Fidélis', data_hora_inicio: t(8, 12, 30), data_hora_fim: t(8, 16, 11), status: 'PAUSADO', motivo_parada: 'Fim do expediente' },
+    { operador_nome: 'paulo fidelis', data_hora_inicio: t(9, 7, 0), data_hora_fim: null, status: 'ATIVO' },
+  ], new Date(2026, 11, 9, 8, 0).getTime());
+  assert.equal(dias[0].pessoas[0].retornoDe, null);
+  assert.equal(dias[1].pessoas[0].retornoDe!.paradaMs, new Date(t(8, 16, 11)).getTime());
+  assert.equal(dias[1].pessoas[0].retornoDe!.motivo, 'Fim do expediente');
+  // No dia 1 ele não fica "em pausa" para sempre: a parada fecha no retorno do dia seguinte.
+  assert.equal(dias[0].pessoas[0].situacao, 'SAIU');
+});

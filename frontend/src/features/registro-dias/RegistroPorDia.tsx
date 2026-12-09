@@ -5,7 +5,10 @@
  */
 import React, { useMemo } from 'react';
 import { CalendarDays, LogIn, LogOut, PauseCircle, PlayCircle } from 'lucide-react';
-import { agruparPorDia, formatarDia, horaSeg, SessaoDia } from './registroDias';
+import { agruparPorDia, dataHoraSeg, diaLocal, formatarDia, horaSeg, SessaoDia } from './registroDias';
+
+/** Hora; com a data na frente quando não é o dia de referência. */
+const horaOuData = (ms: number, dia: string) => (diaLocal(ms) === dia ? horaSeg(ms) : dataHoraSeg(ms));
 
 const hm = (m: number) => `${Math.floor(m / 60)}h ${String(Math.round(m % 60)).padStart(2, '0')}m`;
 
@@ -55,7 +58,10 @@ export const RegistroPorDia: React.FC<{
                   <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]">
                     <span className="inline-flex items-center gap-1 text-emerald-300"><LogIn className="h-3.5 w-3.5" /> entrou {horaSeg(p.entradaMs)}</span>
                     {p.situacao === 'SAIU' && p.saidaMs !== null && (
-                      <span className="inline-flex items-center gap-1 text-slate-300"><LogOut className="h-3.5 w-3.5" /> saiu {horaSeg(p.saidaMs)}</span>
+                      <span className="inline-flex items-center gap-1 text-slate-300">
+                        <LogOut className="h-3.5 w-3.5" /> saiu {horaOuData(p.saidaMs, d.dia)}
+                        {p.trechos[p.trechos.length - 1]?.motivo && <> ({p.trechos[p.trechos.length - 1].motivo})</>}
+                      </span>
                     )}
                     {p.situacao === 'TRABALHANDO' && (
                       <span className="inline-flex items-center gap-1 font-black text-emerald-300"><PlayCircle className="h-3.5 w-3.5" /> trabalhando</span>
@@ -66,11 +72,16 @@ export const RegistroPorDia: React.FC<{
                     <span className="font-mono text-emerald-200">{hm(p.minutos)}</span>
                   </span>
                 </div>
+                {p.retornoDe && (
+                  <div className="mt-1 text-[11px] text-sky-300">
+                    ↩ Continuação: parou em {dataHoraSeg(p.retornoDe.paradaMs)} ({p.retornoDe.motivo}) e voltou em {dataHoraSeg(p.entradaMs)}
+                  </div>
+                )}
                 {p.paradas.length > 0 && (
                   <ul className="mt-1 space-y-0.5 pl-1 text-[11px] text-amber-200/90">
                     {p.paradas.map((pa, k) => (
                       <li key={k}>
-                        ⏸ {horaSeg(pa.inicioMs)} – {pa.fimMs ? horaSeg(pa.fimMs) : 'agora'} • {pa.motivo}
+                        ⏸ parou {horaOuData(pa.inicioMs, d.dia)} – {pa.fimMs ? <>voltou {horaOuData(pa.fimMs, d.dia)}</> : 'ainda parado'} • {pa.motivo}
                         {pa.fimMs && <span className="text-slate-400"> ({hm((pa.fimMs - pa.inicioMs) / 60000)})</span>}
                       </li>
                     ))}
