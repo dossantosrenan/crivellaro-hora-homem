@@ -31,10 +31,13 @@ interface Props {
   alocacoes: AlocacaoOperador[];
   onAplicar: (ajustes: { alocacaoId: string; descontoMin: number }[]) => void;
   className?: string;
+  /** Muda de valor (ex.: Date.now()) para abrir a janela sem tocar no botão. */
+  abrirAgora?: number;
 }
 
-export const LancarAlmocoEquipe: React.FC<Props> = ({ rua, alocacoes, onAplicar, className = '' }) => {
+export const LancarAlmocoEquipe: React.FC<Props> = ({ rua, alocacoes, onAplicar, className = '', abrirAgora }) => {
   const [aberto, setAberto] = useState(false);
+  useEffect(() => { if (abrirAgora) setAberto(true); }, [abrirAgora]);
   return (
     <>
       <button

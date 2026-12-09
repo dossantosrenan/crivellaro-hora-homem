@@ -36,6 +36,7 @@ import {
 } from './lancamentoManualEngine';
 import { EVENTO_PROCESSO_LANCADO } from '../../hooks/useProcessSessions';
 import { FichaManualModal } from './FichaManualModal';
+import type { AcaoInteligente } from '../botoes-inteligentes/BarraInteligente';
 import { FotosManual, guardarImagemManual } from './FotosManual';
 
 const API_RASCUNHOS = '/operations/lancamento-manual/rascunhos';
@@ -73,9 +74,12 @@ function gravar(r: Rascunhos) {
 const campo = 'w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-2 text-xs text-white outline-none focus:border-amber-400';
 const rotulo = 'mb-1 block text-[10px] font-bold uppercase tracking-wide text-slate-400';
 
-export const LancamentoManual: React.FC<{ galpaoPadrao?: string }> = ({ galpaoPadrao }) => {
+export const LancamentoManual: React.FC<{ galpaoPadrao?: string; perfil?: string }> = ({ galpaoPadrao, perfil }) => {
+  const master = perfil === 'Master';
   const [rascunhos, setRascunhos] = useState<Rascunhos>(ler);
   const [aberto, setAberto] = useState<SlotManual | null>(null);
+  /** Botão inteligente tocado na ficha: o editor abre e já executa. */
+  const [acaoInicial, setAcaoInicial] = useState<AcaoInteligente | null>(null);
   /** Posição cuja ficha (somente leitura) está aberta. */
   const [ficha, setFicha] = useState<SlotManual | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
@@ -145,7 +149,8 @@ export const LancamentoManual: React.FC<{ galpaoPadrao?: string }> = ({ galpaoPa
     api.del(`${API_RASCUNHOS}/${slot}`).catch(() => undefined);
   };
 
-  const abrir = (slot: SlotManual) => {
+  const abrir = (slot: SlotManual, acao: AcaoInteligente | null = null) => {
+    setAcaoInicial(acao);
     if (!rascunhos[slot]) {
       const g = /G[1-4]/i.exec(galpaoPadrao ?? '')?.[0]?.toUpperCase() ?? '';
       salvar(slot, { ...rascunhoVazio(slot, hojeISO()), galpao: g });
@@ -231,6 +236,12 @@ export const LancamentoManual: React.FC<{ galpaoPadrao?: string }> = ({ galpaoPa
           rascunho={rascunhos[ficha]!}
           onFechar={() => setFicha(null)}
           onAbrir={() => { const s = ficha; setFicha(null); abrir(s); }}
+          master={master}
+          onAcao={acao => {
+            const s = ficha;
+            setFicha(null);
+            if (acao !== 'fechar') abrir(s, acao);
+          }}
         />
       )}
 
@@ -241,6 +252,7 @@ export const LancamentoManual: React.FC<{ galpaoPadrao?: string }> = ({ galpaoPa
           onFechar={fecharEditor}
           onLimpar={() => { limpar(aberto); fechar(); }}
           onLancado={msg => { salvar(aberto, null); fechar(); setAviso(msg); }}
+          acaoInicial={acaoInicial}
         />
       )}
     </section>
@@ -253,7 +265,9 @@ const EditorManual: React.FC<{
   onFechar: () => void;
   onLimpar: () => void;
   onLancado: (msg: string) => void;
-}> = ({ rascunho: r, onChange, onFechar, onLimpar, onLancado }) => {
+  /** Botão inteligente tocado na ficha antes de abrir o editor (executa ao abrir). */
+  acaoInicial?: AcaoInteligente | null;
+}> = ({ rascunho: r, onChange, onFechar, onLimpar, onLancado, acaoInicial }) => {
   const [enviando, setEnviando] = useState(false);
   const [erroEnvio, setErroEnvio] = useState<string | null>(null);
   const [confirmaLimpar, setConfirmaLimpar] = useState(false);
@@ -302,6 +316,8 @@ const EditorManual: React.FC<{
   const [aviso, setAviso] = useState<string | null>(null);
   const [agora, setAgora] = useState(Date.now());
   const topoDadosRef = useRef<HTMLDivElement>(null);
+  const equipeRef = useRef<HTMLDivElement>(null);
+  const conferenciaRef = useRef<HTMLDivElement>(null);
   const fotosRef = useRef<HTMLDivElement>(null);
 
   // Relógio da barra (Execução).
@@ -365,9 +381,42 @@ const EditorManual: React.FC<{
     setAviso(`${c.nome || 'Colaborador'}: nova linha para ${diaBR(hojeISO())}. Informe a hora de entrada de hoje (saída vazia = ainda trabalhando).`);
   };
 
+  /** Equipe com hora de início — sem isso não dá para pausar nem lançar almoço. */
+  const temEquipeComInicio = r.colaboradores.some(c => /^\d{1,2}:\d{2}$/.test(c.inicio));
+  const faltaEquipe = (acao: string) => {
+    setAviso(r.colaboradores.length === 0
+      ? `Para ${acao}, primeiro adicione um colaborador (seção 2) com o horário de início.`
+      : `Para ${acao}, informe o horário de início de pelo menos um colaborador (seção 2).`);
+    equipeRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
+  /** Botões inteligentes: nunca ficam mortos — quando falta algo, explicam o que é. */
+  const executar = (acao: AcaoInteligente) => {
+    switch (acao) {
+      case 'foto': setCameraAberta(true); break;
+      case 'pausar': if (temEquipeComInicio) setAcao('pausa'); else faltaEquipe('pausar a operação'); break;
+      case 'retomar': retomar(); break;
+      case 'almoco': if (temEquipeComInicio) setAcao('almoco'); else faltaEquipe('lançar o almoço'); break;
+      case 'editarTudo':
+        if (r.colaboradores.length > 0) setAcao('editarTudo');
+        else faltaEquipe('editar a equipe toda');
+        break;
+      case 'excluir': setConfirmaLimpar(true); break;
+      case 'finalizar': void lancar(); break;
+      case 'editar': irParaDados(); break;
+      case 'fechar': onFechar(); break;
+    }
+  };
+
   const lancar = async () => {
+    if (enviando) return;
+    if (fotosEnviando > 0) { setAviso('Espere as fotos terminarem de enviar para finalizar.'); return; }
     const resultado = montarLancamento(r);
-    if (!resultado.processo) return;
+    if (!resultado.processo) {
+      setAviso(`Ainda não dá para finalizar: falta completar ${resultado.erros.length} item(ns). Veja a lista em "4. Conferência".`);
+      conferenciaRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      return;
+    }
     setEnviando(true);
     setErroEnvio(null);
     try {
@@ -402,6 +451,16 @@ const EditorManual: React.FC<{
     }
   };
 
+  // Ação escolhida na ficha: roda uma vez quando o editor abre.
+  const acaoInicialFeita = useRef(false);
+  useEffect(() => {
+    if (!acaoInicial || acaoInicialFeita.current) return;
+    acaoInicialFeita.current = true;
+    const t = window.setTimeout(() => executar(acaoInicial), 150);
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [acaoInicial]);
+
   return (
     <div className="fixed inset-0 z-[75] flex items-start justify-center overflow-y-auto bg-black/80 p-3 backdrop-blur-sm sm:p-6">
       <div className="w-full max-w-5xl rounded-2xl border border-amber-500/40 bg-slate-950 text-white shadow-2xl">
@@ -428,7 +487,7 @@ const EditorManual: React.FC<{
             <div className="flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-xs font-bold text-emerald-300">
               <Clock className="h-4 w-4" /> Execução: {hm(execucaoMin)}
             </div>
-            <BotaoBarra cor="bg-sky-600 hover:bg-sky-500" onClick={() => setCameraAberta(true)}>
+            <BotaoBarra cor="bg-sky-600 hover:bg-sky-500" onClick={() => executar('foto')}>
               <Camera className="h-4 w-4" /> Tirar Foto (Câmera)
             </BotaoBarra>
             {fotos.length > 0 && (
@@ -441,21 +500,21 @@ const EditorManual: React.FC<{
                 <Play className="h-4 w-4" /> Retomar Operação
               </BotaoBarra>
             ) : (
-              <BotaoBarra cor="bg-amber-500 hover:bg-amber-400 text-slate-950" onClick={() => setAcao('pausa')} disabled={r.colaboradores.length === 0}>
+              <BotaoBarra cor="bg-amber-500 hover:bg-amber-400 text-slate-950" onClick={() => executar('pausar')}>
                 <PauseCircle className="h-4 w-4" /> Pausar Operação
               </BotaoBarra>
             )}
-            <BotaoBarra cor="bg-orange-600 hover:bg-orange-500" onClick={() => setAcao('almoco')} disabled={r.colaboradores.length === 0}>
+            <BotaoBarra cor="bg-orange-600 hover:bg-orange-500" onClick={() => executar('almoco')}>
               <UtensilsCrossed className="h-4 w-4" /> Lançar Almoço
             </BotaoBarra>
-            <BotaoBarra cor="bg-violet-600 hover:bg-violet-500" onClick={() => setAcao('editarTudo')} disabled={r.colaboradores.length === 0}>
+            <BotaoBarra cor="bg-violet-600 hover:bg-violet-500" onClick={() => executar('editarTudo')}>
               <Pencil className="h-4 w-4" /> Editar Tudo
             </BotaoBarra>
             <BotaoBarra cor="bg-rose-600 hover:bg-rose-500" onClick={() => setConfirmaLimpar(true)}>
               <Trash2 className="h-4 w-4" /> Excluir
             </BotaoBarra>
-            <BotaoBarra cor="bg-emerald-700 hover:bg-emerald-600" onClick={lancar} disabled={previa.erros.length > 0 || enviando || fotosEnviando > 0}
-              title={previa.erros.length > 0 ? 'Complete os dados (veja a Conferência) para finalizar.' : 'Lança o processo'}>
+            <BotaoBarra cor={`bg-emerald-700 hover:bg-emerald-600 ${previa.erros.length > 0 ? 'opacity-70' : ''}`} onClick={() => executar('finalizar')}
+              title={previa.erros.length > 0 ? 'Falta completar dados — toque para ver o que falta.' : 'Lança o processo'}>
               {enviando ? <Loader2 className="h-4 w-4 animate-spin" /> : <Flag className="h-4 w-4" />}
               {previa.processo && previa.processo.status !== 'FINALIZADO' ? 'Lançar (rua continua aberta)' : 'Finalizar Rua'}
             </BotaoBarra>
@@ -538,7 +597,7 @@ const EditorManual: React.FC<{
           </div>
 
           {/* Colaboradores */}
-          <div>
+          <div ref={equipeRef} className="scroll-mt-48">
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
               <h4 className="text-[11px] font-black uppercase tracking-wide text-amber-300">2. Colaboradores, horários e paradas</h4>
               <button type="button" onClick={() => adicionarColaborador()}
@@ -673,7 +732,7 @@ const EditorManual: React.FC<{
 
           {/* Conferência */}
           <div>
-            <h4 className="mb-2 text-[11px] font-black uppercase tracking-wide text-amber-300">4. Conferência</h4>
+            <h4 ref={conferenciaRef} className="mb-2 scroll-mt-48 text-[11px] font-black uppercase tracking-wide text-amber-300">4. Conferência</h4>
             {previa.erros.length > 0 ? (
               <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 p-3 text-xs text-rose-100">
                 <div className="mb-1 flex items-center gap-1.5 font-black"><AlertTriangle className="h-4 w-4" /> Falta completar para lançar:</div>
@@ -716,8 +775,8 @@ const EditorManual: React.FC<{
             <button type="button" onClick={onFechar} className="rounded-lg bg-slate-800 px-4 py-2 text-xs font-bold text-slate-200">
               Fechar (continua salvo)
             </button>
-            <button type="button" onClick={lancar} disabled={previa.erros.length > 0 || enviando || fotosEnviando > 0}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-amber-500 px-4 py-2 text-xs font-black text-slate-950 hover:bg-amber-400 disabled:cursor-not-allowed disabled:opacity-40">
+            <button type="button" onClick={() => executar('finalizar')} disabled={enviando}
+              className={`inline-flex items-center gap-1.5 rounded-lg bg-amber-500 px-4 py-2 text-xs font-black text-slate-950 hover:bg-amber-400 disabled:cursor-not-allowed disabled:opacity-40 ${previa.erros.length > 0 ? 'opacity-70' : ''}`}>
               {enviando ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
               {previa.processo && previa.processo.status !== 'FINALIZADO' ? 'Lançar e continuar na rua' : 'Finalizar e lançar'}
             </button>

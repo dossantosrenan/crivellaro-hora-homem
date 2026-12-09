@@ -3,7 +3,7 @@
  * mostrado só para o Master. Apaga no servidor (rota Master já existente, com
  * auditoria e lápide) e depois avisa o pai para tirar o processo da tela.
  */
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Trash2 } from 'lucide-react';
 import { api } from '../../api/client';
 
@@ -12,9 +12,11 @@ interface Props {
   numeroProcesso: string;
   rua: string;
   onExcluido: () => void;
+  /** Muda de valor (ex.: Date.now()) para pedir a exclusão sem tocar no botão. */
+  abrirAgora?: number;
 }
 
-export const ExcluirProcessoButton: React.FC<Props> = ({ processoId, numeroProcesso, rua, onExcluido }) => {
+export const ExcluirProcessoButton: React.FC<Props> = ({ processoId, numeroProcesso, rua, onExcluido, abrirAgora }) => {
   const [excluindo, setExcluindo] = useState(false);
 
   const excluir = async () => {
@@ -35,6 +37,13 @@ export const ExcluirProcessoButton: React.FC<Props> = ({ processoId, numeroProce
       setExcluindo(false);
     }
   };
+
+  useEffect(() => {
+    if (!abrirAgora) return;
+    const t = window.setTimeout(() => void excluir(), 200);
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [abrirAgora]);
 
   return (
     <button

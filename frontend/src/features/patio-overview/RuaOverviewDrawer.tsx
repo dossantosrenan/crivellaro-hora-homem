@@ -35,6 +35,7 @@ import { PauseReasonModal } from './PauseReasonModal';
 import { FinalizarRuaButton } from '../finalizar-rua/FinalizarRuaButton';
 import { LancarAlmocoEquipe } from '../almoco-equipe/LancarAlmocoEquipe';
 import { ExcluirProcessoButton } from '../excluir-processo/ExcluirProcessoButton';
+import type { AcaoInteligente } from '../botoes-inteligentes/BarraInteligente';
 import { EVIDENCE_CATEGORIES, EvidenceCategory, LiveCameraModal } from './LiveCameraModal';
 import { LISTA_COLABORADORES_ID } from '../colaboradores/ColaboradoresSugestoes';
 
@@ -77,6 +78,8 @@ interface RuaOverviewDrawerProps {
   onAbrirEdicaoCompleta?: () => void;
   /** Opcional: grava o peso alterado na barra "Alterar / Editar". */
   onEditarPeso?: (pesoKg: number) => void;
+  /** Botão inteligente tocado na ficha "Dados do processo": a tela abre e já executa. */
+  acaoInicial?: { acao: AcaoInteligente; em: number } | null;
 }
 
 const EVIDENCE_DB_NAME = 'crivellaro-operational-evidence';
@@ -249,6 +252,7 @@ export const RuaOverviewDrawer: React.FC<RuaOverviewDrawerProps> = ({
   acoesMaster,
   onAbrirEdicaoCompleta,
   onEditarPeso,
+  acaoInicial,
 }) => {
   const [nowMs, setNowMs] = useState(Date.now());
   const nomesCadastrados = useColaboradoresCadastrados().map(c => c.nome);
@@ -265,6 +269,29 @@ export const RuaOverviewDrawer: React.FC<RuaOverviewDrawerProps> = ({
   const [editedCollaboratorName, setEditedCollaboratorName] = useState('');
   const [collaboratorError, setCollaboratorError] = useState<string | null>(null);
   const photoOwnerKey = processo ? `processo:${processo.id}` : `rua:${rua}`;
+  // Pedidos vindos da ficha para abrir as janelas de Almoço, Excluir e Finalizar.
+  const [abrirAlmoco, setAbrirAlmoco] = useState(0);
+  const [abrirExcluir, setAbrirExcluir] = useState(0);
+  const [abrirFinalizar, setAbrirFinalizar] = useState(0);
+
+  useEffect(() => {
+    if (!acaoInicial || !isOpen) return;
+    const t = window.setTimeout(() => {
+      switch (acaoInicial.acao) {
+        case 'foto': setCameraOpen(true); break;
+        case 'pausar': if (processo && processo.status !== 'PAUSADO') setPauseTarget({ id: null, nome: `Equipe da Rua ${rua}` }); break;
+        case 'retomar': if (processo?.status === 'PAUSADO') onResumeOperation(); break;
+        case 'almoco': setAbrirAlmoco(acaoInicial.em); break;
+        case 'editarTudo': if (onAbrirEdicaoCompleta && processo) onAbrirEdicaoCompleta(); else setIsEditing(true); break;
+        case 'excluir': setAbrirExcluir(acaoInicial.em); break;
+        case 'finalizar': setAbrirFinalizar(acaoInicial.em); break;
+        case 'editar': setIsEditing(true); break;
+        default: break;
+      }
+    }, 150);
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [acaoInicial?.em, isOpen]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -631,7 +658,7 @@ export const RuaOverviewDrawer: React.FC<RuaOverviewDrawerProps> = ({
                 </button>
               )}
               {onLancarAlmoco && (
-                <LancarAlmocoEquipe rua={rua} alocacoes={alocacoes} onAplicar={onLancarAlmoco} />
+                <LancarAlmocoEquipe rua={rua} alocacoes={alocacoes} onAplicar={onLancarAlmoco} abrirAgora={abrirAlmoco} />
               )}
               {acoesMaster}
               {onProcessoExcluido && (
@@ -640,6 +667,7 @@ export const RuaOverviewDrawer: React.FC<RuaOverviewDrawerProps> = ({
                   numeroProcesso={processo.numero_processo}
                   rua={rua}
                   onExcluido={onProcessoExcluido}
+                  abrirAgora={abrirExcluir}
                 />
               )}
               <FinalizarRuaButton
@@ -647,6 +675,7 @@ export const RuaOverviewDrawer: React.FC<RuaOverviewDrawerProps> = ({
                 alocacoes={alocacoes}
                 galpao={galpao}
                 onConfirm={pesoKg => onFinalizeProcess(pesoKg)}
+                abrirAgora={abrirFinalizar}
               />
             </>
           )}
