@@ -1,7 +1,7 @@
 /**
  * Monte & Umidade — registro de processos e pesagem para auditoria.
  *
- *   GET    /api/operations/monte-umidade?mes=AAAA-MM  → registros do mês (padrão: mês atual)
+ *   GET    /api/operations/monte-umidade?mes=AAAA-MM&tipo=MONTE|UMIDADE → registros do mês (padrão: mês atual)
  *   POST   /api/operations/monte-umidade              → novo registro (qualquer perfil logado)
  *   PUT    /api/operations/monte-umidade/:id          → edita (Master: qualquer registro;
  *                                                       demais: só os que ele mesmo lançou)
@@ -23,7 +23,11 @@ const ENTIDADE = 'MonteUmidade';
 const iso = z.string().datetime();
 const nomeOpcional = z.string().trim().max(160).nullable().optional().transform(v => (v ? v : null));
 
+const TIPOS = ['MONTE', 'UMIDADE'] as const;
+
 const registroSchema = z.object({
+  /** Processo: Monte ou Umidade (cada um tem a sua aba). */
+  tipo: z.enum(TIPOS).default('MONTE'),
   cliente: z.string().trim().min(2, 'Informe o cliente.').max(160),
   numeroProcesso: z.string().trim().min(1, 'Informe o nº do processo.').max(100),
   cacamba: z.string().trim().min(1, 'Informe a caçamba.').max(100),
@@ -72,6 +76,7 @@ function listaOperadores(r: Registro): string[] {
 }
 
 const dados = (r: Registro) => ({
+  tipo: r.tipo,
   cliente: r.cliente,
   numeroProcesso: r.numeroProcesso,
   cacamba: r.cacamba,
@@ -101,7 +106,10 @@ function intervaloDoMes(mes?: unknown): { de: Date; ate: Date } {
 router.get('/', seguro(async (req, res) => {
   const { de, ate } = intervaloDoMes(req.query.mes);
   const registros = await prisma.monteUmidade.findMany({
-    where: { inicio: { gte: de, lt: ate } },
+    where: {
+      inicio: { gte: de, lt: ate },
+      ...(TIPOS.includes(req.query.tipo as (typeof TIPOS)[number]) ? { tipo: String(req.query.tipo) } : {}),
+    },
     orderBy: [{ inicio: 'asc' }, { createdAt: 'asc' }],
     take: 2000,
   });

@@ -1,5 +1,6 @@
 /**
- * <MonteUmidade /> — aba "Monte & Umidade" do Iniciar Processo.
+ * <MonteUmidade tipo="MONTE" | "UMIDADE" /> — abas "Monte" e "Umidade" do Iniciar Processo
+ * (o mesmo formulário para os dois; cada um tem os seus registros).
  *
  * Registro de processos e pesagem para auditoria (mesmas colunas da planilha
  * "Separação Auditoria"): cliente, processo, caçamba, material, peso, rua,
@@ -11,7 +12,7 @@
  */
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import * as XLSX from 'xlsx';
-import { Droplets, Download, Loader2, Pencil, RefreshCw, Save, Scale, Trash2, UserPlus, X } from 'lucide-react';
+import { Droplets, Download, Mountain, Loader2, Pencil, RefreshCw, Save, Scale, Trash2, UserPlus, X } from 'lucide-react';
 import { api } from '../../api/client';
 import { useTodosClientes } from '../clientes/useClientesCadastrados';
 import { MATERIAIS_MONTE } from './materiaisMonte';
@@ -23,9 +24,8 @@ import {
 } from './monteUmidadeEngine';
 
 const API = '/operations/monte-umidade';
-const LISTA_CLIENTES = 'monte-umidade-clientes';
-const LISTA_MATERIAIS = 'monte-umidade-materiais';
-const LISTA_RUAS = 'monte-umidade-ruas';
+export type TipoMonteUmidade = 'MONTE' | 'UMIDADE';
+const TITULO: Record<TipoMonteUmidade, string> = { MONTE: 'Monte', UMIDADE: 'Umidade' };
 
 const campo = 'w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-2 text-xs text-white outline-none focus:border-cyan-400';
 const rotulo = 'mb-1 block text-[10px] font-bold uppercase tracking-wide text-slate-400';
@@ -44,12 +44,14 @@ const pct = (n: number) => `${(n * 100).toLocaleString('pt-BR', { maximumFractio
 const comSegundos = (h: string) => (h.length === 5 ? `${h}:00` : h);
 
 interface Formulario {
+  tipo: TipoMonteUmidade;
   cliente: string; numeroProcesso: string; cacamba: string; material: string; pesoKg: string; rua: string; molhado: boolean;
   operadores: string[]; dataInicio: string; horaInicio: string; dataFim: string; horaFim: string;
   almocoMin: string; galpao: string; observacao: string;
 }
 
-const vazio = (galpao?: string): Formulario => ({
+const vazio = (tipo: TipoMonteUmidade, galpao?: string): Formulario => ({
+  tipo,
   cliente: '', numeroProcesso: '', cacamba: '', material: 'PAPELÃO', pesoKg: '', rua: '', molhado: false,
   operadores: [''], dataInicio: hojeISO(), horaInicio: agoraHMS(), dataFim: '', horaFim: '',
   almocoMin: '0', galpao: galpao && (GALPOES as readonly string[]).includes(galpao) ? galpao : '', observacao: '',
@@ -57,6 +59,7 @@ const vazio = (galpao?: string): Formulario => ({
 
 function paraFormulario(r: RegistroMonteUmidade): Formulario {
   return {
+    tipo: r.tipo === 'UMIDADE' ? 'UMIDADE' : 'MONTE',
     cliente: r.cliente, numeroProcesso: r.numeroProcesso, cacamba: r.cacamba, material: r.material, pesoKg: String(r.pesoKg),
     rua: r.rua, molhado: r.molhado, operadores: operadoresDe(r).length ? operadoresDe(r) : [''],
     dataInicio: diaLocal(r.inicio), horaInicio: horaLocal(r.inicio),
@@ -85,7 +88,7 @@ function montarCorpo(f: Formulario): { corpo?: Record<string, unknown>; erro?: s
   if (!Number.isFinite(almoco) || almoco < 0) return { erro: 'Almoço inválido (em minutos).' };
   return {
     corpo: {
-      cliente: f.cliente.trim().toUpperCase(), numeroProcesso: f.numeroProcesso.trim(), cacamba: f.cacamba.trim(),
+      tipo: f.tipo, cliente: f.cliente.trim().toUpperCase(), numeroProcesso: f.numeroProcesso.trim(), cacamba: f.cacamba.trim(),
       material: f.material.trim().toUpperCase(), pesoKg: peso, rua: f.rua.trim(), molhado: f.molhado,
       operadores: f.operadores.map(n => n.replace(/\s+/g, ' ').trim()).filter(Boolean),
       inicio: inicio.toISOString(), fim: fim ? fim.toISOString() : null, almocoMin: almoco,
@@ -94,16 +97,21 @@ function montarCorpo(f: Formulario): { corpo?: Record<string, unknown>; erro?: s
   };
 }
 
-interface Props { usuario: string; perfil: string; galpaoPadrao?: string; }
+interface Props { tipo: TipoMonteUmidade; usuario: string; perfil: string; galpaoPadrao?: string; }
 
-export const MonteUmidade: React.FC<Props> = ({ usuario, perfil, galpaoPadrao }) => {
+export const MonteUmidade: React.FC<Props> = ({ tipo, usuario, perfil, galpaoPadrao }) => {
+  const titulo = TITULO[tipo];
+  const LISTA_CLIENTES = `${tipo}-clientes`;
+  const LISTA_MATERIAIS = `${tipo}-materiais`;
+  const LISTA_RUAS = `${tipo}-ruas`;
+  const Icone = tipo === 'MONTE' ? Mountain : Droplets;
   const master = perfil === 'Master';
   const clientes = useTodosClientes();
   const [mes, setMes] = useState(mesAtual);
   const [registros, setRegistros] = useState<RegistroMonteUmidade[]>([]);
   const [carregando, setCarregando] = useState(true);
   const [erroLista, setErroLista] = useState<string | null>(null);
-  const [form, setForm] = useState<Formulario>(() => vazio(galpaoPadrao));
+  const [form, setForm] = useState<Formulario>(() => vazio(tipo, galpaoPadrao));
   const [editando, setEditando] = useState<string | null>(null);
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
@@ -112,7 +120,7 @@ export const MonteUmidade: React.FC<Props> = ({ usuario, perfil, galpaoPadrao })
   const carregar = useCallback(async () => {
     setCarregando(true);
     try {
-      const lista = await api.get<RegistroMonteUmidade[]>(`${API}?mes=${mes}`);
+      const lista = await api.get<RegistroMonteUmidade[]>(`${API}?mes=${mes}&tipo=${tipo}`);
       setRegistros(lista.filter(r => mesLocal(r.inicio) === mes));
       setErroLista(null);
     } catch (e) {
@@ -120,14 +128,14 @@ export const MonteUmidade: React.FC<Props> = ({ usuario, perfil, galpaoPadrao })
     } finally {
       setCarregando(false);
     }
-  }, [mes]);
+  }, [mes, tipo]);
 
   useEffect(() => { carregar(); }, [carregar]);
 
   const set = <K extends keyof Formulario>(k: K, v: Formulario[K]) => setForm(f => ({ ...f, [k]: v }));
   const podeEditar = (r: RegistroMonteUmidade) => master || r.criadoPor === usuario;
 
-  const cancelar = () => { setEditando(null); setForm(vazio(galpaoPadrao)); setErro(null); };
+  const cancelar = () => { setEditando(null); setForm(vazio(tipo, galpaoPadrao)); setErro(null); };
 
   const salvar = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -137,7 +145,9 @@ export const MonteUmidade: React.FC<Props> = ({ usuario, perfil, galpaoPadrao })
     try {
       if (editando) await api.put(`${API}/${editando}`, corpo);
       else await api.post(API, corpo);
-      setAviso(editando ? 'Registro atualizado.' : 'Registro lançado.');
+      setAviso(editando
+        ? (corpo.tipo !== tipo ? `Registro movido para ${TITULO[corpo.tipo as TipoMonteUmidade]}.` : 'Registro atualizado.')
+        : 'Registro lançado.');
       window.setTimeout(() => setAviso(null), 4000);
       cancelar();
       await carregar();
@@ -190,7 +200,7 @@ export const MonteUmidade: React.FC<Props> = ({ usuario, perfil, galpaoPadrao })
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(linhas), 'Separação Auditoria');
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(resumo(porCliente, 'Cliente')), 'Resumo por Cliente');
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(resumo(porMaterial, 'Material')), 'Resumo por Material');
-    XLSX.writeFile(wb, `Monte_e_Umidade_${mes}.xlsx`);
+    XLSX.writeFile(wb, `${titulo}_${mes}.xlsx`);
   };
 
   const cartoes = [
@@ -210,10 +220,10 @@ export const MonteUmidade: React.FC<Props> = ({ usuario, perfil, galpaoPadrao })
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <h2 className="flex items-center gap-2 text-base font-black">
-            <Droplets className="h-5 w-5 text-cyan-400" /> Monte &amp; Umidade
+            <Icone className="h-5 w-5 text-cyan-400" /> {titulo}
           </h2>
           <p className="text-xs text-slate-400">
-            Separação para auditoria: registro de processos e pesagem. Informe os dados da caçamba, se o material está molhado,
+            {titulo}: registro de processos e pesagem para auditoria. Informe os dados da caçamba, se o material está molhado,
             os operadores e os horários. O tempo líquido desconta o almoço; a hora-homem é o tempo líquido vezes o número de operadores.
           </p>
         </div>
@@ -230,6 +240,20 @@ export const MonteUmidade: React.FC<Props> = ({ usuario, perfil, galpaoPadrao })
         </div>
 
         <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+          {editando && (
+            <div className="col-span-2 md:col-span-4">
+              <label className={rotulo}>Processo (mude para mover o registro de aba)</label>
+              <div className="grid grid-cols-2 gap-1 md:w-1/2">
+                {(['MONTE', 'UMIDADE'] as TipoMonteUmidade[]).map(t => (
+                  <button key={t} type="button" onClick={() => set('tipo', t)}
+                    className={`rounded-lg border px-2 py-2 text-xs font-bold ${form.tipo === t
+                      ? 'border-cyan-400 bg-cyan-500/20 text-cyan-200' : 'border-slate-700 bg-slate-950 text-slate-400'}`}>
+                    {TITULO[t]}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
           <div className="col-span-2">
             <label className={rotulo}>Cliente</label>
             <input list={LISTA_CLIENTES} value={form.cliente} onChange={e => set('cliente', e.target.value)} placeholder="Ex: UNILEVER VINHEDO" className={campo} />

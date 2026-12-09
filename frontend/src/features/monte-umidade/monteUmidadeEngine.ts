@@ -4,6 +4,7 @@
  */
 export interface RegistroMonteUmidade {
   id: string;
+  tipo?: 'MONTE' | 'UMIDADE';
   cliente: string;
   numeroProcesso: string;
   cacamba: string;

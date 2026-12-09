@@ -73,7 +73,8 @@ export function App() {
                 conteudo={{
                   ruas: <DynamicProcessManager galpao={session.galpao} perfil={session.perfil} />,
                   manual: <LancamentoManual galpaoPadrao={session.galpao} />,
-                  monte_umidade: <MonteUmidade usuario={session.usuario} perfil={session.perfil} galpaoPadrao={session.galpao} />,
+                  monte: <MonteUmidade tipo="MONTE" usuario={session.usuario} perfil={session.perfil} galpaoPadrao={session.galpao} />,
+                  umidade: <MonteUmidade tipo="UMIDADE" usuario={session.usuario} perfil={session.perfil} galpaoPadrao={session.galpao} />,
                   cadastros: <CadastrosRapidos perfil={session.perfil} />,
                 }}
               />
