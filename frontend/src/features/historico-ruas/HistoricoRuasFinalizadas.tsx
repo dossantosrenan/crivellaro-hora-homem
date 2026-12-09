@@ -1,16 +1,22 @@
 /**
  * <HistoricoRuasFinalizadas /> — histórico oficial de ruas finalizadas.
  * Lê o banco central (GET /api/operations): o mesmo em todos os aparelhos e
- * já com as correções feitas pelo Master. Somente leitura.
+ * já com as correções feitas pelo Master.
+ *
+ * Uma lista só: antes havia também a "Correção de processos" repetindo os
+ * mesmos processos. Agora, ao clicar num processo, abre tudo dele (dados,
+ * equipe, entradas e saídas por dia) e, para o Master, o editor de correção.
+ * O Master também vê processos ainda abertos e pode excluir em lote.
  */
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { CheckCircle2, ChevronDown, ChevronUp, Clock, Download, Gauge, RefreshCw, Scale, Search, Timer } from 'lucide-react';
+import { CheckCircle2, ChevronDown, ChevronUp, Clock, Download, Gauge, Loader2, Pencil, RefreshCw, Scale, Search, Timer, Trash2 } from 'lucide-react';
 import { api } from '../../api/client';
 import type { AlocacaoOperador, ProcessoCacamba } from '../../services/sessionAllocationEngine';
 import { GALPOES } from '../funcoes/funcoesOperacionais';
 import { formatarMinutos } from '../finalizar-rua/fechamentoRuaEngine';
 import { historicoParaCSV, montarHistorico } from './historicoRuasEngine';
 import { DetalheProcessoAvancado } from '../detalhe-processo/DetalheProcessoAvancado';
+import { EditorProcesso, type ProcessoAdmin } from '../correcao-processos/CorrecaoProcessosMaster';
 
 interface Snapshot { processos: ProcessoCacamba[]; alocacoes: AlocacaoOperador[] }
 
@@ -27,7 +33,38 @@ const diasAtras = (n: number) => {
 };
 const campo = 'rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-xs text-white outline-none focus:border-emerald-400';
 
-export const HistoricoRuasFinalizadas: React.FC = () => {
+/** Monta o formato do editor do Master a partir do banco central (mesmos ids de sessão). */
+const paraAdmin = (p: ProcessoCacamba, alocacoes: AlocacaoOperador[]): ProcessoAdmin => ({
+  id: p.id,
+  numero_processo: p.numero_processo,
+  cacamba: p.cacamba,
+  cliente_id: p.cliente_id,
+  material: p.material,
+  peso_kg: p.peso_kg,
+  rua: p.rua,
+  molhado: p.molhado,
+  galpao: p.galpao ?? null,
+  status: p.status,
+  criado_em: p.criado_em,
+  finalizado_em: p.finalizado_em ?? null,
+  sessoes: alocacoes
+    .filter(a => a.processo_id === p.id)
+    .sort((a, b) => new Date(a.data_hora_inicio).getTime() - new Date(b.data_hora_inicio).getTime())
+    .map(a => ({
+      id: a.id,
+      colaborador: a.operador_nome,
+      inicio: a.data_hora_inicio,
+      fim: a.data_hora_fim ?? null,
+      desconto_almoco_min: a.desconto_almoco_min || 0,
+      status: a.status,
+      motivo: a.motivo_parada ?? null,
+    })),
+});
+
+const rotuloSituacao = (status: string) =>
+  status === 'FINALIZADO' ? 'Finalizado' : status === 'PAUSADO' ? 'Pausado' : 'Em execução';
+
+export const HistoricoRuasFinalizadas: React.FC<{ isMaster?: boolean }> = ({ isMaster = false }) => {
   const [dados, setDados] = useState<Snapshot | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [carregando, setCarregando] = useState(false);
@@ -36,6 +73,15 @@ export const HistoricoRuasFinalizadas: React.FC = () => {
   const [ate, setAte] = useState(hojeISO());
   const [busca, setBusca] = useState('');
   const [aberto, setAberto] = useState<string | null>(null);
+  const [situacao, setSituacao] = useState<'FINALIZADO' | 'ABERTO' | 'TODOS'>('FINALIZADO');
+  const [corrigindo, setCorrigindo] = useState<string | null>(null);
+  // Exclusão em lote (somente Master).
+  const [selecionados, setSelecionados] = useState<Set<string>>(new Set());
+  const [confirmando, setConfirmando] = useState(false);
+  const [motivoLote, setMotivoLote] = useState('');
+  const [palavra, setPalavra] = useState('');
+  const [excluindo, setExcluindo] = useState(false);
+  const [aviso, setAviso] = useState<string | null>(null);
 
   const carregar = useCallback(async () => {
     setCarregando(true);
@@ -51,9 +97,37 @@ export const HistoricoRuasFinalizadas: React.FC = () => {
   useEffect(() => { carregar(); }, [carregar]);
 
   const historico = useMemo(
-    () => (dados ? montarHistorico(dados.processos, dados.alocacoes, { galpao, de, ate, busca }) : null),
-    [dados, galpao, de, ate, busca]
+    () => (dados ? montarHistorico(dados.processos, dados.alocacoes, { galpao, de, ate, busca, situacao: isMaster ? situacao : 'FINALIZADO' }) : null),
+    [dados, galpao, de, ate, busca, situacao, isMaster]
   );
+  const visiveis = useMemo(() => historico?.itens.map(i => i.processo.id) ?? [], [historico]);
+  // Filtro mudou: mantém selecionado só o que continua na lista.
+  useEffect(() => { setSelecionados(prev => new Set(visiveis.filter(id => prev.has(id)))); }, [visiveis]);
+  const todosMarcados = visiveis.length > 0 && visiveis.every(id => selecionados.has(id));
+  const alternar = (id: string) => setSelecionados(prev => {
+    const n = new Set(prev);
+    if (n.has(id)) n.delete(id); else n.add(id);
+    return n;
+  });
+  const alternarTodos = () => setSelecionados(todosMarcados ? new Set() : new Set(visiveis));
+  const excluirLote = async () => {
+    setExcluindo(true);
+    setErro(null);
+    try {
+      const r = await api.post<{ excluidos: number }>('/processos-admin/excluir-lote', { ids: [...selecionados], motivo: motivoLote.trim() });
+      setAviso(`${r.excluidos} processo(s) excluído(s), com as sessões e fotos.`);
+      setSelecionados(new Set());
+      setConfirmando(false);
+      setMotivoLote('');
+      setPalavra('');
+      await carregar();
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : 'Falha ao excluir.');
+    }
+    setExcluindo(false);
+  };
+  const abrir = (id: string) => { setAberto(a => (a === id ? null : id)); setCorrigindo(null); };
+  const colunas = isMaster ? 12 : 11;
 
   const exportar = () => {
     if (!historico) return;
@@ -92,6 +166,15 @@ export const HistoricoRuasFinalizadas: React.FC = () => {
 
       {/* Filtros */}
       <div className="flex flex-wrap items-end gap-2">
+        {isMaster && (
+          <label className="text-[10px] font-bold uppercase text-slate-400">Situação
+            <select className={`${campo} mt-1 block`} value={situacao} onChange={e => setSituacao(e.target.value as typeof situacao)}>
+              <option value="FINALIZADO">Finalizados</option>
+              <option value="ABERTO">Em execução / pausados</option>
+              <option value="TODOS">Todos</option>
+            </select>
+          </label>
+        )}
         <label className="text-[10px] font-bold uppercase text-slate-400">Galpão
           <select className={`${campo} mt-1 block`} value={galpao} onChange={e => setGalpao(e.target.value)}>
             <option value="">Todos</option>
@@ -99,10 +182,10 @@ export const HistoricoRuasFinalizadas: React.FC = () => {
           </select>
         </label>
         <label className="text-[10px] font-bold uppercase text-slate-400">De
-          <input type="date" className={`${campo} mt-1 block`} value={de} max={ate} onChange={e => setDe(e.target.value)} />
+          <input type="date" className={`${campo} mt-1 block`} value={de} max={ate || undefined} onChange={e => setDe(e.target.value)} />
         </label>
         <label className="text-[10px] font-bold uppercase text-slate-400">Até
-          <input type="date" className={`${campo} mt-1 block`} value={ate} min={de} onChange={e => setAte(e.target.value)} />
+          <input type="date" className={`${campo} mt-1 block`} value={ate} min={de || undefined} onChange={e => setAte(e.target.value)} />
         </label>
         <div className="flex gap-1">
           {[['Hoje', 0], ['7 dias', 6], ['30 dias', 29]].map(([r, n]) => (
@@ -111,6 +194,10 @@ export const HistoricoRuasFinalizadas: React.FC = () => {
               {r}
             </button>
           ))}
+          <button type="button" onClick={() => { setDe(''); setAte(''); }} title="Mostrar todas as datas"
+            className="rounded-lg border border-slate-700 px-2.5 py-1.5 text-[11px] font-bold text-slate-300 hover:bg-slate-800">
+            Tudo
+          </button>
         </div>
         <label className="min-w-[220px] flex-1 text-[10px] font-bold uppercase text-slate-400">Buscar
           <div className="relative mt-1">
@@ -122,6 +209,7 @@ export const HistoricoRuasFinalizadas: React.FC = () => {
       </div>
 
       {erro && <p className="rounded-lg bg-rose-500/10 p-2 text-xs text-rose-300">{erro}</p>}
+      {aviso && <p className="rounded-lg bg-emerald-500/10 p-2 text-xs text-emerald-300">{aviso}</p>}
 
       {historico && (
         <>
@@ -133,10 +221,60 @@ export const HistoricoRuasFinalizadas: React.FC = () => {
             <Kpi icone={Clock} rotulo="Tempo médio de rua" valor={formatarMinutos(historico.resumo.duracaoMediaMin)} />
           </div>
 
+          {historico.resumo.abertos > 0 && (
+            <p className="text-[11px] text-amber-300">
+              {historico.resumo.abertos} processo(s) ainda aberto(s) na lista. Os números acima contam só as ruas finalizadas.
+            </p>
+          )}
+
+          {isMaster && (
+            <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-800 bg-slate-900/60 px-3 py-2 text-xs">
+              <span className="font-bold text-slate-300">Master:</span>
+              <span className="text-slate-400">clique no nº do processo para ver tudo e corrigir.</span>
+              <span className="text-slate-400">{selecionados.size} selecionado(s)</span>
+              {selecionados.size > 0 && (
+                <>
+                  <button type="button" onClick={() => setSelecionados(new Set())} className="rounded-lg border border-slate-700 px-2.5 py-1 font-bold hover:bg-slate-800">
+                    Limpar seleção
+                  </button>
+                  <button type="button" onClick={() => { setConfirmando(true); setAviso(null); }}
+                    className="ml-auto inline-flex items-center gap-1 rounded-lg bg-rose-600 px-3 py-1.5 font-black hover:bg-rose-500">
+                    <Trash2 className="h-3.5 w-3.5" /> Excluir selecionados ({selecionados.size})
+                  </button>
+                </>
+              )}
+            </div>
+          )}
+
+          {isMaster && confirmando && (
+            <div className="space-y-2 rounded-xl border border-rose-500/50 bg-rose-950/40 p-3 text-xs">
+              <p className="font-black text-rose-200">
+                Excluir {selecionados.size} processo(s) com todas as sessões de colaboradores e fotos? Não dá para desfazer.
+              </p>
+              <div className="grid gap-2 sm:grid-cols-[1fr_200px_auto_auto]">
+                <input className={campo} value={motivoLote} onChange={e => setMotivoLote(e.target.value)} placeholder="Motivo (ex.: limpeza dos testes antes do piloto)" />
+                <input className={campo} value={palavra} onChange={e => setPalavra(e.target.value)} placeholder="Digite EXCLUIR" />
+                <button type="button" disabled={excluindo || palavra.trim().toUpperCase() !== 'EXCLUIR' || motivoLote.trim().length < 5}
+                  onClick={excluirLote}
+                  className="inline-flex items-center justify-center gap-1 rounded-lg bg-rose-600 px-3 py-1.5 font-black hover:bg-rose-500 disabled:opacity-40">
+                  {excluindo ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />} Confirmar exclusão
+                </button>
+                <button type="button" onClick={() => setConfirmando(false)} className="rounded-lg border border-slate-700 px-3 py-1.5 font-bold hover:bg-slate-800">
+                  Cancelar
+                </button>
+              </div>
+            </div>
+          )}
+
           <div className="overflow-x-auto rounded-xl border border-slate-800">
             <table className="w-full min-w-[900px] text-xs">
               <thead className="bg-slate-900 text-[10px] uppercase tracking-wide text-slate-400">
                 <tr>
+                  {isMaster && (
+                    <th className="w-8 px-3 py-2">
+                      <input type="checkbox" className="h-4 w-4 accent-rose-500" checked={todosMarcados} onChange={alternarTodos} disabled={!visiveis.length} aria-label="Selecionar tudo" />
+                    </th>
+                  )}
                   <th className="px-3 py-2 text-left">Finalizado em</th>
                   <th className="px-3 py-2 text-left">Rua</th>
                   <th className="px-3 py-2 text-left">Processo</th>
@@ -152,18 +290,28 @@ export const HistoricoRuasFinalizadas: React.FC = () => {
               </thead>
               <tbody>
                 {historico.itens.length === 0 && (
-                  <tr><td colSpan={11} className="px-3 py-6 text-center text-slate-500">Nenhuma rua finalizada nesse filtro.</td></tr>
+                  <tr><td colSpan={colunas} className="px-3 py-6 text-center text-slate-500">Nenhum processo nesse filtro.</td></tr>
                 )}
                 {historico.itens.map(i => {
                   const p = i.processo;
                   const exp = aberto === p.id;
+                  const fechado = p.status === 'FINALIZADO' && !!p.finalizado_em;
                   return (
                     <React.Fragment key={p.id}>
-                      <tr className="border-t border-slate-800/70 hover:bg-slate-900/50">
-                        <td className="px-3 py-2">{new Date(p.finalizado_em!).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</td>
+                      <tr className={`border-t border-slate-800/70 hover:bg-slate-900/50 ${selecionados.has(p.id) ? 'bg-rose-500/10' : ''}`}>
+                        {isMaster && (
+                          <td className="px-3 py-2">
+                            <input type="checkbox" className="h-4 w-4 accent-rose-500" checked={selecionados.has(p.id)} onChange={() => alternar(p.id)} aria-label={`Selecionar processo ${p.numero_processo}`} />
+                          </td>
+                        )}
+                        <td className="px-3 py-2">
+                          {fechado
+                            ? new Date(p.finalizado_em!).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
+                            : <span className="rounded-md bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-bold text-amber-300">{rotuloSituacao(p.status)}</span>}
+                        </td>
                         <td className="px-3 py-2 font-black">{p.rua}<span className="ml-1 text-[10px] font-normal text-slate-500">{p.galpao ?? 'G2'}</span></td>
                         <td className="px-3 py-2">
-                          <button type="button" onClick={() => setAberto(exp ? null : p.id)} title="Ver quem trabalhou neste processo"
+                          <button type="button" onClick={() => abrir(p.id)} title="Ver todos os dados deste processo"
                             className="inline-flex items-center gap-1 font-bold text-sky-300 underline decoration-dotted underline-offset-2 hover:text-sky-200">
                             #{p.numero_processo}
                             {exp ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
@@ -178,23 +326,42 @@ export const HistoricoRuasFinalizadas: React.FC = () => {
                         <td className="px-3 py-2 text-right">{i.kgPorHH.toLocaleString('pt-BR')}</td>
                         <td className="px-3 py-2 text-right font-mono">{formatarMinutos(i.duracaoMin)}</td>
                         <td className="px-3 py-2 text-right">
-                          <button type="button" onClick={() => setAberto(exp ? null : p.id)}
+                          <button type="button" onClick={() => abrir(p.id)}
                             className="inline-flex items-center gap-1 rounded-lg border border-slate-700 px-2 py-1 text-[11px] font-bold hover:bg-slate-800">
-                            Equipe {exp ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+                            Ver tudo {exp ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
                           </button>
                         </td>
                       </tr>
                       {exp && (
                         <tr>
-                          <td colSpan={11} className="bg-slate-900/60 px-6 py-3">
-                            <h4 className="mb-2 text-[11px] font-black uppercase tracking-wide text-sky-300">
-                              Equipe do processo #{p.numero_processo} — Rua {p.rua} • {p.cliente_id}
-                            </h4>
+                          <td colSpan={colunas} className="space-y-3 bg-slate-900/60 px-6 py-3">
                             <DetalheProcessoAvancado
                               processo={p}
                               producaoKg={Object.fromEntries(i.colaboradores.map(c => [c.chave, c.producaoKg]))}
                               alocacoes={(dados?.alocacoes ?? []).filter(a => a.processo_id === p.id)}
                             />
+                            {isMaster && (
+                              <div className="rounded-xl border border-rose-500/30 bg-slate-950/70 p-3">
+                                <button type="button" onClick={() => setCorrigindo(c => (c === p.id ? null : p.id))}
+                                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 px-3 py-1.5 text-xs font-bold hover:bg-slate-800">
+                                  <Pencil className="h-3.5 w-3.5" /> Corrigir dados deste processo (somente Master)
+                                  {corrigindo === p.id ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+                                </button>
+                                {corrigindo === p.id && dados && (
+                                  <div className="mt-3">
+                                    <p className="mb-3 text-[11px] text-slate-400">
+                                      Corrija rua, nº do processo, caçamba, peso, cliente, horários e colaboradores. Toda alteração exige motivo e fica registrada na auditoria.
+                                    </p>
+                                    <EditorProcesso
+                                      key={p.id}
+                                      processo={paraAdmin(p, dados.alocacoes)}
+                                      onSalvo={carregar}
+                                      onExcluido={() => { setAberto(null); setCorrigindo(null); carregar(); }}
+                                    />
+                                  </div>
+                                )}
+                              </div>
+                            )}
                           </td>
                         </tr>
                       )}

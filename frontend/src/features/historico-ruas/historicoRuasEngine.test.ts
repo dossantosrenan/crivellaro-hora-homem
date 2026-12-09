@@ -46,3 +46,17 @@ test('CSV com uma linha por colaborador e cabeçalho', () => {
   assert.match(linhas[0], /Colaborador/);
   assert.match(csv, /Ana;Operador de Triagem;2h 00m;2;400/);
 });
+
+test('situação: abertos e todos (processo em andamento medido até agora, fora do resumo)', () => {
+  const agoraMs = t(7, 10);
+  const comAberto = [...alocacoes, { ...ses('d', 'P3', 'Davi', t(7, 8), t(7, 9)), data_hora_fim: null, status: 'TRABALHANDO' as const }];
+  const ab = montarHistorico(processos, comAberto as never, { situacao: 'ABERTO', agoraMs });
+  assert.deepEqual(ab.itens.map(i => i.processo.id), ['P3']);
+  assert.equal(ab.itens[0].duracaoMin, 120);
+  assert.equal(ab.resumo.ruas, 0);
+  assert.equal(ab.resumo.abertos, 1);
+  const todos = montarHistorico(processos, comAberto as never, { situacao: 'TODOS', agoraMs });
+  assert.deepEqual(todos.itens.map(i => i.processo.id).sort(), ['P1', 'P2', 'P3']);
+  assert.equal(todos.resumo.ruas, 2);
+  assert.equal(todos.resumo.totalKg, 1200);
+});

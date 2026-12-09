@@ -12,6 +12,10 @@ export interface FiltrosHistorico {
   de?: string;              // 'AAAA-MM-DD' (inclusive)
   ate?: string;             // 'AAAA-MM-DD' (inclusive)
   busca?: string;           // nº processo, caçamba, cliente, rua ou colaborador
+  /** FINALIZADO (padrão) | ABERTO (em andamento ou pausado) | TODOS. */
+  situacao?: 'FINALIZADO' | 'ABERTO' | 'TODOS';
+  /** "Agora" para medir processos ainda abertos (padrão: Date.now()). */
+  agoraMs?: number;
 }
 
 export interface ItemHistorico {
@@ -30,13 +34,18 @@ const dia = (iso: string) => {
 
 export function montarHistorico(processos: ProcessoCacamba[], alocacoes: AlocacaoOperador[], f: FiltrosHistorico = {}) {
   const termo = (f.busca ?? '').trim().toLowerCase();
+  const situacao = f.situacao ?? 'FINALIZADO';
+  const agora = f.agoraMs ?? Date.now();
+  const finalizado = (p: ProcessoCacamba) => p.status === 'FINALIZADO' && !!p.finalizado_em;
+  // Data de referência: fim do processo; se ainda está aberto, o dia em que começou.
+  const referencia = (p: ProcessoCacamba) => (finalizado(p) ? p.finalizado_em! : p.criado_em);
   const itens: ItemHistorico[] = processos
-    .filter(p => p.status === 'FINALIZADO' && p.finalizado_em)
+    .filter(p => (situacao === 'TODOS' ? true : situacao === 'FINALIZADO' ? finalizado(p) : !finalizado(p) && p.status !== 'FINALIZADO'))
     .filter(p => !f.galpao || (p.galpao ?? 'G2') === f.galpao)
-    .filter(p => !f.de || dia(p.finalizado_em!) >= f.de)
-    .filter(p => !f.ate || dia(p.finalizado_em!) <= f.ate)
+    .filter(p => !f.de || dia(referencia(p)) >= f.de)
+    .filter(p => !f.ate || dia(referencia(p)) <= f.ate)
     .map(p => {
-      const fimMs = new Date(p.finalizado_em!).getTime();
+      const fimMs = finalizado(p) ? new Date(p.finalizado_em!).getTime() : agora;
       const previa = calcularPreviaFechamento(p, alocacoes, p.peso_kg, fimMs);
       return {
         processo: p,
@@ -52,18 +61,21 @@ export function montarHistorico(processos: ProcessoCacamba[], alocacoes: Alocaca
       return [p.numero_processo, p.cacamba, p.cliente_id, p.rua, p.material, ...i.colaboradores.map(c => c.nome)]
         .some(v => String(v ?? '').toLowerCase().includes(termo));
     })
-    .sort((a, b) => new Date(b.processo.finalizado_em!).getTime() - new Date(a.processo.finalizado_em!).getTime());
+    .sort((a, b) => new Date(referencia(b.processo)).getTime() - new Date(referencia(a.processo)).getTime());
 
-  const totalKg = itens.reduce((t, i) => t + (i.processo.peso_kg || 0), 0);
-  const totalMin = itens.reduce((t, i) => t + i.totalMinutosHH, 0);
+  // Os números do resumo contam só as ruas finalizadas (peso e HH fechados).
+  const fechados = itens.filter(i => finalizado(i.processo));
+  const totalKg = fechados.reduce((t, i) => t + (i.processo.peso_kg || 0), 0);
+  const totalMin = fechados.reduce((t, i) => t + i.totalMinutosHH, 0);
   return {
     itens,
     resumo: {
-      ruas: itens.length,
+      ruas: fechados.length,
+      abertos: itens.length - fechados.length,
       totalKg,
       totalMinutosHH: totalMin,
       kgPorHH: totalMin > 0 ? Math.round((totalKg / (totalMin / 60)) * 10) / 10 : 0,
-      duracaoMediaMin: itens.length ? Math.round(itens.reduce((t, i) => t + i.duracaoMin, 0) / itens.length) : 0,
+      duracaoMediaMin: fechados.length ? Math.round(fechados.reduce((t, i) => t + i.duracaoMin, 0) / fechados.length) : 0,
     },
   };
 }

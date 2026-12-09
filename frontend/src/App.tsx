@@ -17,7 +17,6 @@ import { LancamentoManual } from './features/lancamento-manual/LancamentoManual'
 import { MonteUmidade } from './features/monte-umidade/MonteUmidade';
 import { AbasIniciarProcesso } from './features/processo-abas/AbasIniciarProcesso';
 import { CadastrosRapidos } from './features/cadastros-rapidos/CadastrosRapidos';
-import { CorrecaoProcessosMaster } from './features/correcao-processos/CorrecaoProcessosMaster';
 import { HistoricoRuasFinalizadas } from './features/historico-ruas/HistoricoRuasFinalizadas';
 import { useEmAndamentoAoVivo } from './features/operacao-ao-vivo/useEmAndamentoAoVivo';
 import { SecaoRecolhivel } from './features/operacao-ao-vivo/SecaoRecolhivel';
@@ -81,10 +80,8 @@ export function App() {
             )}
             {aba === 'patio' && <PatioView />}
             {aba === 'ruas_finalizadas' && (
-              <>
-                {session.perfil === 'Master' && <CorrecaoProcessosMaster />}
-                <HistoricoRuasFinalizadas />
-              </>
+              // Uma lista só: o Master corrige/exclui dentro do próprio processo.
+              <HistoricoRuasFinalizadas isMaster={session.perfil === 'Master'} />
             )}
             {aba === 'maquinas' && (
               <MaquinasEquipamentosView galpaoAtivo={session.galpao} />
