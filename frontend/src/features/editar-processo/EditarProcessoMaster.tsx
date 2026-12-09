@@ -10,6 +10,8 @@ import React, { useMemo, useState } from 'react';
 import { AlertTriangle, Pencil, Save, Trash2, UserPlus, X } from 'lucide-react';
 import type { AlocacaoOperador, ProcessoCacamba } from '../../services/sessionAllocationEngine';
 import { RUAS_PRODUCAO, normalizarRua } from '../ruas/ruas';
+import { CLIENTES_OFICIAIS, MATERIAIS_DESTAQUE } from '../../services/sessionAllocationEngine';
+import { useColaboradoresCadastrados } from '../colaboradores/ColaboradoresSugestoes';
 
 export type PatchProcesso = Partial<Pick<ProcessoCacamba,
   'numero_processo' | 'cacamba' | 'cliente_id' | 'material' | 'peso_kg' | 'molhado' | 'galpao' | 'rua' |
@@ -40,6 +42,28 @@ const paraInput = (iso?: string | null) => {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 };
 const paraIso = (v: string) => (v ? new Date(v).toISOString() : null);
+const SUFIXO_FUNCAO = /\s+\((?:Empilhadeirista|Tratorista|Operador de Prensa|Operador de Triagem)\)$/i;
+const unicos = (xs: string[]) => [...new Set(xs.map(x => x.trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+
+/**
+ * Campo livre + botão com a lista de cadastrados. A lista abre sempre completa
+ * (mesmo com o campo preenchido) e escolher um item preenche o campo; quem não
+ * estiver cadastrado é só digitar.
+ */
+const CampoComOpcoes: React.FC<{
+  value: string; onChange: (v: string) => void; opcoes: string[]; placeholder?: string; disabled?: boolean; rotuloLista: string;
+}> = ({ value, onChange, opcoes, placeholder, disabled, rotuloLista }) => (
+  <div className="flex gap-1">
+    <input className={css} value={value} disabled={disabled} placeholder={placeholder} onChange={e => onChange(e.target.value)} />
+    <select aria-label={rotuloLista} title={rotuloLista} disabled={disabled || !opcoes.length} value=""
+      onChange={e => e.target.value && onChange(e.target.value)}
+      className="w-9 shrink-0 cursor-pointer rounded-lg border border-violet-500/50 bg-violet-900/40 px-1 text-xs text-white">
+      <option value="">▾</option>
+      {opcoes.map(o => <option key={o} value={o}>{o}</option>)}
+    </select>
+  </div>
+);
+
 const css = 'w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-xs text-white';
 const rot = 'text-[10px] font-bold uppercase text-slate-400';
 
@@ -81,6 +105,16 @@ const Janela: React.FC<Props & { onFechar: () => void }> = ({ processo, alocacoe
     fim: '', almoco: '0', motivo: '', excluir: false, nova: true,
   }]);
   const [erro, setErro] = useState<string | null>(null);
+  const cadastrados = useColaboradoresCadastrados();
+  const opcoesClientes = useMemo(() => unicos([...CLIENTES_OFICIAIS, processo.cliente_id]), [processo.cliente_id]);
+  const opcoesMateriais = useMemo(() => unicos([...MATERIAIS_DESTAQUE, processo.material]), [processo.material]);
+  const opcoesColaboradores = useMemo(
+    () => unicos([...cadastrados.map(c => c.nome), ...alocacoes.map(a => a.operador_nome.replace(SUFIXO_FUNCAO, ''))]),
+    [cadastrados, alocacoes]
+  );
+  /** Escolheu da lista: troca o nome mas mantém a função "(Empilhadeirista)" já escrita. */
+  const escolherNome = (id: string, atual: string, nome: string) =>
+    setLinha(id, 'nome', `${nome}${atual.match(SUFIXO_FUNCAO)?.[0] ?? ''}`);
   const set = (k: keyof typeof f, v: string | boolean) => setF(x => ({ ...x, [k]: v }));
   const setLinha = (id: string, k: keyof LinhaSessao, v: string | boolean) =>
     setLinhas(ls => ls.map(l => (l.id === id ? { ...l, [k]: v } : l)));
@@ -166,8 +200,12 @@ const Janela: React.FC<Props & { onFechar: () => void }> = ({ processo, alocacoe
             <label className={rot}>Nº processo<input className={`mt-1 ${css}`} value={f.numero_processo} onChange={e => set('numero_processo', e.target.value)} /></label>
             <label className={rot}>Caçamba<input className={`mt-1 ${css}`} value={f.cacamba} onChange={e => set('cacamba', e.target.value)} /></label>
             <label className={rot}>Peso (kg)<input className={`mt-1 ${css}`} inputMode="decimal" value={f.peso_kg} onChange={e => set('peso_kg', e.target.value)} /></label>
-            <label className={rot}>Material<input className={`mt-1 ${css}`} value={f.material} onChange={e => set('material', e.target.value)} /></label>
-            <label className={`${rot} col-span-2`}>Cliente<input className={`mt-1 ${css}`} value={f.cliente_id} onChange={e => set('cliente_id', e.target.value)} /></label>
+            <label className={rot}>Material
+              <div className="mt-1"><CampoComOpcoes value={f.material} onChange={v => set('material', v)} opcoes={opcoesMateriais} rotuloLista="Materiais cadastrados" /></div>
+            </label>
+            <label className={`${rot} col-span-2`}>Cliente (escolha na lista ▾ ou digite)
+              <div className="mt-1"><CampoComOpcoes value={f.cliente_id} onChange={v => set('cliente_id', v)} opcoes={opcoesClientes} rotuloLista="Clientes cadastrados" /></div>
+            </label>
             <label className={rot}>Condição
               <select className={`mt-1 ${css}`} value={f.molhado ? 'm' : 's'} onChange={e => set('molhado', e.target.value === 'm')}>
                 <option value="s">Seco</option><option value="m">Molhado</option>
@@ -210,8 +248,10 @@ const Janela: React.FC<Props & { onFechar: () => void }> = ({ processo, alocacoe
                 <tbody>
                   {linhas.map(l => (
                     <tr key={l.id} className={`border-t border-slate-800/70 ${l.excluir ? 'opacity-40 line-through' : ''}`}>
-                      <td className="px-2 py-1.5 min-w-[180px]">
-                        <input className={css} value={l.nome} disabled={l.excluir} placeholder="Nome do colaborador" onChange={e => setLinha(l.id, 'nome', e.target.value)} />
+                      <td className="px-2 py-1.5 min-w-[240px]">
+                        <CampoComOpcoes value={l.nome} disabled={l.excluir} placeholder="Nome do colaborador" rotuloLista="Colaboradores cadastrados"
+                          opcoes={opcoesColaboradores}
+                          onChange={v => (opcoesColaboradores.includes(v) && v !== l.nome ? escolherNome(l.id, l.nome, v) : setLinha(l.id, 'nome', v))} />
                         {l.nova && (
                           <select className={`mt-1 ${css}`} value={l.funcao} disabled={l.excluir} onChange={e => setLinha(l.id, 'funcao', e.target.value)}>
                             {FUNCOES.map(fn => <option key={fn} value={fn}>{fn}</option>)}
