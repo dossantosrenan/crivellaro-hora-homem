@@ -6,7 +6,17 @@ import {
   generateProcessClosingReport,
   ProcessClosingReport,
 } from '../services/sessionAllocationEngine';
-import { lerPendente, marcarPendente, mesclarSnapshot } from '../features/sincronizacao/mesclarSnapshot';
+import {
+  alteracoesParaEnviar,
+  assinaturaAlocacao,
+  assinaturaProcesso,
+  lerBases,
+  lerPendente,
+  marcarPendente,
+  mesclarSnapshot,
+  salvarBases,
+  type Bases,
+} from '../features/sincronizacao/mesclarSnapshot';
 import { migrarRuasDivididas } from '../features/ruas/ruas';
 import { chaveColaborador } from '../features/colaboradores/identidadeColaborador';
 import { registrarEntradaNaRua } from '../features/colaboradores/entradaNaRua';
@@ -25,22 +35,13 @@ interface OperationalSnapshot {
   excluidos?: { processos: string[]; sessoes: string[] };
 }
 
-/** Finalizados há mais que isso já estão no banco e travados — não precisam ser reenviados. */
-const JANELA_REENVIO_MS = 3 * 24 * 60 * 60 * 1000;
-
-/**
- * Envia só processos abertos ou finalizados recentemente (e as sessões deles).
- * Evita que o envio cresça sem limite com o histórico (limite do servidor: 6 MB).
- */
-function recortarParaSincronizar(processos: ProcessoCacamba[], alocacoes: AlocacaoOperador[], noServidor: Set<string>) {
-  const limite = Date.now() - JANELA_REENVIO_MS;
-  const enviar = processos.filter(p =>
-    p.status !== 'FINALIZADO' || !p.finalizado_em || new Date(p.finalizado_em).getTime() >= limite ||
-    !noServidor.has(p.id) // finalizado offline e ainda não enviado: envia mesmo sendo antigo
-  );
-  const ids = new Set(enviar.map(p => p.id));
-  return { processos: enviar, alocacoes: alocacoes.filter(a => ids.has(a.processo_id)) };
+interface RespostaGravacao {
+  versoes?: { processos: Record<string, string>; alocacoes: Record<string, string> };
+  conflitos?: { processos: string[]; alocacoes: string[] };
 }
+
+/** De quanto em quanto tempo o aparelho busca o que os outros gravaram (só com a tela visível). */
+const INTERVALO_LEITURA_MS = 60_000;
 
 function loadJson<T>(key: string, fallback: T): T {
   try {
@@ -49,6 +50,23 @@ function loadJson<T>(key: string, fallback: T): T {
   } catch {
     return fallback;
   }
+}
+
+/** Mantém só as bases dos itens que ainda estão no aparelho. */
+function podarBases(bases: Bases, processos: ProcessoCacamba[], alocacoes: AlocacaoOperador[]): Bases {
+  const p: Bases['p'] = {};
+  const a: Bases['a'] = {};
+  for (const x of processos) if (bases.p[x.id]) p[x.id] = bases.p[x.id];
+  for (const x of alocacoes) if (bases.a[x.id]) a[x.id] = bases.a[x.id];
+  return { p, a };
+}
+
+/** "rua 2.05" / "ruas 2.05 e 2.07" — para o aviso de conflito. */
+function descreverRuas(ruas: string[]): string {
+  const unicas = [...new Set(ruas.filter(Boolean))];
+  if (unicas.length === 0) return 'um processo';
+  if (unicas.length === 1) return `a rua ${unicas[0]}`;
+  return `as ruas ${unicas.slice(0, -1).join(', ')} e ${unicas[unicas.length - 1]}`;
 }
 
 export function useProcessSessions() {
@@ -60,29 +78,82 @@ export function useProcessSessions() {
   const [alocacoes, setAlocacoes] = useState<AlocacaoOperador[]>(inicial.alocacoes);
   const [isReady, setIsReady] = useState(false);
   const [syncStatus, setSyncStatus] = useState<SyncStatus>('conectando');
+  /** Aviso quando outro aparelho gravou o mesmo item antes e a alteração deste foi recusada. */
+  const [avisoConflito, setAvisoConflito] = useState<string | null>(null);
   const syncQueue = useRef(Promise.resolve());
-  const idsNoServidor = useRef<Set<string>>(new Set());
-  // Controle de pendência: só limpa quando o banco confirmou a versão mais recente.
-  const versao = useRef(0);
-  const aguardandoPrimeiraGravacao = useRef(true);
+  // Versão do banco + assinatura de cada item que este aparelho conhece.
+  const bases = useRef<Bases>(lerBases());
   const ultimoEstado = useRef({ processos, alocacoes });
   ultimoEstado.current = { processos, alocacoes };
+
+  /** Junta o que veio do banco com a cópia do aparelho (atualiza a tela e as bases). */
+  const aplicarRemoto = useCallback((snapshot: OperationalSnapshot, pendenteLegado: boolean, recusados: Set<string>) => {
+    const { processos: locaisP, alocacoes: locaisA } = ultimoEstado.current;
+    const mesclado = mesclarSnapshot(snapshot, locaisP, locaisA, pendenteLegado, bases.current, recusados);
+    // Ruas 2.09–2.12 viraram /01 e /02: processos abertos na rua antiga vão para /01.
+    const migrado = migrarRuasDivididas(mesclado.processos, mesclado.alocacoes);
+    bases.current = mesclado.bases;
+    salvarBases(bases.current);
+    ultimoEstado.current = { processos: migrado.processos, alocacoes: migrado.alocacoes };
+    setProcessos(migrado.processos);
+    setAlocacoes(migrado.alocacoes);
+  }, []);
+
+  /** Envia só o que mudou neste aparelho; itens recusados voltam para a cópia do banco. */
+  const enviar = useCallback(async () => {
+    const { processos: p, alocacoes: a } = ultimoEstado.current;
+    const envio = alteracoesParaEnviar(p, a, bases.current);
+    if (envio.processos.length === 0 && envio.alocacoes.length === 0) {
+      marcarPendente(false);
+      return;
+    }
+    const resposta = await api.put<RespostaGravacao>('/operations/snapshot', envio);
+    const recusadosP = new Set(resposta?.conflitos?.processos ?? []);
+    const recusadosA = new Set(resposta?.conflitos?.alocacoes ?? []);
+    for (const x of envio.processos) {
+      if (recusadosP.has(x.id)) continue;
+      bases.current.p[x.id] = { v: resposta?.versoes?.processos[x.id] ?? x.versao ?? null, h: assinaturaProcesso(x) };
+    }
+    for (const x of envio.alocacoes) {
+      if (recusadosA.has(x.id)) continue;
+      bases.current.a[x.id] = { v: resposta?.versoes?.alocacoes[x.id] ?? x.versao ?? null, h: assinaturaAlocacao(x) };
+    }
+    salvarBases(bases.current);
+
+    if (recusadosP.size || recusadosA.size) {
+      const ruas = [
+        ...envio.processos.filter(x => recusadosP.has(x.id)).map(x => x.rua),
+        ...envio.alocacoes.filter(x => recusadosA.has(x.id)).map(x => x.rua),
+      ];
+      setAvisoConflito(
+        `Outro aparelho alterou ${descreverRuas(ruas)} ao mesmo tempo que este. ` +
+        'Ficou valendo o que já estava salvo no sistema. Confira a tela e, se precisar, faça a sua alteração de novo.'
+      );
+      // Busca a cópia do banco e troca a deste aparelho pelos itens recusados.
+      const snapshot = await api.get<OperationalSnapshot>('/operations');
+      aplicarRemoto(snapshot, false, new Set([...recusadosP, ...recusadosA]));
+    }
+    const restante = alteracoesParaEnviar(ultimoEstado.current.processos, ultimoEstado.current.alocacoes, bases.current);
+    marcarPendente(restante.processos.length > 0 || restante.alocacoes.length > 0);
+  }, [aplicarRemoto]);
+
+  const enfileirar = useCallback((tarefa: () => Promise<void>) => {
+    setSyncStatus('sincronizando');
+    syncQueue.current = syncQueue.current
+      .catch(() => undefined)
+      .then(tarefa)
+      .then(() => setSyncStatus('sincronizado'))
+      .catch(() => setSyncStatus('somente-local'));
+    return syncQueue.current;
+  }, []);
 
   useEffect(() => {
     let active = true;
     api.get<OperationalSnapshot>('/operations')
       .then(snapshot => {
         if (!active) return;
-        const localProcesses = loadJson<ProcessoCacamba[]>(PROCESSOS_KEY, []);
-        const localAllocations = loadJson<AlocacaoOperador[]>(ALOCACOES_KEY, []);
-        idsNoServidor.current = new Set(snapshot.processos.map(process => process.id));
         // Não deixa o banco apagar o que o aparelho ainda não conseguiu salvar (ex.: rua finalizada).
-        const mesclado = mesclarSnapshot(snapshot, localProcesses, localAllocations, lerPendente());
-        // Ruas 2.09–2.12 viraram /01 e /02: processos abertos na rua antiga vão para /01.
-        const migrado = migrarRuasDivididas(mesclado.processos, mesclado.alocacoes);
-        if (mesclado.precisaEnviar || migrado.mudou) marcarPendente(true);
-        setProcessos(migrado.processos);
-        setAlocacoes(migrado.alocacoes);
+        aplicarRemoto(snapshot, lerPendente(), new Set());
         setSyncStatus('sincronizado');
         setIsReady(true);
       })
@@ -94,43 +165,46 @@ export function useProcessSessions() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [aplicarRemoto]);
 
   useEffect(() => {
     if (!isReady) return;
     localStorage.setItem(PROCESSOS_KEY, JSON.stringify(processos));
     localStorage.setItem(ALOCACOES_KEY, JSON.stringify(alocacoes));
-    // A 1ª gravação é só o resultado da carga; as seguintes são alterações do usuário.
-    if (aguardandoPrimeiraGravacao.current) aguardandoPrimeiraGravacao.current = false;
-    else marcarPendente(true);
-    const minhaVersao = ++versao.current;
-
-    const timer = window.setTimeout(() => {
-      setSyncStatus('sincronizando');
-      syncQueue.current = syncQueue.current
-        .catch(() => undefined)
-        .then(() => {
-          const envio = recortarParaSincronizar(processos, alocacoes, idsNoServidor.current);
-          return api.put('/operations/snapshot', envio).then(() => {
-            for (const p of envio.processos) idsNoServidor.current.add(p.id);
-            if (versao.current === minhaVersao) marcarPendente(false);
-          });
-        })
-        .then(() => setSyncStatus('sincronizado'))
-        .catch(() => setSyncStatus('somente-local'));
-    }, 250);
+    bases.current = podarBases(bases.current, processos, alocacoes);
+    salvarBases(bases.current);
+    const envio = alteracoesParaEnviar(processos, alocacoes, bases.current);
+    if (envio.processos.length === 0 && envio.alocacoes.length === 0) return;
+    marcarPendente(true);
+    const timer = window.setTimeout(() => { void enfileirar(enviar); }, 250);
     return () => window.clearTimeout(timer);
-  }, [isReady, processos, alocacoes]);
+  }, [isReady, processos, alocacoes, enfileirar, enviar]);
+
+  // Busca de tempos em tempos o que os outros aparelhos gravaram (só com a tela visível).
+  useEffect(() => {
+    if (!isReady) return;
+    const visivel = () => document.visibilityState === 'visible';
+    const ler = () => {
+      if (!visivel()) return;
+      void enfileirar(async () => {
+        const snapshot = await api.get<OperationalSnapshot>('/operations');
+        aplicarRemoto(snapshot, false, new Set());
+      });
+    };
+    const t = window.setInterval(ler, INTERVALO_LEITURA_MS);
+    document.addEventListener('visibilitychange', ler);
+    return () => {
+      window.clearInterval(t);
+      document.removeEventListener('visibilitychange', ler);
+    };
+  }, [isReady, enfileirar, aplicarRemoto]);
 
   // Saiu da tela antes do envio (ex.: finalizou e trocou de aba)? Envia na saída.
   useEffect(() => () => {
-    if (!lerPendente()) return;
     const { processos: p, alocacoes: a } = ultimoEstado.current;
-    const envio = recortarParaSincronizar(p, a, idsNoServidor.current);
-    const v = versao.current;
-    api.put('/operations/snapshot', envio)
-      .then(() => { if (versao.current === v) marcarPendente(false); })
-      .catch(() => undefined);
+    const envio = alteracoesParaEnviar(p, a, bases.current);
+    if (envio.processos.length === 0 && envio.alocacoes.length === 0) return;
+    api.put('/operations/snapshot', envio).catch(() => undefined);
   }, []);
 
   // Lançamento manual com alguém ainda trabalhando: o processo entra aberto na rua
@@ -139,16 +213,23 @@ export function useProcessSessions() {
     const receber = (e: Event) => {
       const det = (e as CustomEvent<{ processo: ProcessoCacamba; alocacoes: AlocacaoOperador[] }>).detail;
       if (!det?.processo) return;
-      idsNoServidor.current.add(det.processo.id);
+      // Já está no banco: não precisa reenviar. A leitura logo abaixo traz a versão certa.
+      bases.current.p[det.processo.id] = { v: null, h: assinaturaProcesso(det.processo) };
+      for (const a of det.alocacoes) bases.current.a[a.id] = { v: null, h: assinaturaAlocacao(a) };
+      salvarBases(bases.current);
       setProcessos(prev => (prev.some(p => p.id === det.processo.id) ? prev : [det.processo, ...prev]));
       setAlocacoes(prev => {
         const ids = new Set(prev.map(a => a.id));
         return [...det.alocacoes.filter(a => !ids.has(a.id)), ...prev];
       });
+      void enfileirar(async () => {
+        const snapshot = await api.get<OperationalSnapshot>('/operations');
+        aplicarRemoto(snapshot, false, new Set());
+      });
     };
     window.addEventListener(EVENTO_PROCESSO_LANCADO, receber);
     return () => window.removeEventListener(EVENTO_PROCESSO_LANCADO, receber);
-  }, []);
+  }, [enfileirar, aplicarRemoto]);
 
   const createProcesso = useCallback(
     (
@@ -461,6 +542,8 @@ export function useProcessSessions() {
     alocacoes,
     isReady,
     syncStatus,
+    avisoConflito,
+    limparAvisoConflito: () => setAvisoConflito(null),
     createProcesso,
     findActiveAllocation,
     addOperatorToProcess,

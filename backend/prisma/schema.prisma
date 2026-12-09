@@ -231,6 +231,17 @@ model ClienteCadastro {
   updatedAt DateTime @updatedAt
 }
 
+/// Galpões / áreas da empresa. Lista única para todos os aparelhos
+/// (antes cada celular guardava a sua).
+model Galpao {
+  id        String   @id @default(cuid())
+  nome      String   @unique
+  ativo     Boolean  @default(true)
+  criadoPor String   @default("SISTEMA")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
 /// Execução de Monte ou Umidade: uma equipe, um horário (início/fim/almoço) e
 /// vários processos (caçambas) feitos nesse período.
 model ExecucaoMonteUmidade {

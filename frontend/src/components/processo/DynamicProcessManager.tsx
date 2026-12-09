@@ -82,6 +82,8 @@ export const DynamicProcessManager: React.FC<{ galpao?: string; perfil?: string 
     alocacoes,
     isReady,
     syncStatus,
+    avisoConflito,
+    limparAvisoConflito,
     createProcesso,
     findActiveAllocation,
     addOperatorToProcess,
@@ -387,6 +389,18 @@ export const DynamicProcessManager: React.FC<{ galpao?: string; perfil?: string 
         </button>
       </div>
       {reportError && <p className="text-xs text-rose-300">{reportError}</p>}
+      {avisoConflito && (
+        <div role="alert" className="flex items-start justify-between gap-3 rounded-xl border border-amber-500/40 bg-amber-950/40 px-4 py-3 text-sm font-semibold text-amber-100">
+          <span>{avisoConflito}</span>
+          <button
+            type="button"
+            onClick={limparAvisoConflito}
+            className="shrink-0 rounded-lg border border-amber-400/40 px-3 py-1 text-xs font-bold text-amber-100 hover:bg-amber-500/20"
+          >
+            Entendi
+          </button>
+        </div>
+      )}
       <HorasEsquecidasAlerta
         alocacoes={alocacoes}
         onCorrigir={(alocacaoId, fimISO, motivo) => {
