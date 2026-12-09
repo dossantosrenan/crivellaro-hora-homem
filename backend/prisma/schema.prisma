@@ -180,3 +180,31 @@ model EvidenciaOperacional {
   @@index([processoId, capturadaEm])
   @@index([rua, capturadaEm])
 }
+
+/// Monte & Umidade (separação para auditoria): registro de processos e pesagem
+/// feito pelos apontadores. Espelha a planilha "Separação Auditoria".
+model MonteUmidade {
+  id             String    @id @default(cuid())
+  cliente        String
+  numeroProcesso String
+  cacamba        String
+  material       String
+  pesoKg         Float     @default(0)
+  rua            String    @default("")
+  molhado        Boolean   @default(false)
+  operador1      String?
+  operador2      String?
+  inicio         DateTime
+  fim            DateTime?
+  almocoMin      Int       @default(0)
+  galpao         String?
+  observacao     String?
+  criadoPor      String    @default("SISTEMA")
+  atualizadoPor  String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([inicio])
+  @@index([cliente])
+  @@index([numeroProcesso])
+}
