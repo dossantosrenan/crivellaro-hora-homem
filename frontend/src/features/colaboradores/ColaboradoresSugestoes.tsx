@@ -31,12 +31,22 @@ export function carregarColaboradores(): Promise<ColaboradorCadastro[]> {
   return cache;
 }
 
+const EVENTO_COLABORADORES = 'crivellaro:colaboradores-atualizados';
+
+/** Lê a lista de novo (ex.: depois de cadastrar alguém) e avisa todas as telas. */
+export function recarregarColaboradores() {
+  cache = null;
+  window.dispatchEvent(new Event(EVENTO_COLABORADORES));
+}
+
 export function useColaboradoresCadastrados(): ColaboradorCadastro[] {
   const [lista, setLista] = useState<ColaboradorCadastro[]>([]);
   useEffect(() => {
     let vivo = true;
-    carregarColaboradores().then(l => vivo && setLista(l));
-    return () => { vivo = false; };
+    const ler = () => { carregarColaboradores().then(l => vivo && setLista(l)); };
+    ler();
+    window.addEventListener(EVENTO_COLABORADORES, ler);
+    return () => { vivo = false; window.removeEventListener(EVENTO_COLABORADORES, ler); };
   }, []);
   return lista;
 }
