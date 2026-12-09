@@ -13,6 +13,7 @@ import { api } from '../../api/client';
 import { leituraPeriodica, lerOperacoes } from '../../lib/leituraOperacoes';
 import type { AlocacaoOperador, ProcessoCacamba } from '../../services/sessionAllocationEngine';
 import { GALPOES } from '../funcoes/funcoesOperacionais';
+import { DetalheProcessoAvancado } from '../detalhe-processo/DetalheProcessoAvancado';
 import { agruparOutros, calcularOperacaoAoVivo, Fatia, Periodo, RuaAoVivo } from './operacaoAoVivoEngine';
 
 // Paleta categórica validada para fundo escuro (ordem fixa, nunca reciclada).
@@ -41,6 +42,7 @@ export const PainelOperacaoAoVivo: React.FC = () => {
   const [agora, setAgora] = useState(Date.now());
   const [periodo, setPeriodo] = useState<Periodo>('hoje');
   const [galpao, setGalpao] = useState<string>('');
+  const [ruaAberta, setRuaAberta] = useState<string | null>(null);
 
   const carregar = useCallback(async () => {
     try {
@@ -134,7 +136,21 @@ export const PainelOperacaoAoVivo: React.FC = () => {
                 </tr>
               </thead>
               <tbody>
-                {[...op.ruas].sort(ordemRuas).map(r => <LinhaRua key={r.rua} r={r} />)}
+                {[...op.ruas].sort(ordemRuas).map(r => (
+                  <React.Fragment key={r.rua}>
+                    <LinhaRua r={r} aberta={ruaAberta === r.rua} onClick={r.processo ? () => setRuaAberta(ruaAberta === r.rua ? null : r.rua) : undefined} />
+                    {ruaAberta === r.rua && r.processo && (
+                      <tr>
+                        <td colSpan={8} className="bg-slate-950 px-3 py-4">
+                          <DetalheProcessoAvancado
+                            processo={dados?.processos.find(p => p.id === r.processo!.id) ?? r.processo}
+                            alocacoes={(dados?.alocacoes ?? []).filter(a => a.processo_id === r.processo!.id)}
+                          />
+                        </td>
+                      </tr>
+                    )}
+                  </React.Fragment>
+                ))}
               </tbody>
             </table>
           </div>
@@ -185,9 +201,10 @@ const ESTADO = {
   LIVRE: { rotulo: 'Livre', classe: 'bg-slate-800/60 text-slate-400 border-slate-700' },
 } as const;
 
-const LinhaRua: React.FC<{ r: RuaAoVivo }> = ({ r }) => (
-  <tr className={`border-t border-slate-800/70 ${r.estado === 'LIVRE' ? 'text-slate-500' : ''}`}>
-    <td className="px-3 py-2 font-black">{r.rua}</td>
+const LinhaRua: React.FC<{ r: RuaAoVivo; aberta?: boolean; onClick?: () => void }> = ({ r, aberta, onClick }) => (
+  <tr onClick={onClick} title={onClick ? 'Clique para ver tudo deste processo' : undefined}
+    className={`border-t border-slate-800/70 ${r.estado === 'LIVRE' ? 'text-slate-500' : ''} ${onClick ? 'cursor-pointer hover:bg-slate-800/60' : ''} ${aberta ? 'bg-slate-800/80' : ''}`}>
+    <td className="px-3 py-2 font-black">{onClick && <span className="mr-1 text-sky-300">{aberta ? '▾' : '▸'}</span>}{r.rua}</td>
     <td className="px-3 py-2">
       <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold ${ESTADO[r.estado].classe}`}>
         {ESTADO[r.estado].rotulo}
@@ -201,7 +218,7 @@ const LinhaRua: React.FC<{ r: RuaAoVivo }> = ({ r }) => (
     <td className="px-3 py-2">
       {r.processo ? (
         <>
-          <span className="font-bold text-white">#{r.processo.numero_processo}</span>
+          <span className="font-bold text-sky-300 underline decoration-dotted">#{r.processo.numero_processo}</span>
           <span className="text-slate-400"> • {r.processo.cliente_id}{r.processo.galpao ? ` • ${r.processo.galpao}` : ''}</span>
         </>
       ) : '—'}

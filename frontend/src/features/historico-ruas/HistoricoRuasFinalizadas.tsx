@@ -10,7 +10,7 @@ import type { AlocacaoOperador, ProcessoCacamba } from '../../services/sessionAl
 import { GALPOES } from '../funcoes/funcoesOperacionais';
 import { formatarMinutos } from '../finalizar-rua/fechamentoRuaEngine';
 import { historicoParaCSV, montarHistorico } from './historicoRuasEngine';
-import { EquipeDoProcesso } from '../equipe-processo/EquipeDoProcesso';
+import { DetalheProcessoAvancado } from '../detalhe-processo/DetalheProcessoAvancado';
 
 interface Snapshot { processos: ProcessoCacamba[]; alocacoes: AlocacaoOperador[] }
 
@@ -190,20 +190,10 @@ export const HistoricoRuasFinalizadas: React.FC = () => {
                             <h4 className="mb-2 text-[11px] font-black uppercase tracking-wide text-sky-300">
                               Equipe do processo #{p.numero_processo} — Rua {p.rua} • {p.cliente_id}
                             </h4>
-                            <EquipeDoProcesso
-                              fimDoProcesso={p.finalizado_em}
+                            <DetalheProcessoAvancado
+                              processo={p}
                               producaoKg={Object.fromEntries(i.colaboradores.map(c => [c.chave, c.producaoKg]))}
-                              sessoes={(dados?.alocacoes ?? [])
-                                .filter(a => a.processo_id === p.id)
-                                .map(a => ({
-                                  id: a.id,
-                                  colaborador: a.operador_nome,
-                                  inicio: a.data_hora_inicio,
-                                  fim: a.data_hora_fim,
-                                  almocoMin: a.desconto_almoco_min || 0,
-                                  status: a.status,
-                                  motivo: a.motivo_parada,
-                                }))}
+                              alocacoes={(dados?.alocacoes ?? []).filter(a => a.processo_id === p.id)}
                             />
                           </td>
                         </tr>
