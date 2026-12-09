@@ -13,19 +13,21 @@
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AlertTriangle, ArrowLeft, Camera, CheckCircle2, ClipboardEdit, Cloud, CloudOff, Copy, Loader2, Plus, Send, Trash2, UserPlus, X,
+  AlertTriangle, ArrowLeft, Camera, CheckCircle2, ClipboardEdit, Clock, Cloud, CloudOff, Copy, Edit3, Flag, Loader2, Pencil,
+  PauseCircle, Play, Plus, Send, Timer, Trash2, UserPlus, UtensilsCrossed, X,
 } from 'lucide-react';
 import { LiveCameraModal } from '../patio-overview/LiveCameraModal';
 import { api } from '../../api/client';
 import { CLIENTES_OFICIAIS, MATERIAIS_DESTAQUE } from '../../services/sessionAllocationEngine';
 import { MOTIVOS_PARADA_CATALOGO } from '../patio-overview/motivosParadaCatalog';
-import { FUNCAO_PADRAO, GALPOES } from '../funcoes/funcoesOperacionais';
+import { FUNCAO_PADRAO, FUNCOES_OPERACIONAIS, GALPOES } from '../funcoes/funcoesOperacionais';
 import { FuncaoSelect } from '../funcoes/FuncaoSelect';
 import { LISTA_COLABORADORES_ID } from '../colaboradores/ColaboradoresSugestoes';
 import { RUAS_PRODUCAO } from '../ruas/ruas';
 import {
   ColaboradorManual, FotoManual, mesclarRascunhos, montarLancamento, RascunhoManual, rascunhoTemConteudo, rascunhoVazio,
-  SLOTS_MANUAIS, SlotManual,
+  SLOTS_MANUAIS, SlotManual, adicionarParadaEquipe, aplicarParadaAutomatica, aplicarParaEquipe, avisosLancamento,
+  HORARIO_PARADA_CACAMBAS, MOTIVO_ALMOCO, operacaoPausada, retomarOperacao, tempoExecucaoMin,
 } from './lancamentoManualEngine';
 
 const API_RASCUNHOS = '/operations/lancamento-manual/rascunhos';
@@ -40,6 +42,15 @@ const hojeISO = () => {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 };
 const novoId = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`);
+const agoraHHMM = () => new Date().toTimeString().slice(0, 5);
+const CHAVE_ALMOCO = '@crivellaro:almoco_padrao_v1'; // mesmo horário padrão do "Lançar Almoço" do Centro de Operação
+function almocoPadrao(): { inicio: string; fim: string } {
+  try {
+    const v = JSON.parse(localStorage.getItem(CHAVE_ALMOCO) ?? 'null');
+    if (v?.inicio && v?.fim) return v;
+  } catch { /* usa o padrão */ }
+  return { inicio: '11:00', fim: '12:00' };
+}
 const hm = (m: number) => `${Math.floor(m / 60)}h ${String(Math.round(m % 60)).padStart(2, '0')}m`;
 
 function ler(): Rascunhos {
@@ -262,17 +273,59 @@ const EditorManual: React.FC<{
     api.del(`/operations/evidence/${encodeURIComponent(id)}`).catch(() => undefined);
   };
 
+  const [acao, setAcao] = useState<null | 'pausa' | 'almoco' | 'editarTudo'>(null);
+  const [aviso, setAviso] = useState<string | null>(null);
+  const [agora, setAgora] = useState(Date.now());
+  const topoDadosRef = useRef<HTMLDivElement>(null);
+
+  // Relógio da barra (Execução) + parada automática das 15:45 (igual ao app ao vivo).
+  useEffect(() => {
+    const t = window.setInterval(() => setAgora(Date.now()), 30000);
+    return () => window.clearInterval(t);
+  }, []);
+  useEffect(() => {
+    const parado = aplicarParadaAutomatica(atual.current, agora);
+    if (parado) {
+      onChange(parado);
+      setAviso(`Horário de parada das caçambas: hora dos colaboradores parada automaticamente às ${HORARIO_PARADA_CACAMBAS}.`);
+    }
+  }, [agora, r.data, r.colaboradores, onChange]);
+
+  const pausada = operacaoPausada(r);
+  const execucaoMin = tempoExecucaoMin(r, agora);
+  const avisos = useMemo(() => avisosLancamento(r), [r]);
+
   const set = <K extends keyof RascunhoManual>(k: K, v: RascunhoManual[K]) => onChange({ ...r, [k]: v });
   const setColab = (id: string, patch: Partial<ColaboradorManual>) =>
-    set('colaboradores', r.colaboradores.map(c => (c.id === id ? { ...c, ...patch } : c)));
+    set('colaboradores', r.colaboradores.map(c => (c.id === id ? { ...c, ...patch, ...('fim' in patch ? { fimAutomatico: false } : {}) } : c)));
 
   const previa = useMemo(() => montarLancamento(r), [r]);
 
   useEffect(() => {
-    const esc = (e: KeyboardEvent) => e.key === 'Escape' && !enviando && !cameraAberta && onFechar();
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && !enviando && !cameraAberta && !acao && onFechar();
     window.addEventListener('keydown', esc);
     return () => window.removeEventListener('keydown', esc);
-  }, [enviando, cameraAberta, onFechar]);
+  }, [enviando, cameraAberta, acao, onFechar]);
+
+  const lancarParadaEquipe = (parada: { motivo: string; inicio: string; fim: string }) => {
+    const { rascunho, afetados } = adicionarParadaEquipe(atual.current, parada, novoId);
+    onChange(rascunho);
+    setAcao(null);
+    setAviso(afetados > 0
+      ? `${parada.motivo} lançado para ${afetados} colaborador(es)${parada.fim ? ` (${parada.inicio}–${parada.fim})` : ` a partir das ${parada.inicio}`}.`
+      : 'Ninguém recebeu a parada: confira se a equipe tem horário de início (ou se já tinha essa parada).');
+  };
+
+  const retomar = () => {
+    const h = agoraHHMM();
+    onChange(retomarOperacao(atual.current, h));
+    setAviso(`Operação retomada às ${h}.`);
+  };
+
+  const irParaDados = () => {
+    topoDadosRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    topoDadosRef.current?.querySelector<HTMLInputElement>('input:not([type=date])')?.focus();
+  };
 
   const adicionarColaborador = (copiarDe?: ColaboradorManual) =>
     set('colaboradores', [
@@ -308,23 +361,83 @@ const EditorManual: React.FC<{
   return (
     <div className="fixed inset-0 z-[75] flex items-start justify-center overflow-y-auto bg-black/80 p-3 backdrop-blur-sm sm:p-6">
       <div className="w-full max-w-5xl rounded-2xl border border-amber-500/40 bg-slate-950 text-white shadow-2xl">
-        <div className="sticky top-0 z-10 flex items-center justify-between rounded-t-2xl border-b border-slate-800 bg-slate-900 px-5 py-3">
-          <h3 className="flex items-center gap-2 text-sm font-black">
-            <button type="button" onClick={onFechar}
-              className="mr-1 inline-flex items-center gap-1 rounded-lg border border-slate-700 px-2.5 py-1.5 text-xs font-bold text-slate-200 hover:bg-slate-800">
-              <ArrowLeft className="h-4 w-4" /> Voltar
+        <div className="sticky top-0 z-10 rounded-t-2xl border-b border-slate-800 bg-slate-900 px-5 py-3">
+          <div className="flex items-center justify-between">
+            <h3 className="flex items-center gap-2 text-sm font-black">
+              <button type="button" onClick={onFechar}
+                className="mr-1 inline-flex items-center gap-1 rounded-lg border border-slate-700 px-2.5 py-1.5 text-xs font-bold text-slate-200 hover:bg-slate-800">
+                <ArrowLeft className="h-4 w-4" /> Voltar
+              </button>
+              <ClipboardEdit className="h-5 w-5 text-amber-400" /> Lançamento manual — MANUAL {r.slot}
+              <span className="text-[10px] font-normal text-slate-400">(salva sozinho enquanto você digita)</span>
+              {pausada && (
+                <span className="rounded-full border border-amber-400/30 bg-amber-500/20 px-2 py-0.5 text-[10px] font-black text-amber-300">OPERAÇÃO PAUSADA</span>
+              )}
+            </h3>
+            <button type="button" onClick={onFechar} className="rounded-lg p-1.5 text-slate-400 hover:text-white" aria-label="Fechar">
+              <X className="h-5 w-5" />
             </button>
-            <ClipboardEdit className="h-5 w-5 text-amber-400" /> Lançamento manual — MANUAL {r.slot}
-            <span className="text-[10px] font-normal text-slate-400">(salva sozinho enquanto você digita)</span>
-          </h3>
-          <button type="button" onClick={onFechar} className="rounded-lg p-1.5 text-slate-400 hover:text-white" aria-label="Fechar">
-            <X className="h-5 w-5" />
-          </button>
+          </div>
+
+          {/* Botões inteligentes — os mesmos do Centro de Operação */}
+          <div className="mt-2.5 flex flex-wrap items-center gap-2">
+            <div className="flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-xs font-bold text-emerald-300">
+              <Clock className="h-4 w-4" /> Execução: {hm(execucaoMin)}
+            </div>
+            <div title="As caçambas param neste horário: quem ficar com a hora aberta é parado sozinho."
+              className="flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-xs font-bold text-sky-300">
+              <Timer className="h-4 w-4" /> Parada auto: {HORARIO_PARADA_CACAMBAS}
+            </div>
+            <BotaoBarra cor="bg-sky-600 hover:bg-sky-500" onClick={() => setCameraAberta(true)}>
+              <Camera className="h-4 w-4" /> Tirar Foto (Câmera)
+            </BotaoBarra>
+            {pausada ? (
+              <BotaoBarra cor="bg-emerald-600 hover:bg-emerald-500" onClick={retomar}>
+                <Play className="h-4 w-4" /> Retomar Operação
+              </BotaoBarra>
+            ) : (
+              <BotaoBarra cor="bg-amber-500 hover:bg-amber-400 text-slate-950" onClick={() => setAcao('pausa')} disabled={r.colaboradores.length === 0}>
+                <PauseCircle className="h-4 w-4" /> Pausar Operação
+              </BotaoBarra>
+            )}
+            <BotaoBarra cor="bg-orange-600 hover:bg-orange-500" onClick={() => setAcao('almoco')} disabled={r.colaboradores.length === 0}>
+              <UtensilsCrossed className="h-4 w-4" /> Lançar Almoço
+            </BotaoBarra>
+            <BotaoBarra cor="bg-violet-600 hover:bg-violet-500" onClick={() => setAcao('editarTudo')} disabled={r.colaboradores.length === 0}>
+              <Pencil className="h-4 w-4" /> Editar Tudo
+            </BotaoBarra>
+            <BotaoBarra cor="bg-rose-600 hover:bg-rose-500" onClick={() => setConfirmaLimpar(true)}>
+              <Trash2 className="h-4 w-4" /> Excluir
+            </BotaoBarra>
+            <BotaoBarra cor="bg-emerald-700 hover:bg-emerald-600" onClick={lancar} disabled={previa.erros.length > 0 || enviando || fotosEnviando > 0}
+              title={previa.erros.length > 0 ? 'Complete os dados (veja a Conferência) para finalizar.' : 'Finaliza e lança o processo'}>
+              {enviando ? <Loader2 className="h-4 w-4 animate-spin" /> : <Flag className="h-4 w-4" />} Finalizar Rua
+            </BotaoBarra>
+            <BotaoBarra cor="bg-slate-800 hover:bg-slate-700" onClick={irParaDados}>
+              <Edit3 className="h-4 w-4" /> Alterar / Editar
+            </BotaoBarra>
+            <BotaoBarra cor="border border-rose-500/40 bg-rose-600/20 text-rose-200 hover:bg-rose-600/30" onClick={onFechar}>
+              <X className="h-4 w-4" /> Fechar Tela
+            </BotaoBarra>
+          </div>
+          {confirmaLimpar && (
+            <p className="mt-2 flex flex-wrap items-center gap-2 text-xs">
+              <span className="font-bold text-rose-300">Excluir este rascunho (dados e fotos não lançados)?</span>
+              <button type="button" onClick={onLimpar} className="rounded-lg bg-rose-600 px-3 py-1 font-bold">Sim, excluir</button>
+              <button type="button" onClick={() => setConfirmaLimpar(false)} className="rounded-lg bg-slate-800 px-3 py-1 font-bold">Não</button>
+            </p>
+          )}
+          {aviso && (
+            <p className="mt-2 flex items-center justify-between gap-2 rounded-lg border border-sky-500/40 bg-sky-500/10 px-3 py-1.5 text-[11px] font-bold text-sky-100">
+              <span>{aviso}</span>
+              <button type="button" onClick={() => setAviso(null)} aria-label="Fechar aviso" className="text-sky-300 hover:text-white"><X className="h-3.5 w-3.5" /></button>
+            </p>
+          )}
         </div>
 
         <div className="space-y-5 p-5">
           {/* Dados do processo */}
-          <div>
+          <div ref={topoDadosRef} className="scroll-mt-40">
             <h4 className="mb-2 text-[11px] font-black uppercase tracking-wide text-amber-300">1. Dados do processo</h4>
             <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
               <label><span className={rotulo}>Data do processo</span>
@@ -449,6 +562,7 @@ const EditorManual: React.FC<{
                             Trabalhou <b className="font-mono text-emerald-300">{hm(calc.minutos)}</b>
                             {calc.minutosParado > 0 && <> • parado <b className="font-mono text-amber-300">{hm(calc.minutosParado)}</b></>}
                             {calc.viraDia && <span className="ml-1 text-sky-300">(termina no dia seguinte)</span>}
+                            {c.fimAutomatico && <span className="ml-1 text-sky-300">(parado automaticamente às {HORARIO_PARADA_CACAMBAS})</span>}
                           </span>
                         )}
                       </div>
@@ -511,6 +625,11 @@ const EditorManual: React.FC<{
                 </div>
               </div>
             )}
+            {avisos.length > 0 && (
+              <ul className="mt-2 space-y-0.5 rounded-lg border border-amber-500/40 bg-amber-500/10 p-2 text-[11px] text-amber-100">
+                {avisos.map(a => <li key={a} className="flex items-center gap-1.5"><AlertTriangle className="h-3.5 w-3.5 shrink-0" /> {a}</li>)}
+              </ul>
+            )}
             {erroEnvio && <p className="mt-2 rounded-lg bg-rose-500/15 p-2 text-xs font-bold text-rose-200">{erroEnvio}</p>}
           </div>
         </div>
@@ -539,6 +658,23 @@ const EditorManual: React.FC<{
           </div>
         </div>
       </div>
+      {(acao === 'pausa' || acao === 'almoco') && (
+        <ParadaEquipeModal
+          tipo={acao}
+          onCancelar={() => setAcao(null)}
+          onConfirmar={lancarParadaEquipe}
+        />
+      )}
+      {acao === 'editarTudo' && (
+        <EditarTudoModal
+          onCancelar={() => setAcao(null)}
+          onConfirmar={v => {
+            onChange(aplicarParaEquipe(atual.current, v));
+            setAcao(null);
+            setAviso(`Horários aplicados para os ${atual.current.colaboradores.length} colaborador(es).`);
+          }}
+        />
+      )}
       <LiveCameraModal
         isOpen={cameraAberta}
         rua={r.rua || `MANUAL ${r.slot}`}
@@ -557,3 +693,117 @@ const Pilula: React.FC<{ ativo: boolean; onClick: () => void; children: React.Re
     {children}
   </button>
 );
+
+const BotaoBarra: React.FC<{ cor: string; onClick: () => void; disabled?: boolean; title?: string; children: React.ReactNode }> = (
+  { cor, onClick, disabled, title, children }
+) => (
+  <button type="button" onClick={onClick} disabled={disabled} title={title}
+    className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-black text-white disabled:cursor-not-allowed disabled:opacity-40 ${cor}`}>
+    {children}
+  </button>
+);
+
+const JanelaPequena: React.FC<{ titulo: React.ReactNode; onCancelar: () => void; children: React.ReactNode }> = ({ titulo, onCancelar, children }) => (
+  <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/70 p-4" onClick={onCancelar}>
+    <div className="w-full max-w-md rounded-2xl border border-slate-700 bg-slate-950 p-5 text-white shadow-2xl" onClick={e => e.stopPropagation()}>
+      <div className="mb-3 flex items-center justify-between">
+        <h4 className="flex items-center gap-2 text-sm font-black">{titulo}</h4>
+        <button type="button" onClick={onCancelar} aria-label="Fechar" className="text-slate-400 hover:text-white"><X className="h-5 w-5" /></button>
+      </div>
+      {children}
+    </div>
+  </div>
+);
+
+/** "Pausar Operação" e "Lançar Almoço": a mesma parada para toda a equipe. */
+const ParadaEquipeModal: React.FC<{
+  tipo: 'pausa' | 'almoco';
+  onCancelar: () => void;
+  onConfirmar: (p: { motivo: string; inicio: string; fim: string }) => void;
+}> = ({ tipo, onCancelar, onConfirmar }) => {
+  const almoco = tipo === 'almoco';
+  const padrao = almoco ? almocoPadrao() : { inicio: agoraHHMM(), fim: '' };
+  const [motivo, setMotivo] = useState(almoco ? MOTIVO_ALMOCO : '');
+  const [inicio, setInicio] = useState(padrao.inicio);
+  const [fim, setFim] = useState(padrao.fim);
+  const valido = !!motivo && /^\d{2}:\d{2}$/.test(inicio) && (!almoco || /^\d{2}:\d{2}$/.test(fim));
+  return (
+    <JanelaPequena onCancelar={onCancelar}
+      titulo={almoco ? <><UtensilsCrossed className="h-4 w-4 text-orange-400" /> Lançar Almoço da equipe</> : <><PauseCircle className="h-4 w-4 text-amber-400" /> Pausar Operação (equipe toda)</>}>
+      <div className="space-y-3">
+        {!almoco && (
+          <label className="block"><span className={rotulo}>Motivo da parada</span>
+            <select className={campo} value={motivo} onChange={e => setMotivo(e.target.value)}>
+              <option value="">Escolha o motivo...</option>
+              {MOTIVOS_PARADA_CATALOGO.map(cat => (
+                <optgroup key={cat.categoria} label={cat.categoria}>
+                  {cat.motivos.map(m => <option key={m} value={m}>{m}</option>)}
+                </optgroup>
+              ))}
+            </select>
+          </label>
+        )}
+        <div className="grid grid-cols-2 gap-2">
+          <label><span className={rotulo}>Início</span>
+            <input type="time" className={campo} value={inicio} onChange={e => setInicio(e.target.value)} />
+          </label>
+          <label><span className={rotulo}>Fim {almoco ? '' : '(vazio = pausada agora)'}</span>
+            <input type="time" className={campo} value={fim} onChange={e => setFim(e.target.value)} />
+          </label>
+        </div>
+        <p className="text-[11px] text-slate-400">
+          {almoco
+            ? 'O almoço é lançado para todos os colaboradores com horário de início e não conta como hora trabalhada.'
+            : 'Sem fim, a operação fica pausada até você clicar em "Retomar Operação". Às ' + HORARIO_PARADA_CACAMBAS + ' a pausa fecha sozinha.'}
+        </p>
+        <div className="flex justify-end gap-2">
+          <button type="button" onClick={onCancelar} className="rounded-lg bg-slate-800 px-3 py-2 text-xs font-bold">Cancelar</button>
+          <button type="button" disabled={!valido} onClick={() => onConfirmar({ motivo, inicio, fim })}
+            className="rounded-lg bg-amber-500 px-3 py-2 text-xs font-black text-slate-950 disabled:opacity-40">
+            {almoco ? 'Lançar almoço' : fim ? 'Lançar parada' : 'Pausar agora'}
+          </button>
+        </div>
+      </div>
+    </JanelaPequena>
+  );
+};
+
+/** "Editar Tudo": mesmo início/fim/função para toda a equipe. */
+const EditarTudoModal: React.FC<{
+  onCancelar: () => void;
+  onConfirmar: (v: { inicio?: string; fim?: string; funcao?: string }) => void;
+}> = ({ onCancelar, onConfirmar }) => {
+  const [inicio, setInicio] = useState('');
+  const [fim, setFim] = useState('');
+  const [funcao, setFuncao] = useState('');
+  return (
+    <JanelaPequena onCancelar={onCancelar} titulo={<><Pencil className="h-4 w-4 text-violet-400" /> Editar Tudo — equipe inteira</>}>
+      <div className="space-y-3">
+        <div className="grid grid-cols-2 gap-2">
+          <label><span className={rotulo}>Início de todos</span>
+            <input type="time" className={campo} value={inicio} onChange={e => setInicio(e.target.value)} />
+          </label>
+          <label><span className={rotulo}>Fim de todos</span>
+            <input type="time" className={campo} value={fim} onChange={e => setFim(e.target.value)} />
+          </label>
+        </div>
+        <button type="button" onClick={() => setFim(HORARIO_PARADA_CACAMBAS)}
+          className="rounded-lg border border-sky-500/40 px-2.5 py-1 text-[11px] font-bold text-sky-200 hover:bg-sky-500/10">
+          Usar fim {HORARIO_PARADA_CACAMBAS} (parada das caçambas)
+        </button>
+        <label className="block"><span className={rotulo}>Função de todos (opcional)</span>
+          <select className={campo} value={funcao} onChange={e => setFuncao(e.target.value)}>
+            <option value="">Não mudar</option>
+            {FUNCOES_OPERACIONAIS.map(f => <option key={f} value={f}>{f}</option>)}
+          </select>
+        </label>
+        <p className="text-[11px] text-slate-400">Campo vazio não é alterado. Paradas de cada colaborador continuam como estão.</p>
+        <div className="flex justify-end gap-2">
+          <button type="button" onClick={onCancelar} className="rounded-lg bg-slate-800 px-3 py-2 text-xs font-bold">Cancelar</button>
+          <button type="button" disabled={!inicio && !fim && !funcao} onClick={() => onConfirmar({ inicio, fim, funcao })}
+            className="rounded-lg bg-violet-600 px-3 py-2 text-xs font-black disabled:opacity-40">Aplicar para todos</button>
+        </div>
+      </div>
+    </JanelaPequena>
+  );
+};

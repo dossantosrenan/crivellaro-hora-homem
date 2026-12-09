@@ -17,7 +17,11 @@ export const SLOTS_MANUAIS = [1, 2, 3, 4, 5] as const;
 export type SlotManual = (typeof SLOTS_MANUAIS)[number];
 
 export interface ParadaManual { id: string; motivo: string; inicio: string; fim: string }
-export interface ColaboradorManual { id: string; nome: string; funcao: string; inicio: string; fim: string; paradas: ParadaManual[] }
+export interface ColaboradorManual {
+  id: string; nome: string; funcao: string; inicio: string; fim: string; paradas: ParadaManual[];
+  /** true = o fim foi preenchido pela parada automática das 15:45 (não digitado). */
+  fimAutomatico?: boolean;
+}
 /** Foto já enviada ao servidor (sem processo) — ligada ao processo no lançamento. */
 export interface FotoManual { id: string; categoria: string; observacao: string; capturadaEm: string }
 
@@ -121,6 +125,7 @@ export function montarLancamento(
     for (const p of c.paradas) {
       const texto = `${p.motivo || 'parada'} ${p.inicio}–${p.fim}`;
       if (!p.motivo) { erros.push(`${quem}: escolha o motivo da parada.`); paradaInvalida = true; continue; }
+      if (HORA.test(p.inicio) && !p.fim.trim()) { erros.push(`${quem}: a parada "${p.motivo}" (${p.inicio}) ainda está aberta — clique em "Retomar Operação" ou informe o fim.`); paradaInvalida = true; continue; }
       if (!HORA.test(p.inicio) || !HORA.test(p.fim)) { erros.push(`${quem}: parada "${p.motivo}" sem horário de início e fim.`); paradaInvalida = true; continue; }
       const pi = absoluto(r.data, p.inicio, ini);
       const pf = absoluto(r.data, p.fim, pi + MIN);
@@ -225,4 +230,112 @@ export function rascunhoTemConteudo(r: RascunhoManual | undefined | null): boole
     r.numeroProcesso.trim() || r.cacamba.trim() || r.pesoKg.trim() || r.condicao || r.cliente.trim() ||
     r.material.trim() || r.rua || r.colaboradores.length > 0 || (r.fotos ?? []).length > 0
   );
+}
+
+// ───────────────────────── Botões inteligentes + parada das 15:45 ─────────────────────────
+
+/** Horário em que as caçambas param (combinado com os supervisores). */
+export const HORARIO_PARADA_CACAMBAS = '15:45';
+export const MOTIVO_ALMOCO = 'Almoço / Refeição';
+
+const minutosDoDia = (hhmm: string) => { const [h, m] = hhmm.split(':').map(Number); return h * 60 + m; };
+
+/**
+ * Parada automática das 15:45 — igual ao app ao vivo: quem começou antes das 15:45
+ * e ficou com a hora aberta (sem "Fim") tem a hora parada às 15:45, assim que esse
+ * horário passa no dia do processo. Paradas da equipe ainda abertas também fecham às 15:45.
+ * Não mexe em horário que o apontador digitou. Devolve null quando não há nada a parar.
+ */
+export function aplicarParadaAutomatica(r: RascunhoManual, agoraMs: number = Date.now()): RascunhoManual | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(r.data)) return null;
+  if (agoraMs < absoluto(r.data, HORARIO_PARADA_CACAMBAS)) return null;
+  const corte = minutosDoDia(HORARIO_PARADA_CACAMBAS);
+  let mudou = false;
+  const colaboradores = r.colaboradores.map(c => {
+    if (!HORA.test(c.inicio) || c.fim.trim() || minutosDoDia(c.inicio) >= corte) return c;
+    mudou = true;
+    return {
+      ...c,
+      fim: HORARIO_PARADA_CACAMBAS,
+      fimAutomatico: true,
+      paradas: c.paradas.map(p => (HORA.test(p.inicio) && !p.fim.trim() ? { ...p, fim: HORARIO_PARADA_CACAMBAS } : p)),
+    };
+  });
+  return mudou ? { ...r, colaboradores } : null;
+}
+
+/** A operação está pausada? (alguma parada da equipe começou e ainda não terminou) */
+export function operacaoPausada(r: RascunhoManual): boolean {
+  return r.colaboradores.some(c => !c.fim.trim() && c.paradas.some(p => HORA.test(p.inicio) && !p.fim.trim()));
+}
+
+/**
+ * Lança a mesma parada (almoço, pausa da operação…) para toda a equipe que já tem início.
+ * `fim` vazio = parada aberta (operação pausada agora; "Retomar" fecha).
+ * Quem já tem uma parada com o mesmo motivo e início não recebe outra.
+ */
+export function adicionarParadaEquipe(
+  r: RascunhoManual,
+  parada: { motivo: string; inicio: string; fim: string },
+  gerarId: () => string = () => crypto.randomUUID()
+): { rascunho: RascunhoManual; afetados: number } {
+  let afetados = 0;
+  const colaboradores = r.colaboradores.map(c => {
+    if (!HORA.test(c.inicio)) return c;
+    if (!parada.fim && c.fim.trim()) return c; // já saiu: não pausa
+    if (c.paradas.some(p => p.motivo === parada.motivo && p.inicio === parada.inicio)) return c;
+    afetados++;
+    return { ...c, paradas: [...c.paradas, { id: gerarId(), ...parada }] };
+  });
+  return { rascunho: { ...r, colaboradores }, afetados };
+}
+
+/** Retoma a operação: fecha no horário `hhmm` toda parada que estava aberta. */
+export function retomarOperacao(r: RascunhoManual, hhmm: string): RascunhoManual {
+  return {
+    ...r,
+    colaboradores: r.colaboradores.map(c => ({
+      ...c,
+      paradas: c.paradas.map(p => (HORA.test(p.inicio) && !p.fim.trim() ? { ...p, fim: hhmm } : p)),
+    })),
+  };
+}
+
+/** "Editar Tudo": aplica início/fim/função para toda a equipe (campo vazio = não mexe). */
+export function aplicarParaEquipe(r: RascunhoManual, v: { inicio?: string; fim?: string; funcao?: string }): RascunhoManual {
+  return {
+    ...r,
+    colaboradores: r.colaboradores.map(c => ({
+      ...c,
+      ...(v.inicio ? { inicio: v.inicio } : {}),
+      ...(v.fim ? { fim: v.fim, fimAutomatico: false } : {}),
+      ...(v.funcao ? { funcao: v.funcao } : {}),
+    })),
+  };
+}
+
+/**
+ * Tempo de execução do processo: do primeiro início até o último fim.
+ * Com alguém ainda trabalhando (sem fim), conta até agora (no máximo até as 15:45 do dia).
+ */
+export function tempoExecucaoMin(r: RascunhoManual, agoraMs: number = Date.now()): number {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(r.data)) return 0;
+  let ini = Infinity;
+  let fim = -Infinity;
+  for (const c of r.colaboradores) {
+    if (!HORA.test(c.inicio)) continue;
+    const i = absoluto(r.data, c.inicio);
+    ini = Math.min(ini, i);
+    if (HORA.test(c.fim)) fim = Math.max(fim, absoluto(r.data, c.fim, i + MIN));
+    else fim = Math.max(fim, Math.min(agoraMs, Math.max(i, absoluto(r.data, HORARIO_PARADA_CACAMBAS, i))));
+  }
+  return Number.isFinite(ini) && fim > ini ? Math.round((fim - ini) / MIN) : 0;
+}
+
+/** Avisos que não bloqueiam o lançamento (ex.: fim depois das 15:45). */
+export function avisosLancamento(r: RascunhoManual): string[] {
+  const corte = minutosDoDia(HORARIO_PARADA_CACAMBAS);
+  return r.colaboradores
+    .filter(c => HORA.test(c.inicio) && HORA.test(c.fim) && minutosDoDia(c.inicio) < corte && minutosDoDia(c.fim) > corte)
+    .map(c => `${c.nome.trim() || 'Colaborador'}: fim às ${c.fim}, depois do horário de parada das caçambas (${HORARIO_PARADA_CACAMBAS}).`);
 }
