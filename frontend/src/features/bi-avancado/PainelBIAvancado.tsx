@@ -1,5 +1,6 @@
 /**
- * <PainelBIAvancado /> — BI com filtros cruzados sobre a operação real.
+ * <PainelBIAvancado /> — fim do BI Executivo: gráficos + filtros inteligentes
+ * (dia, galpão, rua, processo, caçamba, colaborador, cliente, material, turno...).
  *
  * Lê o banco central (GET /api/operations) a cada 30 s. Não grava nada no banco.
  * Clicar numa barra de colaborador ou de rua aplica o filtro na hora (cross-filtering).
@@ -14,7 +15,8 @@ import { leituraPeriodica, lerOperacoes } from '../../lib/leituraOperacoes';
 import { RUAS_PRODUCAO } from '../../services/sessionAllocationEngine';
 import type { AlocacaoOperador, ProcessoCacamba } from '../../services/sessionAllocationEngine';
 import { FUNCOES_OPERACIONAIS, GALPOES } from '../funcoes/funcoesOperacionais';
-import { agruparOutros } from '../operacao-ao-vivo/operacaoAoVivoEngine';
+import { agruparOutros, calcularOperacaoAoVivo } from '../operacao-ao-vivo/operacaoAoVivoEngine';
+import { BarrasHorizontais, Pizza as PizzaAoVivo } from '../operacao-ao-vivo/PainelOperacaoAoVivo';
 import { useColaboradoresCadastrados } from '../colaboradores/ColaboradoresSugestoes';
 import {
   colaboradoresBIParaCSV, Faixa, FAIXAS, Fatia, FiltrosBI, MAQUINAS, relatorioBI, SEM_GALPAO, Turno, TURNOS,
@@ -55,7 +57,7 @@ type Filtros = Required<Omit<FiltrosBI, 'metaKgHH' | 'agoraMs' | 'turno' | 'stat
 };
 const filtrosIniciais = (): Filtros => ({
   de: diasAtras(0), ate: diasAtras(0), galpao: '', rua: '', maquina: '', funcao: '', colaborador: '',
-  cliente: '', material: '', turno: '', status: '', faixa: '',
+  cliente: '', material: '', processo: '', cacamba: '', turno: '', status: '', faixa: '',
 });
 
 function lerMeta(): number {
@@ -99,20 +101,25 @@ export const PainelBIAvancado: React.FC = () => {
   );
 
   const set = <K extends keyof Filtros>(k: K) => (v: Filtros[K]) => setF(x => ({ ...x, [k]: v }));
-  const alternar = <K extends 'colaborador' | 'rua'>(k: K, v: string) => setF(x => ({ ...x, [k]: x[k] === v ? '' : v }));
+  const alternar = <K extends 'colaborador' | 'rua' | 'cliente' | 'processo' | 'cacamba'>(k: K, v: string) => setF(x => ({ ...x, [k]: x[k] === v ? '' : v }));
   const ativos = (Object.keys(f) as (keyof Filtros)[]).filter(k => k !== 'de' && k !== 'ate' && f[k]).length;
   const nomesColab = useMemo(
     () => [...new Set([...cadastro.map(c => c.nome), ...(rel?.opcoes.colaboradores ?? [])])].sort((a, b) => a.localeCompare(b, 'pt-BR')),
     [cadastro, rel?.opcoes.colaboradores],
   );
   const k = rel?.kpis;
+  // Retrato de agora (independe do período): quem está em cada rua, funções e material nas ruas abertas.
+  const agoraOp = useMemo(
+    () => (dados ? calcularOperacaoAoVivo(dados.processos, dados.alocacoes, { agoraMs: agora, periodo: 'hoje', galpao: /^G[1-4]$/.test(f.galpao) ? f.galpao : null }) : null),
+    [dados, agora, f.galpao],
+  );
 
   return (
     <section className="mb-6 space-y-4 rounded-2xl border border-violet-500/30 bg-slate-950/90 p-4 text-white shadow-xl sm:p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="flex items-center gap-2 text-base font-black"><Filter className="h-5 w-5 text-violet-400" /> BI Avançado — filtros cruzados</h2>
-          <p className="text-xs text-slate-400">Ocupação (estar trabalhando) × Produtividade (gerar resultado) × Proatividade (antecipar problemas). Clique numa barra de colaborador ou de rua para filtrar.</p>
+          <h2 className="flex items-center gap-2 text-base font-black"><Filter className="h-5 w-5 text-violet-400" /> Gráficos e análises — filtros inteligentes</h2>
+          <p className="text-xs text-slate-400">Filtre por dia, galpão, rua, processo, caçamba, colaborador, cliente, material, turno ou desempenho. Clique numa barra de colaborador, rua, cliente, processo ou caçamba para filtrar por ela.</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <button type="button" onClick={carregar} className="rounded-lg border border-slate-700 p-2 text-slate-300 hover:bg-slate-800" title="Atualizar">
@@ -151,6 +158,10 @@ export const PainelBIAvancado: React.FC = () => {
           <FiltroBusca rotulo="Função" valor={f.funcao} onChange={set('funcao')} todos="Todas as funções" opcoes={FUNCOES_OPERACIONAIS.map(x => [x, x] as const)} />
           <FiltroBusca rotulo="Colaborador" valor={f.colaborador} onChange={set('colaborador')} todos="Todos os colaboradores" livre
             opcoes={nomesColab.map(n => [n, n] as const)} />
+          <FiltroBusca rotulo="Processo" valor={f.processo} onChange={set('processo')} todos="Todos os processos" livre
+            opcoes={(rel?.opcoes.processos ?? []).map(p => [p, `#${p}`] as const)} />
+          <FiltroBusca rotulo="Caçamba" valor={f.cacamba} onChange={set('cacamba')} todos="Todas as caçambas" livre
+            opcoes={(rel?.opcoes.cacambas ?? []).map(c => [c, `Caçamba ${c}`] as const)} />
           <FiltroBusca rotulo="Cliente" valor={f.cliente} onChange={set('cliente')} todos="Todos os clientes" opcoes={(rel?.opcoes.clientes ?? []).map(c => [c, c] as const)} />
           <FiltroBusca rotulo="Material" valor={f.material} onChange={set('material')} todos="Todos os materiais" opcoes={(rel?.opcoes.materiais ?? []).map(m => [m, m] as const)} />
           <FiltroBusca rotulo="Turno" valor={f.turno} onChange={v => set('turno')(v as Turno | '')} todos="Todos os turnos" opcoes={TURNOS.map(t => [t.id, t.rotulo] as const)} />
@@ -193,6 +204,24 @@ export const PainelBIAvancado: React.FC = () => {
             </Bloco>
           </div>
 
+          {/* Agora: retrato das ruas neste momento */}
+          {agoraOp && (
+            <div className="grid gap-3 lg:grid-cols-3">
+              <Cartao titulo="Pessoas trabalhando por rua (agora)">
+                {agoraOp.pessoasPorRua.length ? <BarrasHorizontais dados={agoraOp.pessoasPorRua} cor={SERIES[0]} unidade="pessoa(s)" />
+                  : <p className="py-10 text-center text-xs text-slate-500">Ninguém trabalhando agora.</p>}
+              </Cartao>
+              <Cartao titulo="Funções em campo (agora)">
+                {agoraOp.funcoesAgora.length ? <PizzaAoVivo dados={agruparOutros(agoraOp.funcoesAgora)} unidade="pessoa(s)" />
+                  : <p className="py-10 text-center text-xs text-slate-500">Ninguém trabalhando agora.</p>}
+              </Cartao>
+              <Cartao titulo="Material nas ruas abertas (agora)">
+                {agoraOp.materialEmProcesso.length ? <PizzaAoVivo dados={agruparOutros(agoraOp.materialEmProcesso)} unidade="rua(s)" />
+                  : <p className="py-10 text-center text-xs text-slate-500">Nenhuma rua aberta.</p>}
+              </Cartao>
+            </div>
+          )}
+
           {/* Visão da gerência: colunas do maior para o menor + linha de % do total */}
           <Cartao titulo="Kg por cliente e material (maior → menor) — % do total">
             <GraficoBarrasPercentual nomeValor="Kg produzido" formato={num} vazio="Sem processos finalizados no período."
@@ -233,7 +262,18 @@ export const PainelBIAvancado: React.FC = () => {
               <Ranking dados={rel.ranking.hhRua} formato={v => hm(v * 60)} selecionado={f.rua} onClick={n => alternar('rua', n)} />
             </Cartao>
             <Cartao titulo="Kg por cliente (maior → menor)">
-              <Ranking dados={rel.ranking.kgCliente} formato={v => `${num(v)} kg`} />
+              <Ranking dados={rel.ranking.kgCliente} formato={v => `${num(v)} kg`} selecionado={f.cliente} onClick={n => alternar('cliente', n)} />
+            </Cartao>
+            <Cartao titulo="Horas por cliente (maior → menor)">
+              <Ranking dados={rel.ranking.hhCliente} formato={v => hm(v * 60)} selecionado={f.cliente} onClick={n => alternar('cliente', n)} />
+            </Cartao>
+            <Cartao titulo="Horas por processo (maior → menor)">
+              <Ranking dados={rel.ranking.hhProcesso.slice(0, 20)} formato={v => hm(v * 60)}
+                selecionado={f.processo ? `#${f.processo.replace(/^#/, '')}` : ''} onClick={n => alternar('processo', n.replace(/^#/, ''))} />
+            </Cartao>
+            <Cartao titulo="Horas por caçamba (maior → menor)">
+              <Ranking dados={rel.ranking.hhCacamba.slice(0, 20)} formato={v => hm(v * 60)}
+                selecionado={f.cacamba ? `Caçamba ${f.cacamba}` : ''} onClick={n => alternar('cacamba', n.replace(/^Caçamba /, ''))} />
             </Cartao>
             <Cartao titulo="Tempo parado por colaborador (maior → menor)">
               <Ranking dados={rel.ranking.paradoColaborador} formato={v => hm(v * 60)} cor="#e76624" selecionado={f.colaborador} onClick={n => alternar('colaborador', n)} />

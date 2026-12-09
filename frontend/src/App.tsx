@@ -12,7 +12,7 @@ import { MaquinasEquipamentosView } from './features/maquinas/MaquinasEquipament
 import { AccessManagement } from './components/portal/AccessManagement';
 import { LimparDadosTeste } from './features/dados-teste/LimparDadosTeste';
 import { PainelOperacaoAoVivo } from './features/operacao-ao-vivo/PainelOperacaoAoVivo';
-import { RelatorioHHColaboradores } from './features/hh-colaborador/RelatorioHHColaboradores';
+import { QuadroProcessosColaboradores } from './features/processos-colaboradores/QuadroProcessosColaboradores';
 import { LancamentoManual } from './features/lancamento-manual/LancamentoManual';
 import { MonteUmidade } from './features/monte-umidade/MonteUmidade';
 import { AbasIniciarProcesso } from './features/processo-abas/AbasIniciarProcesso';
@@ -59,9 +59,10 @@ export function App() {
             {session.perfil === 'Master' && <FerramentasMaster aba={aba} />}
             {aba === 'dashboard' && (
               <>
+                {/* 1) Processos + colaboradores (ligados pelo nº do processo), 2) ruas em execução e livres, 3) gráficos com filtros. */}
+                <QuadroProcessosColaboradores isMaster={session.perfil === 'Master'} />
                 <PainelOperacaoAoVivo />
                 <PainelBIAvancado />
-                <RelatorioHHColaboradores />
                 <SecaoRecolhivel titulo="Análises do módulo de apontamentos (antigo)" descricao="Usa os apontamentos/planilhas importadas. A operação real das ruas está no painel acima.">
                   <DashboardView onEmAndamentoChange={setEmAndamentoCount} />
                 </SecaoRecolhivel>

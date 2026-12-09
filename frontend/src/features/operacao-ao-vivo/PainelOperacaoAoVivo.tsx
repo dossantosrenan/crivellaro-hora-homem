@@ -1,5 +1,7 @@
 /**
- * <PainelOperacaoAoVivo /> — topo do BI Executivo: a operação em tempo real.
+ * <PainelOperacaoAoVivo /> — quadro do BI Executivo com as ruas em execução e as
+ * ruas livres, e quantas pessoas estão trabalhando, paradas ou sem trabalhar agora.
+ * Os gráficos ficam no fim da tela, junto dos filtros (PainelBIAvancado).
  *
  * Lê o banco central (GET /api/operations) a cada 15 s e atualiza os
  * cronômetros a cada segundo. Não grava nada.
@@ -8,16 +10,17 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Bar, BarChart, CartesianGrid, Cell, Legend, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from 'recharts';
-import { Activity, AlertTriangle, Clock, Gauge, Package, PauseCircle, RefreshCw, Scale, Timer, Users } from 'lucide-react';
-import { api } from '../../api/client';
+import { Activity, AlertTriangle, CircleDashed, Clock, Gauge, PauseCircle, RefreshCw, Scale, Timer, UserX, Users } from 'lucide-react';
 import { leituraPeriodica, lerOperacoes } from '../../lib/leituraOperacoes';
 import type { AlocacaoOperador, ProcessoCacamba } from '../../services/sessionAllocationEngine';
 import { GALPOES } from '../funcoes/funcoesOperacionais';
 import { DetalheProcessoAvancado } from '../detalhe-processo/DetalheProcessoAvancado';
-import { agruparOutros, calcularOperacaoAoVivo, Fatia, Periodo, RuaAoVivo } from './operacaoAoVivoEngine';
+import { useColaboradoresCadastrados } from '../colaboradores/ColaboradoresSugestoes';
+import { nomeBase } from '../hh-colaborador/hhColaboradorEngine';
+import { calcularOperacaoAoVivo, Fatia, Periodo, RuaAoVivo } from './operacaoAoVivoEngine';
 
 // Paleta categórica validada para fundo escuro (ordem fixa, nunca reciclada).
-const SERIES = ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#0aac23', '#9887ef', '#eb6263'];
+export const SERIES = ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#0aac23', '#9887ef', '#eb6263'];
 const TEXTO = '#cbd5e1';
 const TEXTO_2 = '#94a3b8';
 const GRADE = 'rgba(148,163,184,0.15)';
@@ -43,6 +46,7 @@ export const PainelOperacaoAoVivo: React.FC = () => {
   const [periodo, setPeriodo] = useState<Periodo>('hoje');
   const [galpao, setGalpao] = useState<string>('');
   const [ruaAberta, setRuaAberta] = useState<string | null>(null);
+  const cadastro = useColaboradoresCadastrados();
 
   const carregar = useCallback(async () => {
     try {
@@ -65,6 +69,23 @@ export const PainelOperacaoAoVivo: React.FC = () => {
     [dados, agora, periodo, galpao]
   );
 
+  // Pessoas agora: trabalhando, paradas (em pausa) e cadastradas que não estão em nenhuma rua.
+  const pessoasAgora = useMemo(() => {
+    if (!dados || !op) return null;
+    const abertos = new Set(op.ruas.filter(r => r.processo).map(r => r.processo!.id));
+    const chave = (n: string) => nomeBase(n).toLowerCase();
+    const trabalhando = new Set<string>(), parados = new Set<string>();
+    for (const a of dados.alocacoes) {
+      if (!abertos.has(a.processo_id)) continue;
+      if (a.status === 'ATIVO' && !a.data_hora_fim) trabalhando.add(chave(a.operador_nome));
+      else if (a.status === 'PAUSADO') parados.add(chave(a.operador_nome));
+    }
+    for (const n of trabalhando) parados.delete(n);
+    const semTrabalhar = cadastro.filter(c => !trabalhando.has(chave(c.nome)) && !parados.has(chave(c.nome)));
+    return { trabalhando: trabalhando.size, parados: parados.size, semTrabalhar: semTrabalhar.length, temCadastro: cadastro.length > 0 };
+  }, [dados, op, cadastro]);
+  const ruasLivres = op ? op.ruas.filter(r => r.estado === 'LIVRE').map(r => r.rua) : [];
+
   const rotuloPeriodo = periodo === 'hoje' ? 'hoje' : periodo === '7d' ? 'últimos 7 dias' : 'últimos 30 dias';
 
   return (
@@ -77,7 +98,7 @@ export const PainelOperacaoAoVivo: React.FC = () => {
               <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-60" />
               <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-emerald-400" />
             </span>
-            Operação ao Vivo
+            Ruas em execução e ruas livres — ao vivo
           </h2>
           <p className="text-[11px] text-slate-400">
             {new Date(agora).toLocaleString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' })}
@@ -109,16 +130,24 @@ export const PainelOperacaoAoVivo: React.FC = () => {
       ) : (
         <>
           {/* KPIs */}
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-8">
-            <Kpi icone={Activity} rotulo="Ruas em execução" valor={`${op.kpis.ruasExecutando}/${op.ruas.length}`} detalhe={`${op.kpis.ruasLivres} livres`} destaque />
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+            <Kpi icone={Activity} rotulo="Ruas em execução" valor={`${op.kpis.ruasExecutando}/${op.ruas.length}`} destaque />
+            <Kpi icone={CircleDashed} rotulo="Ruas livres" valor={String(op.kpis.ruasLivres)} />
             <Kpi icone={PauseCircle} rotulo="Ruas pausadas" valor={String(op.kpis.ruasPausadas)} />
-            <Kpi icone={Users} rotulo="Trabalhando agora" valor={String(op.kpis.pessoasTrabalhando)} detalhe={`${op.kpis.pessoasPausa} em pausa`} destaque />
+            <Kpi icone={Users} rotulo="Colaboradores trabalhando" valor={String(pessoasAgora?.trabalhando ?? op.kpis.pessoasTrabalhando)} destaque />
+            <Kpi icone={PauseCircle} rotulo="Colaboradores parados" valor={String(pessoasAgora?.parados ?? op.kpis.pessoasPausa)} detalhe="em pausa numa rua" alerta={(pessoasAgora?.parados ?? 0) > 0} />
+            <Kpi icone={UserX} rotulo="Sem trabalhar" valor={pessoasAgora?.temCadastro ? String(pessoasAgora.semTrabalhar) : '—'}
+              detalhe={pessoasAgora?.temCadastro ? 'cadastrados fora das ruas' : 'cadastre os colaboradores'} />
             <Kpi icone={Timer} rotulo={`HH ${rotuloPeriodo}`} valor={hm(op.kpis.hhPeriodoMin)} />
             <Kpi icone={Scale} rotulo={`Kg finalizado`} valor={num(op.kpis.kgPeriodo)} detalhe={`${op.kpis.processosFinalizados} processo(s)`} />
             <Kpi icone={Gauge} rotulo="Kg por HH" valor={num(op.kpis.kgPorHH)} />
             <Kpi icone={Clock} rotulo="Tempo médio de rua" valor={hm(op.kpis.tempoMedioRuaMin)} />
             <Kpi icone={AlertTriangle} rotulo="Horas esquecidas" valor={String(op.kpis.alertas)} alerta={op.kpis.alertas > 0} />
           </div>
+
+          <p className="text-[11px] text-slate-400">
+            <b className="text-slate-300">Ruas livres agora:</b> {ruasLivres.length ? ruasLivres.join(', ') : 'nenhuma — todas ocupadas'}
+          </p>
 
           {/* Ruas agora */}
           <div className="overflow-x-auto rounded-xl border border-slate-800">
@@ -155,35 +184,6 @@ export const PainelOperacaoAoVivo: React.FC = () => {
             </table>
           </div>
 
-          {/* Gráficos */}
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-            <Cartao titulo="Pessoas trabalhando por rua (agora)" vazio={op.pessoasPorRua.length === 0}>
-              <BarrasHorizontais dados={op.pessoasPorRua} cor={SERIES[0]} unidade="pessoa(s)" />
-            </Cartao>
-            <Cartao titulo="Funções em campo (agora)" vazio={op.funcoesAgora.length === 0}>
-              <Pizza dados={agruparOutros(op.funcoesAgora)} unidade="pessoa(s)" />
-            </Cartao>
-            <Cartao titulo="Material nas ruas abertas" vazio={op.materialEmProcesso.length === 0}>
-              <Pizza dados={agruparOutros(op.materialEmProcesso)} unidade="rua(s)" />
-            </Cartao>
-            <Cartao titulo={`Horas-homem por rua — ${rotuloPeriodo}`} vazio={op.hhPorRua.length === 0}>
-              <BarrasHorizontais dados={op.hhPorRua} cor={SERIES[2]} unidade="HH" />
-            </Cartao>
-            <Cartao titulo={`Horas-homem por cliente — ${rotuloPeriodo}`} vazio={op.hhPorCliente.length === 0}>
-              <Pizza dados={agruparOutros(op.hhPorCliente)} unidade="HH" />
-            </Cartao>
-            <Cartao
-              titulo={`Produtividade por colaborador (kg/HH) — ${rotuloPeriodo}`}
-              vazio={op.rankingColaboradores.length === 0}
-              textoVazio="Aparece quando houver processos finalizados com peso no período."
-            >
-              <BarrasHorizontais
-                dados={op.rankingColaboradores.slice(0, 10).map(c => ({ nome: c.nome, valor: c.kgPorHH }))}
-                cor={SERIES[5]}
-                unidade="kg/HH"
-              />
-            </Cartao>
-          </div>
         </>
       )}
     </section>
@@ -262,7 +262,7 @@ const Segmentado: React.FC<{ valor: string; opcoes: { v: string; r: string }[]; 
   </div>
 );
 
-const Cartao: React.FC<{ titulo: string; vazio?: boolean; textoVazio?: string; children: React.ReactNode }> = ({ titulo, vazio, textoVazio, children }) => (
+export const Cartao: React.FC<{ titulo: string; vazio?: boolean; textoVazio?: string; children: React.ReactNode }> = ({ titulo, vazio, textoVazio, children }) => (
   <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-3">
     <h3 className="mb-2 text-[11px] font-black uppercase tracking-wide text-slate-300">{titulo}</h3>
     {vazio ? <p className="flex h-[220px] items-center justify-center px-4 text-center text-xs text-slate-500">{textoVazio ?? 'Sem dados no momento.'}</p> : children}
@@ -270,7 +270,7 @@ const Cartao: React.FC<{ titulo: string; vazio?: boolean; textoVazio?: string; c
 );
 
 /** Barras horizontais ordenadas do maior para o menor (uma série = uma cor). */
-const BarrasHorizontais: React.FC<{ dados: Fatia[]; cor: string; unidade: string }> = ({ dados, cor, unidade }) => {
+export const BarrasHorizontais: React.FC<{ dados: Fatia[]; cor: string; unidade: string }> = ({ dados, cor, unidade }) => {
   const altura = Math.max(220, dados.length * 30 + 30);
   return (
     <ResponsiveContainer width="100%" height={altura}>
@@ -293,7 +293,7 @@ const BarrasHorizontais: React.FC<{ dados: Fatia[]; cor: string; unidade: string
 };
 
 /** Pizza (rosca) com legenda — fatias em ordem fixa da paleta, no máx. 6 (resto = "Outros"). */
-const Pizza: React.FC<{ dados: Fatia[]; unidade: string }> = ({ dados, unidade }) => (
+export const Pizza: React.FC<{ dados: Fatia[]; unidade: string }> = ({ dados, unidade }) => (
   <ResponsiveContainer width="100%" height={220}>
     <PieChart>
       <Pie

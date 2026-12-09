@@ -18,7 +18,7 @@ import { historicoParaCSV, montarHistorico } from './historicoRuasEngine';
 import { DetalheProcessoAvancado } from '../detalhe-processo/DetalheProcessoAvancado';
 import { EditorProcesso, type ProcessoAdmin } from '../correcao-processos/CorrecaoProcessosMaster';
 
-interface Snapshot { processos: ProcessoCacamba[]; alocacoes: AlocacaoOperador[] }
+export interface Snapshot { processos: ProcessoCacamba[]; alocacoes: AlocacaoOperador[] }
 
 const hojeISO = () => {
   const d = new Date();
@@ -72,16 +72,7 @@ export const HistoricoRuasFinalizadas: React.FC<{ isMaster?: boolean }> = ({ isM
   const [de, setDe] = useState(diasAtras(6));
   const [ate, setAte] = useState(hojeISO());
   const [busca, setBusca] = useState('');
-  const [aberto, setAberto] = useState<string | null>(null);
-  const [situacao, setSituacao] = useState<'FINALIZADO' | 'ABERTO' | 'TODOS'>('FINALIZADO');
-  const [corrigindo, setCorrigindo] = useState<string | null>(null);
-  // Exclusão em lote (somente Master).
-  const [selecionados, setSelecionados] = useState<Set<string>>(new Set());
-  const [confirmando, setConfirmando] = useState(false);
-  const [motivoLote, setMotivoLote] = useState('');
-  const [palavra, setPalavra] = useState('');
-  const [excluindo, setExcluindo] = useState(false);
-  const [aviso, setAviso] = useState<string | null>(null);
+  const [situacao, setSituacao] = useState<Situacao>('FINALIZADO');
 
   const carregar = useCallback(async () => {
     setCarregando(true);
@@ -96,50 +87,6 @@ export const HistoricoRuasFinalizadas: React.FC<{ isMaster?: boolean }> = ({ isM
 
   useEffect(() => { carregar(); }, [carregar]);
 
-  const historico = useMemo(
-    () => (dados ? montarHistorico(dados.processos, dados.alocacoes, { galpao, de, ate, busca, situacao: isMaster ? situacao : 'FINALIZADO' }) : null),
-    [dados, galpao, de, ate, busca, situacao, isMaster]
-  );
-  const visiveis = useMemo(() => historico?.itens.map(i => i.processo.id) ?? [], [historico]);
-  // Filtro mudou: mantém selecionado só o que continua na lista.
-  useEffect(() => { setSelecionados(prev => new Set(visiveis.filter(id => prev.has(id)))); }, [visiveis]);
-  const todosMarcados = visiveis.length > 0 && visiveis.every(id => selecionados.has(id));
-  const alternar = (id: string) => setSelecionados(prev => {
-    const n = new Set(prev);
-    if (n.has(id)) n.delete(id); else n.add(id);
-    return n;
-  });
-  const alternarTodos = () => setSelecionados(todosMarcados ? new Set() : new Set(visiveis));
-  const excluirLote = async () => {
-    setExcluindo(true);
-    setErro(null);
-    try {
-      const r = await api.post<{ excluidos: number }>('/processos-admin/excluir-lote', { ids: [...selecionados], motivo: motivoLote.trim() });
-      setAviso(`${r.excluidos} processo(s) excluído(s), com as sessões e fotos.`);
-      setSelecionados(new Set());
-      setConfirmando(false);
-      setMotivoLote('');
-      setPalavra('');
-      await carregar();
-    } catch (e) {
-      setErro(e instanceof Error ? e.message : 'Falha ao excluir.');
-    }
-    setExcluindo(false);
-  };
-  const abrir = (id: string) => { setAberto(a => (a === id ? null : id)); setCorrigindo(null); };
-  const colunas = isMaster ? 12 : 11;
-
-  const exportar = () => {
-    if (!historico) return;
-    const blob = new Blob([historicoParaCSV(historico.itens)], { type: 'text/csv;charset=utf-8' });
-    const a = Object.assign(document.createElement('a'), {
-      href: URL.createObjectURL(blob),
-      download: `ruas_finalizadas_${de}_a_${ate}.csv`,
-    });
-    a.click();
-    URL.revokeObjectURL(a.href);
-  };
-
   return (
     <section className="space-y-4 rounded-2xl border border-emerald-500/25 bg-slate-950/90 p-4 text-white shadow-xl sm:p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -152,14 +99,6 @@ export const HistoricoRuasFinalizadas: React.FC<{ isMaster?: boolean }> = ({ isM
         <div className="flex flex-wrap items-center gap-2">
           <button type="button" onClick={carregar} className="rounded-lg border border-slate-700 p-2 text-slate-300 hover:bg-slate-800" title="Atualizar">
             <RefreshCw className={`h-4 w-4 ${carregando ? 'animate-spin' : ''}`} />
-          </button>
-          <button
-            type="button"
-            disabled={!historico || historico.itens.length === 0}
-            onClick={exportar}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-bold hover:bg-emerald-500 disabled:opacity-40"
-          >
-            <Download className="h-4 w-4" /> Exportar para Excel
           </button>
         </div>
       </div>
@@ -209,10 +148,95 @@ export const HistoricoRuasFinalizadas: React.FC<{ isMaster?: boolean }> = ({ isM
       </div>
 
       {erro && <p className="rounded-lg bg-rose-500/10 p-2 text-xs text-rose-300">{erro}</p>}
-      {aviso && <p className="rounded-lg bg-emerald-500/10 p-2 text-xs text-emerald-300">{aviso}</p>}
 
+      <ListaProcessos dados={dados} recarregar={carregar} isMaster={isMaster}
+        filtros={{ galpao, de, ate, busca, situacao: isMaster ? situacao : 'FINALIZADO' }} />
+    </section>
+  );
+};
+
+export type Situacao = 'FINALIZADO' | 'ABERTO' | 'TODOS';
+export interface FiltrosProcessos { galpao: string; de: string; ate: string; busca: string; situacao: Situacao }
+
+/**
+ * <ListaProcessos /> — a lista de processos com resumo, exportar, detalhe completo
+ * ao clicar e, para o Master, correção e exclusão em lote. Usada em Ruas
+ * Finalizadas e no quadro "Processos e colaboradores" do BI Executivo.
+ */
+export const ListaProcessos: React.FC<{
+  dados: Snapshot | null;
+  recarregar: () => Promise<void> | void;
+  isMaster: boolean;
+  filtros: FiltrosProcessos;
+}> = ({ dados, recarregar: carregar, isMaster, filtros: { galpao, de, ate, busca, situacao } }) => {
+  const [aberto, setAberto] = useState<string | null>(null);
+  const [corrigindo, setCorrigindo] = useState<string | null>(null);
+  const [erro, setErro] = useState<string | null>(null);
+  // Exclusão em lote (somente Master).
+  const [selecionados, setSelecionados] = useState<Set<string>>(new Set());
+  const [confirmando, setConfirmando] = useState(false);
+  const [motivoLote, setMotivoLote] = useState('');
+  const [palavra, setPalavra] = useState('');
+  const [excluindo, setExcluindo] = useState(false);
+  const [aviso, setAviso] = useState<string | null>(null);
+
+  const historico = useMemo(
+    () => (dados ? montarHistorico(dados.processos, dados.alocacoes, { galpao, de, ate, busca, situacao }) : null),
+    [dados, galpao, de, ate, busca, situacao]
+  );
+  const visiveis = useMemo(() => historico?.itens.map(i => i.processo.id) ?? [], [historico]);
+  // Filtro mudou: mantém selecionado só o que continua na lista.
+  useEffect(() => { setSelecionados(prev => new Set(visiveis.filter(id => prev.has(id)))); }, [visiveis]);
+  const todosMarcados = visiveis.length > 0 && visiveis.every(id => selecionados.has(id));
+  const alternar = (id: string) => setSelecionados(prev => {
+    const n = new Set(prev);
+    if (n.has(id)) n.delete(id); else n.add(id);
+    return n;
+  });
+  const alternarTodos = () => setSelecionados(todosMarcados ? new Set() : new Set(visiveis));
+  const excluirLote = async () => {
+    setExcluindo(true);
+    setErro(null);
+    try {
+      const r = await api.post<{ excluidos: number }>('/processos-admin/excluir-lote', { ids: [...selecionados], motivo: motivoLote.trim() });
+      setAviso(`${r.excluidos} processo(s) excluído(s), com as sessões e fotos.`);
+      setSelecionados(new Set());
+      setConfirmando(false);
+      setMotivoLote('');
+      setPalavra('');
+      await carregar();
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : 'Falha ao excluir.');
+    }
+    setExcluindo(false);
+  };
+  const abrir = (id: string) => { setAberto(a => (a === id ? null : id)); setCorrigindo(null); };
+  const colunas = isMaster ? 12 : 11;
+
+  const exportar = () => {
+    if (!historico) return;
+    const blob = new Blob([historicoParaCSV(historico.itens)], { type: 'text/csv;charset=utf-8' });
+    const a = Object.assign(document.createElement('a'), {
+      href: URL.createObjectURL(blob),
+      download: `processos_${de || 'inicio'}_a_${ate || 'hoje'}.csv`,
+    });
+    a.click();
+    URL.revokeObjectURL(a.href);
+  };
+
+  return (
+    <div className="space-y-4">
+      {erro && <p className="rounded-lg bg-rose-500/10 p-2 text-xs text-rose-300">{erro}</p>}
+      {aviso && <p className="rounded-lg bg-emerald-500/10 p-2 text-xs text-emerald-300">{aviso}</p>}
+      {!dados && <p className="text-xs text-slate-400">Carregando...</p>}
       {historico && (
         <>
+          <div className="flex justify-end">
+            <button type="button" disabled={historico.itens.length === 0} onClick={exportar}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-bold hover:bg-emerald-500 disabled:opacity-40">
+              <Download className="h-4 w-4" /> Exportar processos para Excel
+            </button>
+          </div>
           <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
             <Kpi icone={CheckCircle2} rotulo="Ruas finalizadas" valor={String(historico.resumo.ruas)} />
             <Kpi icone={Scale} rotulo="Total kg" valor={historico.resumo.totalKg.toLocaleString('pt-BR')} />
@@ -373,9 +397,10 @@ export const HistoricoRuasFinalizadas: React.FC<{ isMaster?: boolean }> = ({ isM
           </div>
         </>
       )}
-    </section>
+    </div>
   );
 };
+
 
 const Kpi: React.FC<{ icone: React.ElementType; rotulo: string; valor: string }> = ({ icone: Icone, rotulo, valor }) => (
   <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-3">

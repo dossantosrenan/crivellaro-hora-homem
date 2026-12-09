@@ -63,6 +63,8 @@ export interface FiltrosBI {
   colaborador?: string;  // nome ou parte do nome (sem função)
   cliente?: string;
   material?: string;
+  processo?: string;     // nº do processo (ou parte dele)
+  cacamba?: string;      // nº da caçamba (ou parte dele)
   turno?: Turno | '';
   status?: 'EM_ANDAMENTO' | 'FINALIZADO' | '';
   faixa?: Faixa | '';
@@ -109,12 +111,12 @@ export interface RelatorioBI {
     horasEsquecidas: number;
   };
   pizza: { hhPorGalpao: Fatia[]; hhPorFuncao: Fatia[]; hhPorTurno: Fatia[]; paradoPorMotivo: Fatia[]; kgPorMaterial: Fatia[] };
-  ranking: { hhColaborador: Fatia[]; kgHHColaborador: Fatia[]; hhRua: Fatia[]; kgHHRua: Fatia[]; kgCliente: Fatia[]; paradoColaborador: Fatia[] };
+  ranking: { hhColaborador: Fatia[]; kgHHColaborador: Fatia[]; hhRua: Fatia[]; kgHHRua: Fatia[]; kgCliente: Fatia[]; paradoColaborador: Fatia[]; hhCliente: Fatia[]; hhProcesso: Fatia[]; hhCacamba: Fatia[] };
   porDia: { dia: string; horas: number; kg: number }[];
   /** Kg por cliente + material (maior → menor), com % do total — gráfico de barras + linha. */
   kgClienteMaterial: { cliente: string; material: string; kg: number; pct: number }[];
   colaboradores: ColaboradorBI[];
-  opcoes: { colaboradores: string[]; clientes: string[]; materiais: string[] };
+  opcoes: { colaboradores: string[]; clientes: string[]; materiais: string[]; processos: string[]; cacambas: string[] };
 }
 
 const inicioDia = (d: string) => new Date(`${d}T00:00:00`).getTime();
@@ -155,12 +157,19 @@ export function relatorioBI(processos: ProcessoCacamba[], alocacoes: AlocacaoOpe
   const procPorId = new Map(processos.map(p => [p.id, p]));
   const funcaoMaquina = MAQUINAS.find(m => m.id === f.maquina)?.funcao;
   const colabFiltro = (f.colaborador ?? '').trim().toLowerCase();
+  const procFiltro = (f.processo ?? '').trim().replace(/^#/, '').toLowerCase();
+  const cacFiltro = (f.cacamba ?? '').trim().toLowerCase();
 
   // Opções dos filtros (sempre com tudo o que existe, para o filtro não "sumir").
   const opColab = new Set<string>();
   const opCliente = new Set<string>();
   const opMaterial = new Set<string>();
-  for (const p of processos) { if (p.cliente_id) opCliente.add(p.cliente_id); if (p.material) opMaterial.add(p.material); }
+  const opProcesso = new Set<string>();
+  const opCacamba = new Set<string>();
+  for (const p of processos) {
+    if (p.cliente_id) opCliente.add(p.cliente_id); if (p.material) opMaterial.add(p.material);
+    if (p.numero_processo) opProcesso.add(String(p.numero_processo)); if (p.cacamba) opCacamba.add(String(p.cacamba));
+  }
   for (const a of alocacoes) opColab.add(nomeBase(a.operador_nome));
 
   const processoPassa = (p: ProcessoCacamba) =>
@@ -168,6 +177,8 @@ export function relatorioBI(processos: ProcessoCacamba[], alocacoes: AlocacaoOpe
     (!f.rua || normalizarRua(p.rua) === normalizarRua(f.rua)) &&
     (!f.cliente || p.cliente_id === f.cliente) &&
     (!f.material || p.material === f.material) &&
+    (!procFiltro || String(p.numero_processo ?? '').toLowerCase().includes(procFiltro)) &&
+    (!cacFiltro || String(p.cacamba ?? '').toLowerCase().includes(cacFiltro)) &&
     (!f.status || (f.status === 'FINALIZADO' ? p.status === 'FINALIZADO' : p.status !== 'FINALIZADO'));
 
   const finalizadoNoPeriodo = (p: ProcessoCacamba) => {
@@ -192,7 +203,7 @@ export function relatorioBI(processos: ProcessoCacamba[], alocacoes: AlocacaoOpe
   const hhGalpao = new Map<string, number>(), hhFuncao = new Map<string, number>(), hhTurno = new Map<string, number>();
   const paradoMotivo = new Map<string, number>(), kgMaterial = new Map<string, number>();
   const hhRua = new Map<string, number>(), kgRua = new Map<string, number>(), minFinalRua = new Map<string, number>();
-  const kgCliente = new Map<string, number>();
+  const kgCliente = new Map<string, number>(), hhCliente = new Map<string, number>(), hhProcesso = new Map<string, number>(), hhCacamba = new Map<string, number>();
   const kgCliMat = new Map<string, { cliente: string; material: string; kg: number }>();
   const diaHoras = new Map<string, number>(), diaKg = new Map<string, number>();
   const procsVistos = new Set<string>(), procsFinal = new Set<string>();
@@ -228,6 +239,8 @@ export function relatorioBI(processos: ProcessoCacamba[], alocacoes: AlocacaoOpe
         for (const [d, v] of porDia) somar(diaHoras, d, v);
         pe.minutos += m; totMin += m;
         somar(hhGalpao, galpaoDe(p), m); somar(hhFuncao, funcao, m); somar(hhTurno, turno, m); somar(hhRua, p.rua, m);
+        somar(hhCliente, p.cliente_id || 'Sem cliente', m); somar(hhProcesso, `#${p.numero_processo}`, m);
+        somar(hhCacamba, `Caçamba ${p.cacamba || '—'}`, m);
         pe.funcoes.add(funcao); pe.procs.add(p.id); pe.ruas.add(p.rua); procsVistos.add(p.id);
         if (!a.data_hora_fim && a.status === 'ATIVO') agoraTrabalhando.add(k);
         if (!a.data_hora_fim && (agora - ini) / MIN > LIMITE_HORA_ESQUECIDA_MIN) { pe.esquecidas++; esquecidas++; }
@@ -338,6 +351,9 @@ export function relatorioBI(processos: ProcessoCacamba[], alocacoes: AlocacaoOpe
       hhRua: desc(hhRua, horas),
       kgHHRua: desc(kgHHRua, r1),
       kgCliente: desc(kgCliente),
+      hhCliente: desc(hhCliente, horas),
+      hhProcesso: desc(hhProcesso, horas),
+      hhCacamba: desc(hhCacamba, horas),
       paradoColaborador: colaboradores.map(c => ({ nome: c.nome, valor: horas(c.minutosParado) })).filter(x => x.valor > 0).sort((a, b) => b.valor - a.valor),
     },
     kgClienteMaterial: [...kgCliMat.values()].filter(x => x.kg > 0).sort((a, b) => b.kg - a.kg)
@@ -348,6 +364,8 @@ export function relatorioBI(processos: ProcessoCacamba[], alocacoes: AlocacaoOpe
       colaboradores: [...opColab].sort((a, b) => a.localeCompare(b, 'pt-BR')),
       clientes: [...opCliente].sort((a, b) => a.localeCompare(b, 'pt-BR')),
       materiais: [...opMaterial].sort((a, b) => a.localeCompare(b, 'pt-BR')),
+      processos: [...opProcesso].sort((a, b) => b.localeCompare(a, 'pt-BR', { numeric: true })),
+      cacambas: [...opCacamba].sort((a, b) => a.localeCompare(b, 'pt-BR', { numeric: true })),
     },
   };
 }

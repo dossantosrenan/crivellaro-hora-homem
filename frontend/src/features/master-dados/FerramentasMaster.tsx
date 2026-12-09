@@ -36,7 +36,8 @@ const ENTIDADES: Record<string, Entidade> = {
 
 /** Quais ferramentas aparecem em cada aba do menu. */
 const POR_ABA: Record<string, string[]> = {
-  inicio: ['processos'], processo: ['processos'], dashboard: ['processos'],
+  inicio: ['processos'], processo: ['processos'],
+  // BI Executivo: a correção de processos fica no quadro "Processos e colaboradores".
   patio: ['apontamentos'], importacao: ['apontamentos'],
   maquinas: ['maquinas'], cadastros: ['colaboradores', 'maquinas', 'ruas', 'atividades'],
   gestao: ['colaboradores', 'apontamentos'],
