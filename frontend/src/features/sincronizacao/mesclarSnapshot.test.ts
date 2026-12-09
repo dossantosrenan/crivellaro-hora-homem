@@ -48,3 +48,59 @@ test('processo reaberto pelo Master não volta a ficar finalizado pela cópia an
   const depois = P('x', 'FINALIZADO', { finalizado_em: '2026-12-09T15:00:00.000Z' });
   assert.equal(mesclarSnapshot({ processos: [remoto], alocacoes: [] }, [depois], [], false).processos[0].status, 'FINALIZADO');
 });
+
+// ---- Dois aparelhos na mesma rua (versões do banco) ----
+import { alteracoesParaEnviar, assinaturaAlocacao, assinaturaProcesso, type Bases } from './mesclarSnapshot.ts';
+
+const comBase = (procs: any[], alocs: any[]): Bases => ({
+  p: Object.fromEntries(procs.map(p => [p.id, { v: p.versao ?? null, h: assinaturaProcesso(p) }])),
+  a: Object.fromEntries(alocs.map(a => [a.id, { v: a.versao ?? null, h: assinaturaAlocacao(a) }])),
+});
+
+test('aparelho que não mexeu pega o que o outro aparelho gravou (mesmo com pendência antiga)', () => {
+  const antigo = P('x', 'EM_ANDAMENTO', { peso_kg: 0, versao: '2026-12-09T10:00:00.000Z' });
+  const novoNoBanco = P('x', 'PAUSADO', { peso_kg: 0, versao: '2026-12-09T11:00:00.000Z' });
+  const r = mesclarSnapshot({ processos: [novoNoBanco], alocacoes: [] }, [antigo], [], true, comBase([antigo], []));
+  assert.equal(r.processos[0].status, 'PAUSADO');
+  assert.equal(r.precisaEnviar, false);
+});
+
+test('alteração do aparelho ainda não enviada é mantida e vai com a versão antiga', () => {
+  const base = P('x', 'EM_ANDAMENTO', { versao: '2026-12-09T10:00:00.000Z' });
+  const local = { ...base, status: 'PAUSADO' };
+  const noBanco = P('x', 'EM_ANDAMENTO', { peso_kg: 500, versao: '2026-12-09T11:00:00.000Z' });
+  const bases = comBase([base], []);
+  const r = mesclarSnapshot({ processos: [noBanco], alocacoes: [] }, [local], [], false, bases);
+  assert.equal(r.processos[0].status, 'PAUSADO');
+  const envio = alteracoesParaEnviar(r.processos, r.alocacoes, r.bases);
+  assert.equal(envio.processos.length, 1);
+  // Vai com a versão que o aparelho conhecia: o servidor percebe que outro gravou antes.
+  assert.equal(envio.processos[0].versao, '2026-12-09T10:00:00.000Z');
+});
+
+test('item recusado pelo servidor (conflito) fica com a cópia do banco', () => {
+  const base = P('x', 'EM_ANDAMENTO', { versao: '2026-12-09T10:00:00.000Z' });
+  const local = { ...base, status: 'PAUSADO' };
+  const noBanco = P('x', 'EM_ANDAMENTO', { peso_kg: 500, versao: '2026-12-09T11:00:00.000Z' });
+  const r = mesclarSnapshot({ processos: [noBanco], alocacoes: [] }, [local], [], false, comBase([base], []), new Set(['x']));
+  assert.equal(r.processos[0].peso_kg, 500);
+  assert.equal(r.precisaEnviar, false);
+});
+
+test('só envia o que mudou; item novo vai com versão vazia', () => {
+  const s1 = A('s1', 'x');
+  const s2 = A('s2', 'x');
+  const proc = P('x');
+  const bases = comBase([proc], [s1]);
+  const envio = alteracoesParaEnviar([proc], [s1, s2], bases);
+  assert.equal(envio.processos.length, 0);
+  assert.deepEqual(envio.alocacoes.map(a => [a.id, a.versao]), [['s2', null]]);
+});
+
+test('sessão encerrada por outro aparelho não é reaberta por este', () => {
+  const aberta = A('s', 'x');
+  const fechadaNoBanco = A('s', 'x', '2026-12-09T12:00:00.000Z');
+  const r = mesclarSnapshot({ processos: [P('x')], alocacoes: [fechadaNoBanco] }, [P('x')], [aberta], false, comBase([P('x')], [aberta]));
+  assert.ok(r.alocacoes[0].data_hora_fim);
+  assert.equal(r.precisaEnviar, false);
+});

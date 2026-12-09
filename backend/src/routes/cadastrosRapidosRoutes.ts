@@ -10,6 +10,9 @@
  *   POST   /api/operations/cadastros-rapidos/colaboradores  → cadastra colaborador (não repete;
  *                                                             reativa se estava inativo)
  *
+ *   GET    /api/operations/cadastros-rapidos/galpoes        → galpões / áreas (lista única de todos os aparelhos)
+ *   POST   /api/operations/cadastros-rapidos/galpoes        → cadastra galpão / área (não repete)
+ *
  * A lista de colaboradores continua vindo de GET /api/colaboradores.
  * Tudo fica registrado no AuditLog com quem cadastrou.
  */
@@ -90,6 +93,29 @@ router.post('/colaboradores', seguro(async (req, res) => {
   const colaborador = await prisma.colaborador.create({ data: { nome, matricula, cargo: '', turno: '' } });
   await prisma.auditLog.create({ data: { entidade: 'Colaborador', entidadeId: colaborador.id, acao: 'CREATE', autor, payload: JSON.stringify(colaborador) } });
   res.status(201).json(colaborador);
+}));
+
+const galpaoSchema = z.object({
+  nome: z.string().transform(espacos).pipe(z.string().min(1, 'Informe o nome do galpão.').max(20, 'Use no máximo 20 caracteres.')),
+});
+
+router.get('/galpoes', seguro(async (_req, res) => {
+  const lista = await prisma.galpao.findMany({ where: { ativo: true }, orderBy: { createdAt: 'asc' } });
+  res.json(lista);
+}));
+
+router.post('/galpoes', seguro(async (req, res) => {
+  const nome = galpaoSchema.parse(req.body).nome;
+  const autor = req.authUser?.usuario ?? 'SISTEMA';
+  const existente = await prisma.galpao.findFirst({ where: { nome: { equals: nome, mode: 'insensitive' } } });
+  if (existente) {
+    const galpao = existente.ativo ? existente : await prisma.galpao.update({ where: { id: existente.id }, data: { ativo: true } });
+    res.json({ ...galpao, jaExistia: existente.ativo });
+    return;
+  }
+  const galpao = await prisma.galpao.create({ data: { nome, criadoPor: autor } });
+  await prisma.auditLog.create({ data: { entidade: 'Galpao', entidadeId: galpao.id, acao: 'CREATE', autor, payload: JSON.stringify(galpao) } });
+  res.status(201).json(galpao);
 }));
 
 export default router;

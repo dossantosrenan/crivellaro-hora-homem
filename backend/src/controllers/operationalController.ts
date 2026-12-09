@@ -20,6 +20,8 @@ const processSchema = z.object({
   tempo_execucao_ms: z.number().finite().nonnegative().optional(),
   execucao_iniciada_em: z.string().datetime().nullable().optional(),
   pausado_em: z.string().datetime().nullable().optional(),
+  /** Versão do banco que o aparelho conhecia (ver saveOperationalSnapshot). */
+  versao: z.string().datetime().nullable().optional(),
 });
 
 const allocationSchema = z.object({
@@ -32,6 +34,7 @@ const allocationSchema = z.object({
   desconto_almoco_min: z.number().int().nonnegative().max(1440),
   status: z.enum(['ATIVO', 'PAUSADO', 'TRANSFERIDO', 'FINALIZADO']),
   motivo_parada: z.string().max(300).optional(),
+  versao: z.string().datetime().nullable().optional(),
 });
 
 const snapshotSchema = z.object({
@@ -135,6 +138,7 @@ export async function getOperationalSnapshot(_req: Request, res: Response) {
       execucao_iniciada_em: process.execucaoIniciadaEm?.toISOString() ?? null,
       pausado_em: process.pausadoEm?.toISOString() ?? null,
       galpao: process.galpao ?? null,
+      versao: process.updatedAt.toISOString(),
       // Reaberto pelo Master: o aparelho descarta a cópia antiga "finalizada".
       ...(reaberturas.has(process.id) ? { reaberto_em: reaberturas.get(process.id)!.toISOString() } : {}),
     })),
@@ -148,17 +152,40 @@ export async function getOperationalSnapshot(_req: Request, res: Response) {
       desconto_almoco_min: allocation.descontoAlmocoMin,
       status: allocation.status,
       motivo_parada: allocation.motivoParada ?? undefined,
+      versao: allocation.updatedAt.toISOString(),
     })),
   });
 }
 
+/**
+ * PUT /api/operations/snapshot — grava o que o aparelho alterou.
+ *
+ * Proteção contra dois aparelhos na mesma rua (um apagando o trabalho do outro):
+ * o app novo manda em cada processo/sessão a `versao` que ele conhecia (o updatedAt
+ * do banco quando leu). Se o banco já tem uma versão diferente, outro aparelho (ou o
+ * Master) mexeu antes: a alteração é RECUSADA e o id volta em `conflitos`, para o
+ * aparelho trocar a cópia dele pela do banco e avisar a pessoa.
+ *  - `versao` null = o aparelho acha que o item é novo.
+ *  - Sem `versao` (app antigo ainda aberto) = grava como antes, sem conferir.
+ *  - Conteúdo igual ao do banco nunca é conflito (ex.: reenvio depois de a resposta se perder).
+ */
 export async function saveOperationalSnapshot(req: Request, res: Response) {
   const snapshot = snapshotSchema.parse(req.body);
   const processIds = new Set(snapshot.processos.map(process => process.id));
-  if (snapshot.alocacoes.some(allocation => !processIds.has(allocation.processo_id))) {
-    res.status(400).json({ error: 'Toda sessão precisa pertencer a um processo enviado.' });
-    return;
+  const semProcessoNoEnvio = [...new Set(
+    snapshot.alocacoes.map(allocation => allocation.processo_id).filter(id => !processIds.has(id))
+  )];
+  if (semProcessoNoEnvio.length) {
+    // O app novo só envia o que mudou: a sessão pode ser de um processo que já está no banco.
+    const noBanco = await prisma.processoOperacional.findMany({ where: { id: { in: semProcessoNoEnvio } }, select: { id: true } });
+    if (noBanco.length !== semProcessoNoEnvio.length) {
+      res.status(400).json({ error: 'Toda sessão precisa pertencer a um processo existente.' });
+      return;
+    }
   }
+
+  const versoes = { processos: {} as Record<string, string>, alocacoes: {} as Record<string, string> };
+  const conflitos = { processos: [] as string[], alocacoes: [] as string[] };
 
   await prisma.$transaction(async transaction => {
     const actor = req.authUser?.usuario ?? 'SISTEMA';
@@ -170,10 +197,11 @@ export async function saveOperationalSnapshot(req: Request, res: Response) {
     ]);
     const processoAntes = new Map(processosAntes.map(p => [p.id, p]));
     const sessaoAntes = new Map(sessoesAntes.map(s => [s.id, s]));
+    const idsProcessosDasSessoes = [...new Set([...snapshot.processos.map(p => p.id), ...snapshot.alocacoes.map(a => a.processo_id)])];
     // Trava: finalizados só mudam pela correção do Master; excluídos não voltam.
     const bloqueio = await carregarBloqueios(
       transaction,
-      snapshot.processos.map(process => process.id),
+      idsProcessosDasSessoes,
       snapshot.alocacoes.map(allocation => allocation.id)
     );
     const processoTravado = (id: string) =>
@@ -186,8 +214,8 @@ export async function saveOperationalSnapshot(req: Request, res: Response) {
         (!process.finalizado_em || new Date(process.finalizado_em).getTime() <= reaberto.getTime());
     };
     const ignorados = new Set(snapshot.processos.filter(finalizacaoAntiga).map(p => p.id));
+
     for (const process of snapshot.processos) {
-      if (processoTravado(process.id) || ignorados.has(process.id)) continue;
       const data = {
         numeroProcesso: process.numero_processo,
         cliente: process.cliente_id,
@@ -210,26 +238,56 @@ export async function saveOperationalSnapshot(req: Request, res: Response) {
       const changedFields = Object.entries(data)
         .filter(([field, value]) => field !== 'atualizadoPor' && (!previous || !valuesEqual(previous[field as keyof typeof previous], value)))
         .map(([field]) => field);
-      if (!previous || changedFields.length > 0) {
+      const conferir = process.versao !== undefined;
+
+      // Nada mudou em relação ao banco: só confirma a versão atual.
+      if (previous && changedFields.length === 0) {
+        versoes.processos[process.id] = previous.updatedAt.toISOString();
+        continue;
+      }
+      if (processoTravado(process.id) || ignorados.has(process.id)) {
+        if (conferir) conflitos.processos.push(process.id);
+        continue;
+      }
+
+      if (!conferir) {
         await transaction.processoOperacional.upsert({
           where: { id: process.id },
           create: { id: process.id, ...data },
           update: data,
         });
-        await writeOperationalAudit(
-          transaction,
-          'ProcessoOperacional',
-          process.id,
-          actor,
-          previous as unknown as Record<string, unknown> | null,
-          data,
-          previous ? changedFields : Object.keys(data).filter(field => field !== 'atualizadoPor')
-        );
+      } else if (previous) {
+        if (process.versao !== previous.updatedAt.toISOString()) {
+          conflitos.processos.push(process.id);
+          continue;
+        }
+        const agora = new Date();
+        // Só grava se ninguém gravou entre a leitura e agora (troca atômica).
+        const gravado = await transaction.processoOperacional.updateMany({
+          where: { id: process.id, updatedAt: previous.updatedAt },
+          data: { ...data, updatedAt: agora },
+        });
+        if (gravado.count === 0) {
+          conflitos.processos.push(process.id);
+          continue;
+        }
+        versoes.processos[process.id] = agora.toISOString();
+      } else {
+        const criado = await transaction.processoOperacional.create({ data: { id: process.id, ...data } });
+        versoes.processos[process.id] = criado.updatedAt.toISOString();
       }
+      await writeOperationalAudit(
+        transaction,
+        'ProcessoOperacional',
+        process.id,
+        actor,
+        previous as unknown as Record<string, unknown> | null,
+        data,
+        previous ? changedFields : Object.keys(data).filter(field => field !== 'atualizadoPor')
+      );
     }
 
     for (const allocation of snapshot.alocacoes) {
-      if (processoTravado(allocation.processo_id) || bloqueio.sessoesExcluidas.has(allocation.id)) continue;
       const data = {
         processoId: allocation.processo_id,
         colaboradorNome: allocation.operador_nome,
@@ -244,26 +302,60 @@ export async function saveOperationalSnapshot(req: Request, res: Response) {
       const changedFields = Object.entries(data)
         .filter(([field, value]) => !previous || !valuesEqual(previous[field as keyof typeof previous], value))
         .map(([field]) => field);
-      if (!previous || changedFields.length > 0) {
+      const conferir = allocation.versao !== undefined;
+
+      if (previous && changedFields.length === 0) {
+        versoes.alocacoes[allocation.id] = previous.updatedAt.toISOString();
+        continue;
+      }
+      if (processoTravado(allocation.processo_id) || bloqueio.sessoesExcluidas.has(allocation.id)) {
+        if (conferir) conflitos.alocacoes.push(allocation.id);
+        continue;
+      }
+
+      if (!conferir) {
         await transaction.sessaoOperador.upsert({
           where: { id: allocation.id },
           create: { id: allocation.id, ...data },
           update: data,
         });
-        await writeOperationalAudit(
-          transaction,
-          'SessaoOperador',
-          allocation.id,
-          actor,
-          previous as unknown as Record<string, unknown> | null,
-          data,
-          changedFields
-        );
+      } else if (previous) {
+        if (allocation.versao !== previous.updatedAt.toISOString()) {
+          conflitos.alocacoes.push(allocation.id);
+          continue;
+        }
+        const agora = new Date();
+        const gravado = await transaction.sessaoOperador.updateMany({
+          where: { id: allocation.id, updatedAt: previous.updatedAt },
+          data: { ...data, updatedAt: agora },
+        });
+        if (gravado.count === 0) {
+          conflitos.alocacoes.push(allocation.id);
+          continue;
+        }
+        versoes.alocacoes[allocation.id] = agora.toISOString();
+      } else {
+        const criada = await transaction.sessaoOperador.create({ data: { id: allocation.id, ...data } });
+        versoes.alocacoes[allocation.id] = criada.updatedAt.toISOString();
       }
+      await writeOperationalAudit(
+        transaction,
+        'SessaoOperador',
+        allocation.id,
+        actor,
+        previous as unknown as Record<string, unknown> | null,
+        data,
+        changedFields
+      );
     }
   }, { maxWait: 15000, timeout: 60000 });
 
-  res.json({ savedProcesses: snapshot.processos.length, savedSessions: snapshot.alocacoes.length });
+  res.json({
+    savedProcesses: snapshot.processos.length - conflitos.processos.length,
+    savedSessions: snapshot.alocacoes.length - conflitos.alocacoes.length,
+    versoes,
+    conflitos,
+  });
 }
 
 export async function getOperationalReport(req: Request, res: Response) {

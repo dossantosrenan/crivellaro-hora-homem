@@ -254,8 +254,8 @@ export const OperationalShell: React.FC<OperationalShellProps> = ({
             onClick={() => {
               const nova = prompt('Nome do novo Galpão ou Área (ex: Doca, Manutenção, G5):');
               if (nova && nova.trim()) {
-                addGalpaoArea(nova.trim());
-                onChangeGalpao(nova.trim());
+                // Salvo no banco: aparece em todos os aparelhos.
+                void addGalpaoArea(nova).then(salvo => { if (salvo) onChangeGalpao(salvo); });
               }
             }}
             className="mt-1.5 w-full text-left text-[11px] font-bold text-emerald-300 hover:text-emerald-200 transition-colors"

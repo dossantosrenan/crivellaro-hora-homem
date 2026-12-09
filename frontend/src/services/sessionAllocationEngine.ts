@@ -65,6 +65,8 @@ export interface ProcessoCacamba {
   galpao?: string | null;
   /** Quando o Master reabriu o processo (vem do banco; cópia "finalizada" mais antiga é descartada). */
   reaberto_em?: string | null;
+  /** Versão do banco que este aparelho conhece (protege contra dois aparelhos gravando o mesmo item). */
+  versao?: string | null;
 }
 
 export interface AlocacaoOperador {
@@ -77,6 +79,8 @@ export interface AlocacaoOperador {
   desconto_almoco_min: number;
   status: AlocacaoStatus;
   motivo_parada?: string;
+  /** Versão do banco que este aparelho conhece. */
+  versao?: string | null;
 }
 
 export interface CollaboratorClosingSummary {
