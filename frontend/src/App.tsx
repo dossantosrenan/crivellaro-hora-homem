@@ -67,7 +67,7 @@ export function App() {
             )}
             {aba === 'processo' && (
               <>
-                <DynamicProcessManager galpao={session.galpao} />
+                <DynamicProcessManager galpao={session.galpao} perfil={session.perfil} />
                 <LancamentoManual galpaoPadrao={session.galpao} />
               </>
             )}

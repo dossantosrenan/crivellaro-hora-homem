@@ -393,7 +393,14 @@ export function useProcessSessions() {
     setProcessos(prev => prev.map(p => (p.id === processoId && p.status !== 'FINALIZADO' ? { ...p, galpao } : p)));
   }, []);
 
+  /** Tira da tela um processo já excluído no servidor pelo Master. */
+  const removerProcessoLocal = useCallback((processoId: string) => {
+    setProcessos(prev => prev.filter(p => p.id !== processoId));
+    setAlocacoes(prev => prev.filter(a => a.processo_id !== processoId));
+  }, []);
+
   return {
+    removerProcessoLocal,
     definirGalpao,
     processos,
     alocacoes,

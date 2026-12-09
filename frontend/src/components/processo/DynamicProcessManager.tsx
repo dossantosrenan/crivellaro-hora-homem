@@ -71,7 +71,7 @@ interface OperationalReportExport {
   }>;
 }
 
-export const DynamicProcessManager: React.FC<{ galpao?: string }> = ({ galpao }) => {
+export const DynamicProcessManager: React.FC<{ galpao?: string; perfil?: string }> = ({ galpao, perfil }) => {
   const {
     processos,
     alocacoes,
@@ -86,6 +86,7 @@ export const DynamicProcessManager: React.FC<{ galpao?: string }> = ({ galpao })
     pauseProcesso,
     resumeProcesso,
     updateSessionManual,
+    removerProcessoLocal,
     finalizeProcesso,
     definirGalpao,
   } = useProcessSessions();
@@ -966,6 +967,15 @@ export const DynamicProcessManager: React.FC<{ galpao?: string }> = ({ galpao })
             addOperatorToProcess(drawerProcess.id, drawerRua, operadorNome, 0, true);
           }
         }}
+        onProcessoExcluido={
+          perfil === 'Master' && drawerProcess
+            ? () => {
+                removerProcessoLocal(drawerProcess.id);
+                setDrawerRua(null);
+                setSelectedProcessId(null);
+              }
+            : undefined
+        }
         onLancarAlmoco={ajustes => {
           // Grava o desconto de almoço em cada sessão (campo que já existe).
           for (const a of ajustes) updateSessionManual(a.alocacaoId, { desconto_almoco_min: a.descontoMin });

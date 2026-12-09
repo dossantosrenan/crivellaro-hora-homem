@@ -29,6 +29,7 @@ import {
 import { PauseReasonModal } from './PauseReasonModal';
 import { FinalizarRuaButton } from '../finalizar-rua/FinalizarRuaButton';
 import { LancarAlmocoEquipe } from '../almoco-equipe/LancarAlmocoEquipe';
+import { ExcluirProcessoButton } from '../excluir-processo/ExcluirProcessoButton';
 import { EVIDENCE_CATEGORIES, EvidenceCategory, LiveCameraModal } from './LiveCameraModal';
 import { LISTA_COLABORADORES_ID } from '../colaboradores/ColaboradoresSugestoes';
 
@@ -63,6 +64,8 @@ interface RuaOverviewDrawerProps {
   onAddOperator?: (operadorNome: string) => void;
   /** Opcional: lançar o almoço da equipe depois (quando esqueceram de parar). */
   onLancarAlmoco?: (ajustes: { alocacaoId: string; descontoMin: number }[]) => void;
+  /** Opcional (só Master): excluir o processo; chamado depois de apagado no servidor. */
+  onProcessoExcluido?: () => void;
 }
 
 const EVIDENCE_DB_NAME = 'crivellaro-operational-evidence';
@@ -231,6 +234,7 @@ export const RuaOverviewDrawer: React.FC<RuaOverviewDrawerProps> = ({
   onAddOperator,
   galpao,
   onLancarAlmoco,
+  onProcessoExcluido,
 }) => {
   const [nowMs, setNowMs] = useState(Date.now());
   const [pauseTarget, setPauseTarget] = useState<{ id: string | null; nome: string } | null>(null);
@@ -595,6 +599,14 @@ export const RuaOverviewDrawer: React.FC<RuaOverviewDrawerProps> = ({
               )}
               {onLancarAlmoco && (
                 <LancarAlmocoEquipe rua={rua} alocacoes={alocacoes} onAplicar={onLancarAlmoco} />
+              )}
+              {onProcessoExcluido && (
+                <ExcluirProcessoButton
+                  processoId={processo.id}
+                  numeroProcesso={processo.numero_processo}
+                  rua={rua}
+                  onExcluido={onProcessoExcluido}
+                />
               )}
               <FinalizarRuaButton
                 processo={processo}
