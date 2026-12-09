@@ -31,6 +31,9 @@ const registroSchema = z.object({
   pesoKg: z.number().nonnegative().max(1_000_000),
   rua: z.string().trim().max(40).default(''),
   molhado: z.boolean(),
+  /** Um ou mais operadores (botão "Adicionar operador"). */
+  operadores: z.array(z.string().trim().max(160)).max(30).optional(),
+  // Formato antigo (2 campos fixos) — ainda aceito.
   operador1: nomeOpcional,
   operador2: nomeOpcional,
   inicio: iso,
@@ -55,6 +58,19 @@ function validarHorarios(r: Registro): string | null {
   return null;
 }
 
+/** Junta operadores (novo + antigo), sem vazios e sem repetir. */
+function listaOperadores(r: Registro): string[] {
+  const vistos = new Set<string>();
+  const lista: string[] = [];
+  for (const n of [...(r.operadores ?? []), r.operador1, r.operador2]) {
+    const nome = (n ?? '').replace(/\s+/g, ' ').trim();
+    if (!nome || vistos.has(nome.toLowerCase())) continue;
+    vistos.add(nome.toLowerCase());
+    lista.push(nome);
+  }
+  return lista;
+}
+
 const dados = (r: Registro) => ({
   cliente: r.cliente,
   numeroProcesso: r.numeroProcesso,
@@ -63,8 +79,9 @@ const dados = (r: Registro) => ({
   pesoKg: r.pesoKg,
   rua: r.rua ?? '',
   molhado: r.molhado,
-  operador1: r.operador1 ?? null,
-  operador2: r.operador2 ?? null,
+  operadores: listaOperadores(r),
+  operador1: listaOperadores(r)[0] ?? null,
+  operador2: listaOperadores(r)[1] ?? null,
   inicio: new Date(r.inicio),
   fim: r.fim ? new Date(r.fim) : null,
   almocoMin: r.almocoMin ?? 0,

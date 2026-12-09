@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from 'react';
+import { useClientesCadastrados } from '../../features/clientes/useClientesCadastrados';
 import { EditarProcessoMaster } from '../../features/editar-processo/EditarProcessoMaster';
 import {
   Plus,
@@ -142,7 +143,11 @@ export const DynamicProcessManager: React.FC<{ galpao?: string; perfil?: string 
   const [reportError, setReportError] = useState<string | null>(null);
 
   // Oficiais + clientes novos já usados em algum processo (vêm do banco central).
-  const listaClientes = useMemo(() => clientesConhecidos(CLIENTES_OFICIAIS, processos), [processos]);
+  const clientesCadastrados = useClientesCadastrados();
+  const listaClientes = useMemo(
+    () => clientesConhecidos(CLIENTES_OFICIAIS, [...processos, ...clientesCadastrados.map(c => ({ cliente_id: c.nome }))]),
+    [processos, clientesCadastrados],
+  );
   const filteredClientes = useMemo(() => {
     const q = clienteSearch.trim().toLowerCase();
     const filtra = (l: string[]) => (q ? l.filter(c => c.toLowerCase().includes(q)) : l);

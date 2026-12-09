@@ -33,3 +33,16 @@ test('resumo por cliente soma peso e percentual, como na planilha', () => {
   assert.equal(t.pesoKg, 4000);
   assert.equal(t.molhados, 1);
 });
+
+test('vários operadores: HH conta todos; registro antigo usa operador1/operador2', async () => {
+  const { operadoresDe } = await import('./monteUmidadeEngine.ts');
+  const r = base({ operadores: ['A', 'B', 'C'], operador1: 'A', operador2: 'B' });
+  assert.equal(horaHomem(r), 6);
+  assert.deepEqual(operadoresDe(base({ operadores: [] })), ['A', 'B']);
+});
+
+test('lista de materiais sem repetidos', async () => {
+  const { MATERIAIS_MONTE } = await import('./materiaisMonte.ts');
+  assert.equal(new Set(MATERIAIS_MONTE).size, MATERIAIS_MONTE.length);
+  assert.equal(MATERIAIS_MONTE[0], 'PAPELÃO');
+});

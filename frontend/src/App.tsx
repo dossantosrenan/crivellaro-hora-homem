@@ -16,6 +16,7 @@ import { RelatorioHHColaboradores } from './features/hh-colaborador/RelatorioHHC
 import { LancamentoManual } from './features/lancamento-manual/LancamentoManual';
 import { MonteUmidade } from './features/monte-umidade/MonteUmidade';
 import { AbasIniciarProcesso } from './features/processo-abas/AbasIniciarProcesso';
+import { CadastrosRapidos } from './features/cadastros-rapidos/CadastrosRapidos';
 import { CorrecaoProcessosMaster } from './features/correcao-processos/CorrecaoProcessosMaster';
 import { HistoricoRuasFinalizadas } from './features/historico-ruas/HistoricoRuasFinalizadas';
 import { useEmAndamentoAoVivo } from './features/operacao-ao-vivo/useEmAndamentoAoVivo';
@@ -73,6 +74,7 @@ export function App() {
                   ruas: <DynamicProcessManager galpao={session.galpao} perfil={session.perfil} />,
                   manual: <LancamentoManual galpaoPadrao={session.galpao} />,
                   monte_umidade: <MonteUmidade usuario={session.usuario} perfil={session.perfil} galpaoPadrao={session.galpao} />,
+                  cadastros: <CadastrosRapidos perfil={session.perfil} />,
                 }}
               />
             )}

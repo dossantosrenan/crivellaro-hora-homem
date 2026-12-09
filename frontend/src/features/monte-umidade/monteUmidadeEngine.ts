@@ -11,6 +11,7 @@ export interface RegistroMonteUmidade {
   pesoKg: number;
   rua: string;
   molhado: boolean;
+  operadores?: string[];
   operador1: string | null;
   operador2: string | null;
   inicio: string;
@@ -24,7 +25,12 @@ export interface RegistroMonteUmidade {
   updatedAt: string;
 }
 
-export const MATERIAIS_MONTE = ['PAPELÃO', 'TUBETES', 'PLÁSTICO', 'MISTA'];
+
+/** Operadores do registro (lista nova; registros antigos usam operador1/operador2). */
+export function operadoresDe(r: Pick<RegistroMonteUmidade, 'operadores' | 'operador1' | 'operador2'>): string[] {
+  const lista = r.operadores && r.operadores.length ? r.operadores : [r.operador1, r.operador2];
+  return lista.filter((n): n is string => !!n && !!n.trim());
+}
 
 /** Minutos líquidos (fim − início − almoço). null enquanto não tem fim. */
 export function minutosLiquidos(r: Pick<RegistroMonteUmidade, 'inicio' | 'fim' | 'almocoMin'>): number | null {
@@ -33,8 +39,8 @@ export function minutosLiquidos(r: Pick<RegistroMonteUmidade, 'inicio' | 'fim' |
   return Math.max(0, min);
 }
 
-export function qtdOperadores(r: Pick<RegistroMonteUmidade, 'operador1' | 'operador2'>): number {
-  return [r.operador1, r.operador2].filter(n => n && n.trim()).length;
+export function qtdOperadores(r: Pick<RegistroMonteUmidade, 'operadores' | 'operador1' | 'operador2'>): number {
+  return operadoresDe(r).length;
 }
 
 /** Hora-homem = horas líquidas × nº de operadores. */

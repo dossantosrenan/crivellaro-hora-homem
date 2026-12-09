@@ -11,14 +11,15 @@
  */
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import * as XLSX from 'xlsx';
-import { Droplets, Download, Loader2, Pencil, RefreshCw, Save, Scale, Trash2, X } from 'lucide-react';
+import { Droplets, Download, Loader2, Pencil, RefreshCw, Save, Scale, Trash2, UserPlus, X } from 'lucide-react';
 import { api } from '../../api/client';
-import { CLIENTES_OFICIAIS } from '../../services/sessionAllocationEngine';
+import { useTodosClientes } from '../clientes/useClientesCadastrados';
+import { MATERIAIS_MONTE } from './materiaisMonte';
 import { LISTA_COLABORADORES_ID } from '../colaboradores/ColaboradoresSugestoes';
 import { GALPOES } from '../funcoes/funcoesOperacionais';
 import { RUAS_PRODUCAO } from '../ruas/ruas';
 import {
-  MATERIAIS_MONTE, RegistroMonteUmidade, horaHomem, kgPorHH, mesLocal, minutosLiquidos, qtdOperadores, resumirPor, totais,
+  RegistroMonteUmidade, horaHomem, kgPorHH, mesLocal, minutosLiquidos, operadoresDe, qtdOperadores, resumirPor, totais,
 } from './monteUmidadeEngine';
 
 const API = '/operations/monte-umidade';
@@ -44,20 +45,20 @@ const comSegundos = (h: string) => (h.length === 5 ? `${h}:00` : h);
 
 interface Formulario {
   cliente: string; numeroProcesso: string; cacamba: string; material: string; pesoKg: string; rua: string; molhado: boolean;
-  operador1: string; operador2: string; dataInicio: string; horaInicio: string; dataFim: string; horaFim: string;
+  operadores: string[]; dataInicio: string; horaInicio: string; dataFim: string; horaFim: string;
   almocoMin: string; galpao: string; observacao: string;
 }
 
 const vazio = (galpao?: string): Formulario => ({
   cliente: '', numeroProcesso: '', cacamba: '', material: 'PAPELÃO', pesoKg: '', rua: '', molhado: false,
-  operador1: '', operador2: '', dataInicio: hojeISO(), horaInicio: agoraHMS(), dataFim: '', horaFim: '',
+  operadores: [''], dataInicio: hojeISO(), horaInicio: agoraHMS(), dataFim: '', horaFim: '',
   almocoMin: '0', galpao: galpao && (GALPOES as readonly string[]).includes(galpao) ? galpao : '', observacao: '',
 });
 
 function paraFormulario(r: RegistroMonteUmidade): Formulario {
   return {
     cliente: r.cliente, numeroProcesso: r.numeroProcesso, cacamba: r.cacamba, material: r.material, pesoKg: String(r.pesoKg),
-    rua: r.rua, molhado: r.molhado, operador1: r.operador1 ?? '', operador2: r.operador2 ?? '',
+    rua: r.rua, molhado: r.molhado, operadores: operadoresDe(r).length ? operadoresDe(r) : [''],
     dataInicio: diaLocal(r.inicio), horaInicio: horaLocal(r.inicio),
     dataFim: r.fim ? diaLocal(r.fim) : '', horaFim: r.fim ? horaLocal(r.fim) : '',
     almocoMin: String(r.almocoMin ?? 0), galpao: r.galpao ?? '', observacao: r.observacao ?? '',
@@ -86,7 +87,7 @@ function montarCorpo(f: Formulario): { corpo?: Record<string, unknown>; erro?: s
     corpo: {
       cliente: f.cliente.trim().toUpperCase(), numeroProcesso: f.numeroProcesso.trim(), cacamba: f.cacamba.trim(),
       material: f.material.trim().toUpperCase(), pesoKg: peso, rua: f.rua.trim(), molhado: f.molhado,
-      operador1: f.operador1.trim() || null, operador2: f.operador2.trim() || null,
+      operadores: f.operadores.map(n => n.replace(/\s+/g, ' ').trim()).filter(Boolean),
       inicio: inicio.toISOString(), fim: fim ? fim.toISOString() : null, almocoMin: almoco,
       galpao: f.galpao || null, observacao: f.observacao.trim() || null,
     },
@@ -97,6 +98,7 @@ interface Props { usuario: string; perfil: string; galpaoPadrao?: string; }
 
 export const MonteUmidade: React.FC<Props> = ({ usuario, perfil, galpaoPadrao }) => {
   const master = perfil === 'Master';
+  const clientes = useTodosClientes();
   const [mes, setMes] = useState(mesAtual);
   const [registros, setRegistros] = useState<RegistroMonteUmidade[]>([]);
   const [carregando, setCarregando] = useState(true);
@@ -173,7 +175,7 @@ export const MonteUmidade: React.FC<Props> = ({ usuario, perfil, galpaoPadrao })
       const prod = kgPorHH(r);
       return {
         'Cliente': r.cliente, 'Processo': r.numeroProcesso, 'Caçamba': r.cacamba, 'Material': r.material, 'Peso (kg)': r.pesoKg,
-        'Rua': r.rua, 'Molhado': r.molhado ? 'Sim' : 'Não', 'Operador 1': r.operador1 ?? '', 'Operador 2': r.operador2 ?? '',
+        'Rua': r.rua, 'Molhado': r.molhado ? 'Sim' : 'Não', 'Operadores': operadoresDe(r).join(' / '), 'Qtd. operadores': qtdOperadores(r),
         'Data início': diaBR(r.inicio), 'Hora início': horaBR(r.inicio), 'Data fim': r.fim ? diaBR(r.fim) : '',
         'Hora fim': r.fim ? horaBR(r.fim) : '', 'Almoço (min)': r.almocoMin, 'Tempo líquido (h)': min === null ? '' : +(min / 60).toFixed(2),
         'Hora-homem': hh === null ? '' : +hh.toFixed(2), 'kg/HH': prod === null ? '' : +prod.toFixed(1), 'Galpão': r.galpao ?? '',
@@ -201,7 +203,7 @@ export const MonteUmidade: React.FC<Props> = ({ usuario, perfil, galpaoPadrao })
 
   return (
     <section className="rounded-2xl border border-cyan-500/30 bg-slate-950/90 p-4 text-white shadow-xl sm:p-5 space-y-5">
-      <datalist id={LISTA_CLIENTES}>{CLIENTES_OFICIAIS.map(c => <option key={c} value={c} />)}</datalist>
+      <datalist id={LISTA_CLIENTES}>{clientes.map(c => <option key={c} value={c} />)}</datalist>
       <datalist id={LISTA_MATERIAIS}>{MATERIAIS_MONTE.map(m => <option key={m} value={m} />)}</datalist>
       <datalist id={LISTA_RUAS}>{RUAS_PRODUCAO.map(r => <option key={r} value={r} />)}</datalist>
 
@@ -265,13 +267,30 @@ export const MonteUmidade: React.FC<Props> = ({ usuario, perfil, galpaoPadrao })
               ))}
             </div>
           </div>
-          <div className="col-span-2">
-            <label className={rotulo}>Operador 1</label>
-            <input list={LISTA_COLABORADORES_ID} value={form.operador1} onChange={e => set('operador1', e.target.value)} placeholder="Nome do operador" className={campo} />
-          </div>
-          <div className="col-span-2">
-            <label className={rotulo}>Operador 2</label>
-            <input list={LISTA_COLABORADORES_ID} value={form.operador2} onChange={e => set('operador2', e.target.value)} placeholder="Opcional" className={campo} />
+          <div className="col-span-2 md:col-span-4">
+            <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+              <label className={`${rotulo} mb-0`}>Operadores ({form.operadores.filter(n => n.trim()).length})</label>
+              <button type="button" onClick={() => set('operadores', [...form.operadores, ''])}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold hover:bg-emerald-500">
+                <UserPlus className="h-4 w-4" /> Adicionar operador
+              </button>
+            </div>
+            <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
+              {form.operadores.map((nome, i) => (
+                <div key={i} className="flex gap-1">
+                  <input list={LISTA_COLABORADORES_ID} value={nome}
+                    onChange={e => set('operadores', form.operadores.map((n, j) => (j === i ? e.target.value : n)))}
+                    placeholder={i === 0 ? 'Nome do operador (busque ou digite)' : `Operador ${i + 1}`} className={campo} />
+                  {form.operadores.length > 1 && (
+                    <button type="button" title="Remover operador"
+                      onClick={() => set('operadores', form.operadores.filter((_, j) => j !== i))}
+                      className="shrink-0 rounded-lg border border-slate-700 px-2 text-slate-400 hover:border-rose-400 hover:text-rose-300">
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
           </div>
           <div>
             <label className={rotulo}>Data de início</label>
@@ -380,7 +399,7 @@ export const MonteUmidade: React.FC<Props> = ({ usuario, perfil, galpaoPadrao })
                   <td className="px-2 py-1.5 font-bold">{kg(r.pesoKg)}</td>
                   <td className="px-2 py-1.5">{r.rua || '—'}</td>
                   <td className="px-2 py-1.5">{r.molhado ? <span className="font-bold text-cyan-300">Sim</span> : 'Não'}</td>
-                  <td className="px-2 py-1.5">{[r.operador1, r.operador2].filter(Boolean).join(' / ') || '—'}</td>
+                  <td className="px-2 py-1.5">{operadoresDe(r).join(' / ') || '—'}</td>
                   <td className="px-2 py-1.5 whitespace-nowrap">{diaBR(r.inicio)} {horaBR(r.inicio)}</td>
                   <td className="px-2 py-1.5 whitespace-nowrap">{r.fim ? `${diaBR(r.fim)} ${horaBR(r.fim)}` : <span className="text-amber-300">em aberto</span>}</td>
                   <td className="px-2 py-1.5">{r.almocoMin ? `${r.almocoMin} min` : '—'}</td>

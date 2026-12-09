@@ -192,6 +192,8 @@ model MonteUmidade {
   pesoKg         Float     @default(0)
   rua            String    @default("")
   molhado        Boolean   @default(false)
+  /// Lista de operadores (1 ou mais). operador1/operador2 ficam só por compatibilidade.
+  operadores     String[]  @default([])
   operador1      String?
   operador2      String?
   inicio         DateTime
@@ -207,4 +209,14 @@ model MonteUmidade {
   @@index([inicio])
   @@index([cliente])
   @@index([numeroProcesso])
+}
+
+/// Clientes novos cadastrados pelo pessoal no dia a dia (além da lista oficial do app).
+model ClienteCadastro {
+  id        String   @id @default(cuid())
+  nome      String   @unique
+  ativo     Boolean  @default(true)
+  criadoPor String   @default("SISTEMA")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 }
