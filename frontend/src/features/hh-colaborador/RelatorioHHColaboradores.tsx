@@ -11,7 +11,7 @@ import type { AlocacaoOperador, ProcessoCacamba } from '../../services/sessionAl
 import { GALPOES } from '../funcoes/funcoesOperacionais';
 import { ColaboradorHH, relatorioHHColaboradores, resumoParaCSV, sessoesParaCSV } from './hhColaboradorEngine';
 
-interface Snapshot { processos: ProcessoCacamba[]; alocacoes: AlocacaoOperador[] }
+export interface Snapshot { processos: ProcessoCacamba[]; alocacoes: AlocacaoOperador[] }
 
 const COR_BARRA = '#00a888';
 const TEXTO = '#cbd5e1';
@@ -42,7 +42,6 @@ export const RelatorioHHColaboradores: React.FC = () => {
   const [ate, setAte] = useState(dataISO(0));
   const [galpao, setGalpao] = useState('');
   const [busca, setBusca] = useState('');
-  const [aberto, setAberto] = useState<string | null>(null);
   const [agora, setAgora] = useState(Date.now());
 
   const carregar = useCallback(async () => {
@@ -59,12 +58,6 @@ export const RelatorioHHColaboradores: React.FC = () => {
     return leituraPeriodica(carregar, 30000);
   }, [carregar]);
 
-  const rel = useMemo(
-    () => (dados ? relatorioHHColaboradores(dados.processos, dados.alocacoes, { de, ate, galpao, busca, agoraMs: agora }) : null),
-    [dados, de, ate, galpao, busca, agora]
-  );
-  const sufixo = `${de}_a_${ate}${galpao ? `_${galpao}` : ''}`;
-
   return (
     <section className="mb-6 space-y-4 rounded-2xl border border-sky-500/25 bg-slate-950/90 p-4 text-white shadow-xl sm:p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -75,14 +68,6 @@ export const RelatorioHHColaboradores: React.FC = () => {
         <div className="flex flex-wrap gap-2">
           <button type="button" onClick={carregar} className="rounded-lg border border-slate-700 p-2 text-slate-300 hover:bg-slate-800" title="Atualizar">
             <RefreshCw className="h-4 w-4" />
-          </button>
-          <button type="button" disabled={!rel?.colaboradores.length} onClick={() => rel && baixar(resumoParaCSV(rel.colaboradores), `hh_resumo_${sufixo}.csv`)}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-bold hover:bg-emerald-500 disabled:opacity-40">
-            <Download className="h-4 w-4" /> Excel — resumo
-          </button>
-          <button type="button" disabled={!rel?.colaboradores.length} onClick={() => rel && baixar(sessoesParaCSV(rel.colaboradores), `hh_detalhado_${sufixo}.csv`)}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/50 px-3 py-2 text-xs font-bold text-emerald-200 hover:bg-emerald-500/10 disabled:opacity-40">
-            <Download className="h-4 w-4" /> Excel — cada entrada/saída
           </button>
         </div>
       </div>
@@ -116,8 +101,40 @@ export const RelatorioHHColaboradores: React.FC = () => {
       </div>
 
       {erro && <p className="rounded-lg bg-rose-500/10 p-2 text-xs text-rose-300">{erro}</p>}
+      <ListaColaboradores dados={dados} de={de} ate={ate} galpao={galpao} busca={busca} agora={agora} mostrarGrafico />
+    </section>
+  );
+};
+
+/**
+ * <ListaColaboradores /> — resumo, exportar e tabela de hora-homem por colaborador
+ * (clique em Detalhar para ver dia, rua, processo e cada entrada/saída).
+ */
+export const ListaColaboradores: React.FC<{
+  dados: Snapshot | null; de: string; ate: string; galpao: string; busca: string; agora: number;
+  mostrarGrafico?: boolean; onVerProcesso?: (numero: string) => void;
+}> = ({ dados, de, ate, galpao, busca, agora, mostrarGrafico = false, onVerProcesso }) => {
+  const [aberto, setAberto] = useState<string | null>(null);
+  const rel = useMemo(
+    () => (dados ? relatorioHHColaboradores(dados.processos, dados.alocacoes, { de, ate, galpao, busca, agoraMs: agora }) : null),
+    [dados, de, ate, galpao, busca, agora]
+  );
+  const sufixo = `${de}_a_${ate}${galpao ? `_${galpao}` : ''}`;
+
+  return (
+    <div className="space-y-4">
       {!rel ? <p className="text-xs text-slate-400">Carregando...</p> : (
         <>
+          <div className="flex flex-wrap justify-end gap-2">
+          <button type="button" disabled={!rel.colaboradores.length} onClick={() => rel && baixar(resumoParaCSV(rel.colaboradores), `hh_resumo_${sufixo}.csv`)}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-bold hover:bg-emerald-500 disabled:opacity-40">
+            <Download className="h-4 w-4" /> Excel — resumo
+          </button>
+          <button type="button" disabled={!rel.colaboradores.length} onClick={() => rel && baixar(sessoesParaCSV(rel.colaboradores), `hh_detalhado_${sufixo}.csv`)}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/50 px-3 py-2 text-xs font-bold text-emerald-200 hover:bg-emerald-500/10 disabled:opacity-40">
+            <Download className="h-4 w-4" /> Excel — cada entrada/saída
+          </button>
+          </div>
           <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
             <Kpi icone={Users} rotulo="Colaboradores" valor={String(rel.resumo.pessoas)} />
             <Kpi icone={Timer} rotulo="Total de HH" valor={hm(rel.resumo.totalMinutos)} />
@@ -126,7 +143,7 @@ export const RelatorioHHColaboradores: React.FC = () => {
             <Kpi icone={PauseCircle} rotulo="Tempo parado" valor={hm(rel.resumo.minutosParado)} />
           </div>
 
-          {rel.colaboradores.length > 0 && (
+          {mostrarGrafico && rel.colaboradores.length > 0 && (
             <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-3">
               <h3 className="mb-2 text-[11px] font-black uppercase tracking-wide text-slate-300">Horas líquidas por colaborador (maior para menor)</h3>
               <ResponsiveContainer width="100%" height={Math.max(200, Math.min(rel.colaboradores.length, 15) * 28 + 30)}>
@@ -193,7 +210,7 @@ export const RelatorioHHColaboradores: React.FC = () => {
                       </td>
                     </tr>
                     {aberto === c.chave && (
-                      <tr><td colSpan={11} className="bg-slate-900/60 p-4"><Detalhe c={c} /></td></tr>
+                      <tr><td colSpan={11} className="bg-slate-900/60 p-4"><Detalhe c={c} onVerProcesso={onVerProcesso} /></td></tr>
                     )}
                   </React.Fragment>
                 ))}
@@ -202,11 +219,12 @@ export const RelatorioHHColaboradores: React.FC = () => {
           </div>
         </>
       )}
-    </section>
+    </div>
   );
 };
 
-const Detalhe: React.FC<{ c: ColaboradorHH }> = ({ c }) => (
+
+const Detalhe: React.FC<{ c: ColaboradorHH; onVerProcesso?: (numero: string) => void }> = ({ c, onVerProcesso }) => (
   <div className="space-y-4">
     <div className="grid gap-4 md:grid-cols-3">
       <Mini titulo="Horas por dia" linhas={c.porDia.map(d => [diaBR(d.dia), hm(d.minutos)])} />
@@ -234,7 +252,12 @@ const Detalhe: React.FC<{ c: ColaboradorHH }> = ({ c }) => (
             <tr key={s.id} className="border-t border-slate-800/60">
               <td className="px-2 py-1.5">{diaBR(s.dia)}</td>
               <td className="px-2 py-1.5">{s.galpao} • {s.rua}</td>
-              <td className="px-2 py-1.5 font-bold">#{s.processo}</td>
+              <td className="px-2 py-1.5 font-bold">
+                {onVerProcesso
+                  ? <button type="button" onClick={() => onVerProcesso(s.processo)} title="Ver tudo deste processo"
+                      className="font-bold text-sky-300 underline decoration-dotted underline-offset-2 hover:text-sky-200">#{s.processo}</button>
+                  : `#${s.processo}`}
+              </td>
               <td className="px-2 py-1.5">{s.cliente}</td>
               <td className="px-2 py-1.5 text-slate-300">{s.funcao}</td>
               <td className="px-2 py-1.5 text-right font-mono">{hora(s.inicio)}</td>

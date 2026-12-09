@@ -201,7 +201,9 @@ export function relatorioHHColaboradores(processos: ProcessoCacamba[], alocacoes
 
   const termo = (f.busca ?? '').trim().toLowerCase();
   const filtrados = colaboradores
-    .filter(c => !termo || c.nome.toLowerCase().includes(termo) || c.funcoes.some(fn => fn.toLowerCase().includes(termo)))
+    .filter(c => !termo || c.nome.toLowerCase().includes(termo) || c.funcoes.some(fn => fn.toLowerCase().includes(termo))
+      // Também acha a pessoa pelo processo, cliente ou rua em que trabalhou.
+      || c.sessoes.some(x => [x.processo, x.cliente, x.rua].some(v => String(v ?? '').toLowerCase().includes(termo))))
     .sort((a, b) => b.minutos - a.minutos);
 
   const totalMin = filtrados.reduce((t, c) => t + c.minutos, 0);

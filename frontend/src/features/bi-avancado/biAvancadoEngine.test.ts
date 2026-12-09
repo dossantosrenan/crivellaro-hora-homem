@@ -99,3 +99,14 @@ test('kg por cliente + material do maior para o menor com % do total', () => {
   const r = relatorioBI(processos, alocacoes, base);
   assert.deepEqual(r.kgClienteMaterial.map(x => [x.material, x.kg, x.pct]), [['PLÁSTICO', 1200, 66.7], ['PAPELÃO', 600, 33.3]]);
 });
+
+test('filtros de processo e caçamba + horas por cliente, processo e caçamba', () => {
+  const soA = relatorioBI(processos, alocacoes, { ...base, processo: '#a' });
+  assert.equal(soA.kpis.kg, 1200);
+  assert.deepEqual(soA.ranking.hhProcesso.map(x => x.nome), ['#A']);
+  assert.equal(relatorioBI(processos, alocacoes, { ...base, cacamba: '9' }).kpis.minutos, 0);
+  const tudo = relatorioBI(processos, alocacoes, base);
+  assert.equal(tudo.ranking.hhCliente[0].nome, 'SOFTYS MATRIZ');
+  assert.ok(tudo.ranking.hhCacamba.length >= 1);
+  assert.deepEqual(tudo.opcoes.processos.sort(), ['A', 'B', 'C']);
+});
