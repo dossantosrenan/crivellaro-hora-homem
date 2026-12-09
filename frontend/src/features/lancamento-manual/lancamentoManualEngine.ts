@@ -12,6 +12,7 @@
  */
 import { rotuloComFuncao, FUNCAO_PADRAO } from '../funcoes/funcoesOperacionais.ts';
 import { RUAS_PRODUCAO } from '../ruas/ruas.ts';
+import { chaveColaborador } from '../colaboradores/identidadeColaborador.ts';
 
 export const SLOTS_MANUAIS = [1, 2, 3, 4, 5] as const;
 export type SlotManual = (typeof SLOTS_MANUAIS)[number];
@@ -27,6 +28,8 @@ export interface ParadaManual {
   id: string; motivo: string; inicio: string; fim: string;
   /** Dia da parada (AAAA-MM-DD). Vazio = mesmo dia da entrada do colaborador. */
   data?: string;
+  /** Dia do retorno (AAAA-MM-DD). Vazio = mesmo dia da parada (ou o seguinte, se a hora for menor). */
+  dataFim?: string;
 }
 export interface ColaboradorManual {
   id: string; nome: string; funcao: string; inicio: string; fim: string; paradas: ParadaManual[];
@@ -235,7 +238,8 @@ export function montarLancamento(
         continue;
       }
       if (!HORA.test(p.fim)) { erros.push(`${quem}: parada "${p.motivo}" com fim inválido.`); paradaInvalida = true; continue; }
-      const pf = absoluto(diaLocal(pi), p.fim, pi + SEG);
+      const pf = p.dataFim && DATA.test(p.dataFim) ? absoluto(p.dataFim, p.fim) : absoluto(diaLocal(pi), p.fim, pi + SEG);
+      if (pf <= pi) { erros.push(`${quem}: o retorno da parada "${p.motivo}" precisa ser depois do início dela.`); paradaInvalida = true; continue; }
       if (pi < ini || pf > fim) {
         erros.push(`${quem}: a parada ${texto} está fora do horário de trabalho (${c.inicio}–${c.fim || 'agora'}).`);
         paradaInvalida = true; continue;
@@ -249,7 +253,8 @@ export function montarLancamento(
     const aberta = paradas.find(p => p.fim === null);
     if (aberta && aberta !== paradas[paradas.length - 1]) { erros.push(`${quem}: só a última parada pode ficar aberta.`); continue; }
 
-    const chave = c.nome.trim().toLowerCase();
+    // Mesma pessoa mesmo com acento/caixa/função diferente.
+    const chave = chaveColaborador(c.nome);
     const lista = entradasPorNome.get(chave) ?? [];
     lista.push({ ini, fim, aberto, quem });
     entradasPorNome.set(chave, lista);
@@ -420,12 +425,13 @@ export function adicionarParadaEquipe(
 }
 
 /** Retoma a operação: fecha no horário `hhmm` toda parada que estava aberta. */
-export function retomarOperacao(r: RascunhoManual, hhmm: string): RascunhoManual {
+export function retomarOperacao(r: RascunhoManual, hhmm: string, dia?: string): RascunhoManual {
   return {
     ...r,
     colaboradores: r.colaboradores.map(c => ({
       ...c,
-      paradas: c.paradas.map(p => (HORA.test(p.inicio) && !p.fim.trim() ? { ...p, fim: hhmm } : p)),
+      // Grava também o DIA do retorno (a pausa pode ter atravessado a noite).
+      paradas: c.paradas.map(p => (HORA.test(p.inicio) && !p.fim.trim() ? { ...p, fim: hhmm, ...(dia ? { dataFim: dia } : {}) } : p)),
     })),
   };
 }

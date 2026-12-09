@@ -26,7 +26,8 @@ import { CLIENTES_OFICIAIS, MATERIAIS_DESTAQUE } from '../../services/sessionAll
 import { MOTIVOS_PARADA_CATALOGO } from '../patio-overview/motivosParadaCatalog';
 import { FUNCAO_PADRAO, FUNCOES_OPERACIONAIS, GALPOES } from '../funcoes/funcoesOperacionais';
 import { FuncaoSelect } from '../funcoes/FuncaoSelect';
-import { LISTA_COLABORADORES_ID } from '../colaboradores/ColaboradoresSugestoes';
+import { LISTA_COLABORADORES_ID, useColaboradoresCadastrados } from '../colaboradores/ColaboradoresSugestoes';
+import { nomeDoCadastro } from '../colaboradores/identidadeColaborador';
 import { RUAS_PRODUCAO } from '../ruas/ruas';
 import {
   ColaboradorManual, FotoManual, mesclarRascunhos, montarLancamento, RascunhoManual, rascunhoTemConteudo, rascunhoVazio,
@@ -296,6 +297,9 @@ const EditorManual: React.FC<{
   const execucaoMin = tempoExecucaoMin(r, agora);
 
   const set = <K extends keyof RascunhoManual>(k: K, v: RascunhoManual[K]) => onChange({ ...r, [k]: v });
+  // Nomes da aba Colaboradores: o digitado vira a grafia do cadastro (não cria pessoa duplicada).
+  const cadastrados = useColaboradoresCadastrados();
+  const nomesCadastrados = useMemo(() => cadastrados.map(c => c.nome), [cadastrados]);
   const setColab = (id: string, patch: Partial<ColaboradorManual>) =>
     set('colaboradores', r.colaboradores.map(c => (c.id === id ? { ...c, ...patch } : c)));
 
@@ -319,7 +323,7 @@ const EditorManual: React.FC<{
 
   const retomar = () => {
     const h = agoraHHMM();
-    onChange(retomarOperacao(atual.current, h));
+    onChange(retomarOperacao(atual.current, h, hojeISO()));
     setAviso(`Operação retomada às ${h}.`);
   };
 
@@ -533,7 +537,17 @@ const EditorManual: React.FC<{
                   <div key={c.id} className="rounded-xl border border-slate-800 bg-slate-900/60 p-3">
                     <div className="grid grid-cols-2 gap-2 md:grid-cols-[1.3fr_1fr_0.9fr_0.75fr_0.75fr_0.9fr_auto]">
                       <label className="col-span-2 md:col-span-1"><span className={rotulo}>Colaborador {idx + 1}</span>
-                        <input className={campo} list={LISTA_COLABORADORES_ID} value={c.nome} onChange={e => setColab(c.id, { nome: e.target.value })} placeholder="Nome" />
+                        <input className={campo} list={LISTA_COLABORADORES_ID} value={c.nome} placeholder="Escolha da lista ou digite"
+                          onChange={e => setColab(c.id, { nome: e.target.value })}
+                          onBlur={e => {
+                            const oficial = nomeDoCadastro(e.target.value, nomesCadastrados);
+                            if (oficial && oficial !== e.target.value) setColab(c.id, { nome: oficial });
+                          }} />
+                        {c.nome.trim().length >= 2 && nomesCadastrados.length > 0 && (
+                          nomeDoCadastro(c.nome, nomesCadastrados)
+                            ? <span className="mt-0.5 block text-[10px] font-bold text-emerald-400">✓ cadastrado</span>
+                            : <span className="mt-0.5 block text-[10px] font-bold text-amber-300">não está no cadastro (digitado à mão)</span>
+                        )}
                       </label>
                       <label><span className={rotulo}>Função</span>
                         <FuncaoSelect value={c.funcao || FUNCAO_PADRAO} onChange={f => setColab(c.id, { funcao: f })} className="w-full" />
@@ -564,7 +578,7 @@ const EditorManual: React.FC<{
 
                     <div className="mt-2 space-y-1.5">
                       {c.paradas.map(p => (
-                        <div key={p.id} className="grid grid-cols-[1fr_auto_auto_auto_auto] items-center gap-2 rounded-lg bg-slate-950/60 px-2 py-1.5">
+                        <div key={p.id} className="grid grid-cols-2 items-end gap-2 rounded-lg bg-slate-950/60 px-2 py-1.5 md:grid-cols-[1fr_auto_auto_auto_auto_auto]">
                           <select className={campo} value={p.motivo}
                             onChange={e => setColab(c.id, { paradas: c.paradas.map(x => (x.id === p.id ? { ...x, motivo: e.target.value } : x)) })}>
                             <option value="">Motivo da parada...</option>
@@ -574,12 +588,22 @@ const EditorManual: React.FC<{
                               </optgroup>
                             ))}
                           </select>
+                          <label><span className={rotulo}>Dia que parou</span>
                           <input type="date" className={`${campo} w-36`} value={p.data || diaEntrada(r, c)} aria-label="Dia da parada" title="Dia da parada"
                             onChange={e => setColab(c.id, { paradas: c.paradas.map(x => (x.id === p.id ? { ...x, data: e.target.value || undefined } : x)) })} />
+                          </label>
+                          <label><span className={rotulo}>Parou (h:m:s)</span>
                           <input type="time" step={1} className={`${campo} w-32`} value={p.inicio} aria-label="Início da parada"
                             onChange={e => setColab(c.id, { paradas: c.paradas.map(x => (x.id === p.id ? { ...x, inicio: e.target.value } : x)) })} />
+                          </label>
+                          <label><span className={rotulo}>Dia do retorno</span>
+                          <input type="date" className={`${campo} w-36`} value={p.dataFim || p.data || diaEntrada(r, c)} aria-label="Dia do retorno" title="Dia em que voltou da parada"
+                            onChange={e => setColab(c.id, { paradas: c.paradas.map(x => (x.id === p.id ? { ...x, dataFim: e.target.value || undefined } : x)) })} />
+                          </label>
+                          <label><span className={rotulo}>Voltou (h:m:s)</span>
                           <input type="time" step={1} className={`${campo} w-32`} value={p.fim} aria-label="Fim da parada"
                             onChange={e => setColab(c.id, { paradas: c.paradas.map(x => (x.id === p.id ? { ...x, fim: e.target.value } : x)) })} />
+                          </label>
                           <button type="button" aria-label="Remover parada" onClick={() => setColab(c.id, { paradas: c.paradas.filter(x => x.id !== p.id) })}
                             className="rounded-md p-1.5 text-rose-300 hover:bg-rose-500/10"><X className="h-4 w-4" /></button>
                         </div>

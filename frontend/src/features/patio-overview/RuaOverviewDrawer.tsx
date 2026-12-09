@@ -1,5 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { RegistroPorDia } from '../registro-dias/RegistroPorDia';
+import { useColaboradoresCadastrados } from '../colaboradores/ColaboradoresSugestoes';
+import { nomeDoCadastro } from '../colaboradores/identidadeColaborador';
 import { dataHoraSeg, diaLocal } from '../registro-dias/registroDias';
 import {
   X,
@@ -248,6 +250,7 @@ export const RuaOverviewDrawer: React.FC<RuaOverviewDrawerProps> = ({
   onEditarPeso,
 }) => {
   const [nowMs, setNowMs] = useState(Date.now());
+  const nomesCadastrados = useColaboradoresCadastrados().map(c => c.nome);
   const [pauseTarget, setPauseTarget] = useState<{ id: string | null; nome: string } | null>(null);
   const [novoNome, setNovoNome] = useState('');
   const [novaFuncao, setNovaFuncao] = useState('Operador de Triagem');
@@ -408,10 +411,12 @@ export const RuaOverviewDrawer: React.FC<RuaOverviewDrawerProps> = ({
   const handleQuickAdd = (e: React.FormEvent) => {
     e.preventDefault();
     if (!novoNome.trim() || !onAddOperator) return;
+    // Grafia do cadastro (aba Colaboradores): "paulo fidelis" vira "Paulo Fidélis" — não duplica.
+    const nome = nomeDoCadastro(novoNome, nomesCadastrados) ?? novoNome.trim().replace(/\s+/g, ' ');
     const label =
       novaFuncao === 'Operador de Triagem'
-        ? novoNome.trim()
-        : `${novoNome.trim()} (${novaFuncao})`;
+        ? nome
+        : `${nome} (${novaFuncao})`;
     onAddOperator(label);
     setNovoNome('');
   };

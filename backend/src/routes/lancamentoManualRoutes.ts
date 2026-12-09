@@ -23,6 +23,7 @@ import { Router, Request, Response, NextFunction } from 'express';
 import { z } from 'zod';
 import { prisma } from '../lib/prisma.js';
 import { RUAS_PRODUCAO } from '../lib/ruas.js';
+import { chaveColaborador } from '../lib/colaborador.js';
 
 const router = Router();
 
@@ -157,16 +158,33 @@ router.post('/', seguro(async (req, res) => {
       });
       return;
     }
-    const abertos = sessoes.filter(s => s.status === 'ATIVO').map(s => s.operador_nome);
-    if (abertos.length) {
-      const emOutraRua = await prisma.sessaoOperador.findFirst({
-        where: { status: 'ATIVO', fim: null, colaboradorNome: { in: abertos, mode: 'insensitive' as const } },
-        select: { colaboradorNome: true, processo: { select: { rua: true, numeroProcesso: true } } },
-      });
-      if (emOutraRua) {
+  }
+
+  // A mesma pessoa não pode estar em duas ruas no mesmo horário (ex.: trocou de rua depois do
+  // almoço: as horas de cada rua não podem se sobrepor). Vale para sessões ao vivo e lançadas.
+  {
+    const MARGEM = 24 * 60 * 60_000;
+    const inicios = sessoes.map(s => new Date(s.data_hora_inicio).getTime());
+    const fins = sessoes.map(s => (s.data_hora_fim ? new Date(s.data_hora_fim).getTime() : agora));
+    const existentes = await prisma.sessaoOperador.findMany({
+      where: {
+        inicio: { lte: new Date(Math.max(...fins) + MARGEM) },
+        OR: [{ fim: null }, { fim: { gte: new Date(Math.min(...inicios) - MARGEM) } }],
+      },
+      select: { colaboradorNome: true, inicio: true, fim: true, processo: { select: { rua: true, numeroProcesso: true } } },
+    });
+    const hhmm = (d: Date) => d.toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+    for (const s of sessoes) {
+      const k = chaveColaborador(s.operador_nome);
+      const ini = new Date(s.data_hora_inicio).getTime();
+      const fim = s.data_hora_fim ? new Date(s.data_hora_fim).getTime() : agora;
+      const choque = existentes.find(e => chaveColaborador(e.colaboradorNome) === k &&
+        e.inicio.getTime() < fim && (e.fim ? e.fim.getTime() : agora) > ini);
+      if (choque) {
         res.status(409).json({
-          error: `${emOutraRua.colaboradorNome} já está trabalhando na rua ${emOutraRua.processo.rua} ` +
-            `(processo #${emOutraRua.processo.numeroProcesso}). Pare a hora dele lá antes de lançar aqui.`,
+          error: `${choque.colaboradorNome} já tem horário na rua ${choque.processo.rua} (processo #${choque.processo.numeroProcesso}) ` +
+            `de ${hhmm(choque.inicio)} até ${choque.fim ? hhmm(choque.fim) : 'agora'}, que se sobrepõe a este lançamento. ` +
+            'Confira os horários (a mesma pessoa não pode estar em duas ruas ao mesmo tempo).',
         });
         return;
       }
