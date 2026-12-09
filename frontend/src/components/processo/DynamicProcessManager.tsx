@@ -91,6 +91,7 @@ export const DynamicProcessManager: React.FC<{ galpao?: string; perfil?: string 
     editarProcessoLocal,
     editarSessaoLocal,
     removerSessaoLocal,
+    adicionarSessaoLocal,
     finalizeProcesso,
     definirGalpao,
   } = useProcessSessions();
@@ -254,17 +255,18 @@ export const DynamicProcessManager: React.FC<{ galpao?: string; perfil?: string 
     () => (selectedProcesso ? alocacoes.filter(a => a.processo_id === selectedProcesso.id) : []),
     [alocacoes, selectedProcesso]
   );
-  const drawerProcess = activeProcessos.find(p => normalizarRua(p.rua) === drawerRua) ?? null;
-  // Inclui também sessões abertas na mesma rua que ficaram "órfãs" (ligadas a um
-  // processo que não está mais ativo) — antes elas contavam no card mas sumiam da tela.
+  const processosNaDrawerRua = activeProcessos.filter(p => normalizarRua(p.rua) === drawerRua);
+  const drawerProcess =
+    processosNaDrawerRua.find(p => p.id === selectedProcessId) ?? processosNaDrawerRua[0] ?? null;
+  // Inclui também sessões abertas nesta rua ligadas a outro processo ("órfãs") — o card
+  // da rua conta essas pessoas, então o Centro de Operação também precisa mostrá-las.
   const drawerAlocacoes = drawerProcess
     ? alocacoes.filter(a =>
         a.processo_id === drawerProcess.id ||
-        (!a.data_hora_fim &&
-          normalizarRua(a.rua) === drawerRua &&
-          !activeProcessos.some(p => p.id === a.processo_id))
+        ((a.status === 'ATIVO' || !a.data_hora_fim) && normalizarRua(a.rua) === drawerRua)
       )
     : [];
+  const [editarTudoAberto, setEditarTudoAberto] = useState(false);
 
   const exportOperationalReport = async () => {
     setReportLoading(true);
@@ -966,11 +968,14 @@ export const DynamicProcessManager: React.FC<{ galpao?: string; perfil?: string 
         acoesMaster={
           perfil === 'Master' && drawerProcess ? (
             <EditarProcessoMaster
+              aberto={editarTudoAberto}
+              onAbertoChange={setEditarTudoAberto}
               processo={drawerProcess}
               alocacoes={drawerAlocacoes}
               ruasOcupadas={activeProcessos.filter(p => p.id !== drawerProcess.id).map(p => normalizarRua(p.rua))}
-              onSalvar={(patchProc, sessoes, excluir) => {
+              onSalvar={(patchProc, sessoes, excluir, novas) => {
                 const id = drawerProcess.id;
+                const ruaFinal = normalizarRua(patchProc.rua ?? drawerProcess.rua);
                 if (Object.keys(patchProc).length) editarProcessoLocal(id, patchProc);
                 for (const s of sessoes) editarSessaoLocal(s.id, s.patch);
                 for (const sid of excluir) {
@@ -978,11 +983,16 @@ export const DynamicProcessManager: React.FC<{ galpao?: string; perfil?: string 
                   // Apaga também no servidor (deixa lápide para não voltar pela sincronização).
                   api.del(`/processos-admin/sessoes/${encodeURIComponent(sid)}?motivo=${encodeURIComponent('Excluído pelo Master na edição do processo')}`).catch(() => undefined);
                 }
+                for (const n of novas) adicionarSessaoLocal(id, ruaFinal, n);
                 if (patchProc.rua) setDrawerRua(normalizarRua(patchProc.rua));
               }}
             />
           ) : undefined
         }
+        onAbrirEdicaoCompleta={perfil === 'Master' && drawerProcess ? () => setEditarTudoAberto(true) : undefined}
+        onEditarPeso={pesoKg => {
+          if (drawerProcess) editarProcessoLocal(drawerProcess.id, { peso_kg: pesoKg });
+        }}
         onProcessoExcluido={
           perfil === 'Master' && drawerProcess
             ? () => {
