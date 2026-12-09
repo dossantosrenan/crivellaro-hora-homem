@@ -35,6 +35,7 @@ import { FuncaoSelect } from '../../features/funcoes/FuncaoSelect';
 import { temErros, validarNovoProcesso } from '../../features/validacao-processo/validarNovoProcesso';
 import { RuaOverviewDrawer } from '../../features/patio-overview/RuaOverviewDrawer';
 import { FichaProcessoModal } from '../../features/detalhe-processo/FichaProcessoModal';
+import type { AcaoInteligente } from '../../features/botoes-inteligentes/BarraInteligente';
 import { useColaboradoresCadastrados } from '../../features/colaboradores/ColaboradoresSugestoes';
 import { nomeDoCadastro } from '../../features/colaboradores/identidadeColaborador';
 import { normalizarRua } from '../../features/ruas/ruas';
@@ -275,6 +276,8 @@ export const DynamicProcessManager: React.FC<{ galpao?: string; perfil?: string 
 
   // Ficha somente-leitura do processo (abre ao tocar numa rua ocupada).
   const [fichaProcessoId, setFichaProcessoId] = useState<string | null>(null);
+  /** Botão inteligente tocado na ficha (Master): abre o Centro de Operação já na ação. */
+  const [acaoDrawer, setAcaoDrawer] = useState<{ acao: AcaoInteligente; em: number } | null>(null);
   const fichaProcesso = fichaProcessoId ? processos.find(p => p.id === fichaProcessoId) ?? null : null;
   const fichaAlocacoes = fichaProcesso
     ? alocacoes.filter(a =>
@@ -955,6 +958,15 @@ export const DynamicProcessManager: React.FC<{ galpao?: string; perfil?: string 
             const r = normalizarRua(fichaProcesso.rua);
             setSelectedProcessId(fichaProcesso.id);
             setFichaProcessoId(null);
+            setAcaoDrawer(null);
+            setDrawerRua(r);
+          }}
+          master={perfil === 'Master'}
+          onAcao={acao => {
+            const r = normalizarRua(fichaProcesso.rua);
+            setSelectedProcessId(fichaProcesso.id);
+            setFichaProcessoId(null);
+            setAcaoDrawer({ acao, em: Date.now() });
             setDrawerRua(r);
           }}
         />
@@ -969,7 +981,8 @@ export const DynamicProcessManager: React.FC<{ galpao?: string; perfil?: string 
         rua={drawerRua || '2.01/01'}
         processo={drawerProcess}
         alocacoes={drawerAlocacoes}
-        onClose={() => setDrawerRua(null)}
+        onClose={() => { setDrawerRua(null); setAcaoDrawer(null); }}
+        acaoInicial={acaoDrawer}
         onPauseOperator={(id, motivo) => stopOperatorSession(id, motivo, 'PAUSADO')}
         onPauseOperation={(motivo) => {
           if (drawerProcess) pauseProcesso(drawerProcess.id, motivo);

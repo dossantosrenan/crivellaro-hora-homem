@@ -8,7 +8,8 @@ import React, { useEffect } from 'react';
 import { AlertTriangle, CheckCircle2, ClipboardEdit, PauseCircle, PlayCircle, X } from 'lucide-react';
 import { DadosProcessoChips } from '../detalhe-processo/DadosProcessoChips';
 import { RegistroPorDia } from '../registro-dias/RegistroPorDia';
-import { diaBR, diaEntrada, montarLancamento, RascunhoManual, tempoExecucaoMin } from './lancamentoManualEngine';
+import { diaBR, diaEntrada, montarLancamento, operacaoPausada, RascunhoManual, tempoExecucaoMin } from './lancamentoManualEngine';
+import { AcaoInteligente, BarraInteligente } from '../botoes-inteligentes/BarraInteligente';
 
 const hm = (m: number) => `${Math.floor(m / 60)}h ${String(Math.round(m % 60)).padStart(2, '0')}m`;
 
@@ -16,7 +17,10 @@ export const FichaManualModal: React.FC<{
   rascunho: RascunhoManual;
   onFechar: () => void;
   onAbrir: () => void;
-}> = ({ rascunho: r, onFechar, onAbrir }) => {
+  /** Master: barra com todos os botões inteligentes (abre o lançamento já na ação). */
+  master?: boolean;
+  onAcao?: (acao: AcaoInteligente) => void;
+}> = ({ rascunho: r, onFechar, onAbrir, master, onAcao }) => {
   useEffect(() => {
     const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') onFechar(); };
     window.addEventListener('keydown', esc);
@@ -44,7 +48,7 @@ export const FichaManualModal: React.FC<{
               <ClipboardEdit className="h-6 w-6 text-amber-400" /> Dados do processo — MANUAL {r.slot}
             </h3>
             <p className="mt-0.5 text-sm text-slate-300">
-              Somente leitura. Salvo às {new Date(r.atualizadoEm).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
+              {master ? 'Botões inteligentes liberados para o Master.' : 'Somente leitura.'} Salvo às {new Date(r.atualizadoEm).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
               {execMin > 0 && <> · tempo de execução <b className="text-white">{hm(execMin)}</b></>}
             </p>
           </div>
@@ -59,6 +63,15 @@ export const FichaManualModal: React.FC<{
             </button>
           </div>
         </div>
+
+        {master && onAcao && (
+          <BarraInteligente
+            execucaoMin={execMin}
+            pausada={operacaoPausada(r)}
+            onAcao={acao => (acao === 'fechar' ? onFechar() : onAcao(acao))}
+            className="rounded-xl border border-amber-400/30 bg-slate-900/70 p-2.5"
+          />
+        )}
 
         <DadosProcessoChips
           dados={{

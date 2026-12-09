@@ -11,7 +11,8 @@
  */
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import * as XLSX from 'xlsx';
-import { Droplets, Download, Loader2, Pencil, RefreshCw, Save, Scale, Trash2, X } from 'lucide-react';
+import { Droplets, Download, Loader2, Pencil, RefreshCw, Save, Scale, Trash2, X, Zap } from 'lucide-react';
+import { CentroRegistroMonte } from './CentroRegistroMonte';
 import { api } from '../../api/client';
 import { CLIENTES_OFICIAIS } from '../../services/sessionAllocationEngine';
 import { LISTA_COLABORADORES_ID } from '../colaboradores/ColaboradoresSugestoes';
@@ -106,6 +107,9 @@ export const MonteUmidade: React.FC<Props> = ({ usuario, perfil, galpaoPadrao })
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
+  /** Registro com a barra de botões inteligentes aberta. */
+  const [centroId, setCentroId] = useState<string | null>(null);
+  const centro = centroId ? registros.find(x => x.id === centroId) ?? null : null;
 
   const carregar = useCallback(async () => {
     setCarregando(true);
@@ -151,10 +155,31 @@ export const MonteUmidade: React.FC<Props> = ({ usuario, perfil, galpaoPadrao })
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  /** Botões inteligentes: grava só almoço e/ou fim, mantendo o resto do registro. */
+  const salvarParcial = async (r: RegistroMonteUmidade, patch: { almocoMin?: number; fim?: Date }): Promise<string | null> => {
+    const f = paraFormulario(r);
+    if (patch.almocoMin !== undefined) f.almocoMin = String(patch.almocoMin);
+    if (patch.fim) {
+      const d = patch.fim;
+      f.dataFim = `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
+      f.horaFim = d.toTimeString().slice(0, 8);
+    }
+    const { corpo, erro: erroForm } = montarCorpo(f);
+    if (!corpo) return erroForm ?? 'Confira os dados do registro.';
+    try {
+      await api.put(`${API}/${r.id}`, corpo);
+      await carregar();
+      return null;
+    } catch (err) {
+      return err instanceof Error ? err.message : 'Não foi possível salvar.';
+    }
+  };
+
   const excluir = async (r: RegistroMonteUmidade) => {
     if (!window.confirm(`Excluir o registro do processo ${r.numeroProcesso} (${r.cliente})?`)) return;
     try {
       await api.del(`${API}/${r.id}`);
+      if (centroId === r.id) setCentroId(null);
       if (editando === r.id) cancelar();
       await carregar();
     } catch (err) {
@@ -390,6 +415,12 @@ export const MonteUmidade: React.FC<Props> = ({ usuario, perfil, galpaoPadrao })
                   <td className="px-2 py-1.5">
                     <div className="flex justify-end gap-1">
                       {podeEditar(r) && (
+                        <button type="button" title="Botões inteligentes (foto, almoço, finalizar...)" onClick={() => setCentroId(r.id)}
+                          className="inline-flex items-center gap-1 rounded-md border border-cyan-500/50 bg-cyan-500/10 px-1.5 py-1 text-[10px] font-black text-cyan-200 hover:bg-cyan-500/20">
+                          <Zap className="h-3.5 w-3.5" /> Ações
+                        </button>
+                      )}
+                      {podeEditar(r) && (
                         <button type="button" title="Editar" onClick={() => editar(r)} className="rounded-md border border-slate-700 p-1 text-slate-300 hover:border-cyan-400 hover:text-cyan-200">
                           <Pencil className="h-3.5 w-3.5" />
                         </button>
@@ -450,6 +481,16 @@ export const MonteUmidade: React.FC<Props> = ({ usuario, perfil, galpaoPadrao })
           </div>
         ))}
       </div>
+      {centro && (
+        <CentroRegistroMonte
+          registro={centro}
+          master={master}
+          onFechar={() => setCentroId(null)}
+          onEditar={() => { setCentroId(null); editar(centro); }}
+          onExcluir={() => void excluir(centro)}
+          onSalvar={patch => salvarParcial(centro, patch)}
+        />
+      )}
     </section>
   );
 };

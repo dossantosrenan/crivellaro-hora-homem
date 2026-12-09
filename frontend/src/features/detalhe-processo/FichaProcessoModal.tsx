@@ -11,6 +11,8 @@ import type { AlocacaoOperador, ProcessoCacamba } from '../../services/sessionAl
 import { RegistroPorDia } from '../registro-dias/RegistroPorDia';
 import { DadosProcessoChips } from './DadosProcessoChips';
 import { DetalheProcessoAvancado } from './DetalheProcessoAvancado';
+import { AcaoInteligente, BarraInteligente } from '../botoes-inteligentes/BarraInteligente';
+import { calcProcessActiveMinutes } from '../../services/sessionAllocationEngine';
 
 const dataHora = (iso: string) =>
   new Date(iso).toLocaleString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' });
@@ -21,12 +23,17 @@ export const FichaProcessoModal: React.FC<{
   onFechar: () => void;
   /** Abre o Centro de Operação da rua (mesmo que o botão "Abrir Rua"). */
   onAbrirRua?: () => void;
-}> = ({ processo, alocacoes, onFechar, onAbrirRua }) => {
+  /** Master: barra com todos os botões inteligentes (abre a rua já na ação). */
+  master?: boolean;
+  onAcao?: (acao: AcaoInteligente) => void;
+}> = ({ processo, alocacoes, onFechar, onAbrirRua, master, onAcao }) => {
   useEffect(() => {
     const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') onFechar(); };
     window.addEventListener('keydown', esc);
     return () => window.removeEventListener('keydown', esc);
   }, [onFechar]);
+
+  const execucaoMin = calcProcessActiveMinutes(processo, new Date().toISOString());
 
   return (
     <div className="fixed inset-0 z-[75] flex items-start justify-center overflow-y-auto bg-black/80 p-3 backdrop-blur-sm sm:p-6" onClick={onFechar}>
@@ -42,7 +49,9 @@ export const FichaProcessoModal: React.FC<{
             <h3 className="flex items-center gap-2 text-xl font-black text-white">
               <FileText className="h-6 w-6 text-emerald-400" /> Dados do processo — Rua {processo.rua}
             </h3>
-            <p className="mt-0.5 text-sm text-slate-300">Somente leitura. Confira os dados e, se algo estiver errado, avise o líder.</p>
+            <p className="mt-0.5 text-sm text-slate-300">
+              {master ? 'Botões inteligentes liberados para o Master.' : 'Somente leitura. Confira os dados e, se algo estiver errado, avise o líder.'}
+            </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {onAbrirRua && (
@@ -57,6 +66,15 @@ export const FichaProcessoModal: React.FC<{
             </button>
           </div>
         </div>
+
+        {master && onAcao && (
+          <BarraInteligente
+            execucaoMin={execucaoMin}
+            pausada={processo.status === 'PAUSADO'}
+            onAcao={acao => (acao === 'fechar' ? onFechar() : onAcao(acao))}
+            className="rounded-xl border border-emerald-500/30 bg-slate-900/70 p-2.5"
+          />
+        )}
 
         <DadosProcessoChips
           dados={{

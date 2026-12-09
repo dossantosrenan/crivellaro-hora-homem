@@ -20,6 +20,8 @@ interface FinalizarRuaButtonProps {
   /** Liga ao finalizeProcesso(processo.id, pesoKg) existente. */
   onConfirm: (pesoKg: number) => void;
   className?: string;
+  /** Muda de valor (ex.: Date.now()) para abrir a janela sem tocar no botão. */
+  abrirAgora?: number;
 }
 
 export const FinalizarRuaButton: React.FC<FinalizarRuaButtonProps> = ({
@@ -28,8 +30,10 @@ export const FinalizarRuaButton: React.FC<FinalizarRuaButtonProps> = ({
   galpao,
   onConfirm,
   className = '',
+  abrirAgora,
 }) => {
   const [aberto, setAberto] = useState(false);
+  useEffect(() => { if (abrirAgora) setAberto(true); }, [abrirAgora]);
   if (!processo) return null;
 
   return (

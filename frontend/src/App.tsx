@@ -71,7 +71,7 @@ export function App() {
               <AbasIniciarProcesso
                 conteudo={{
                   ruas: <DynamicProcessManager galpao={session.galpao} perfil={session.perfil} />,
-                  manual: <LancamentoManual galpaoPadrao={session.galpao} />,
+                  manual: <LancamentoManual galpaoPadrao={session.galpao} perfil={session.perfil} />,
                   monte_umidade: <MonteUmidade usuario={session.usuario} perfil={session.perfil} galpaoPadrao={session.galpao} />,
                 }}
               />
