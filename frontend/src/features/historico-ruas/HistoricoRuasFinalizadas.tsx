@@ -168,7 +168,9 @@ export const ListaProcessos: React.FC<{
   recarregar: () => Promise<void> | void;
   isMaster: boolean;
   filtros: FiltrosProcessos;
-}> = ({ dados, recarregar: carregar, isMaster, filtros: { galpao, de, ate, busca, situacao } }) => {
+  /** Sem os cartões de resumo (o resumo fica no filtro avançado do BI). */
+  compacto?: boolean;
+}> = ({ dados, recarregar: carregar, isMaster, filtros: { galpao, de, ate, busca, situacao }, compacto = false }) => {
   const [aberto, setAberto] = useState<string | null>(null);
   const [corrigindo, setCorrigindo] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
@@ -237,6 +239,8 @@ export const ListaProcessos: React.FC<{
               <Download className="h-4 w-4" /> Exportar processos para Excel
             </button>
           </div>
+          {!compacto && (
+            <>
           <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
             <Kpi icone={CheckCircle2} rotulo="Ruas finalizadas" valor={String(historico.resumo.ruas)} />
             <Kpi icone={Scale} rotulo="Total kg" valor={historico.resumo.totalKg.toLocaleString('pt-BR')} />
@@ -249,6 +253,9 @@ export const ListaProcessos: React.FC<{
             <p className="text-[11px] text-amber-300">
               {historico.resumo.abertos} processo(s) ainda aberto(s) na lista. Os números acima contam só as ruas finalizadas.
             </p>
+          )}
+
+            </>
           )}
 
           {isMaster && (
@@ -363,6 +370,7 @@ export const ListaProcessos: React.FC<{
                               processo={p}
                               producaoKg={Object.fromEntries(i.colaboradores.map(c => [c.chave, c.producaoKg]))}
                               alocacoes={(dados?.alocacoes ?? []).filter(a => a.processo_id === p.id)}
+                              entradasRecolhidas={compacto}
                             />
                             {isMaster && (
                               <div className="rounded-xl border border-rose-500/30 bg-slate-950/70 p-3">

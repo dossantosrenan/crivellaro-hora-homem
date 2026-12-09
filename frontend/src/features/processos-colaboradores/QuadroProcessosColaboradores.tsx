@@ -1,20 +1,21 @@
 /**
  * <QuadroProcessosColaboradores /> — primeiro quadro do BI Executivo.
  *
- * Junta, sem repetir, o que antes ficava em dois quadros: a "Correção de
- * processos" (lista de processos do Master) e a "Hora-homem por colaborador".
- * Tudo se liga pelo número do processo: os mesmos filtros valem para as duas
- * visões, e clicar no nº do processo (inclusive no detalhe de um colaborador)
- * abre tudo o que aconteceu nele — dados, equipe, entradas/saídas por dia e,
- * para o Master, a correção.
+ * Na tela fica só a lista de processos (o nº do processo é o nosso ID). Clicar
+ * nele abre tudo: caçamba, material, peso, quantas pessoas trabalharam, quem,
+ * função e horas de cada uma e, para o Master, a correção.
+ *
+ * Indicadores, colaboradores e gráficos não somem: ficam no "Filtro avançado e
+ * análises", que só abre quando alguém pede.
  */
 import React, { useCallback, useEffect, useState } from 'react';
-import { ClipboardList, RefreshCw, Search, Users } from 'lucide-react';
+import { ChevronDown, ChevronUp, ClipboardList, Filter, RefreshCw, Search, Users } from 'lucide-react';
 import { api } from '../../api/client';
 import { leituraPeriodica, lerOperacoes } from '../../lib/leituraOperacoes';
 import { GALPOES } from '../funcoes/funcoesOperacionais';
 import { ListaProcessos, type Situacao, type Snapshot } from '../historico-ruas/HistoricoRuasFinalizadas';
 import { ListaColaboradores } from '../hh-colaborador/RelatorioHHColaboradores';
+import { PainelBIAvancado } from '../bi-avancado/PainelBIAvancado';
 
 const campo = 'rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-xs text-white outline-none focus:border-emerald-400';
 const dataISO = (diasAtras: number) => {
@@ -24,13 +25,13 @@ const dataISO = (diasAtras: number) => {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 };
 
-type Visao = 'processos' | 'colaboradores';
 
 export const QuadroProcessosColaboradores: React.FC<{ isMaster: boolean }> = ({ isMaster }) => {
   const [dados, setDados] = useState<Snapshot | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [agora, setAgora] = useState(Date.now());
-  const [visao, setVisao] = useState<Visao>('processos');
+  const [analise, setAnalise] = useState(false);
+  const [entradas, setEntradas] = useState(false);
   const [de, setDe] = useState(dataISO(0));
   const [ate, setAte] = useState(dataISO(0));
   const [galpao, setGalpao] = useState('');
@@ -51,7 +52,7 @@ export const QuadroProcessosColaboradores: React.FC<{ isMaster: boolean }> = ({ 
     setSituacao('TODOS');
     setDe('');
     setAte('');
-    setVisao('processos');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   return (
@@ -59,22 +60,18 @@ export const QuadroProcessosColaboradores: React.FC<{ isMaster: boolean }> = ({ 
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="flex items-center gap-2 text-base font-black">
-            <ClipboardList className="h-5 w-5 text-sky-400" /> Processos e colaboradores
+            <ClipboardList className="h-5 w-5 text-sky-400" /> Processos
           </h2>
           <p className="text-xs text-slate-400">
-            Tudo ligado pelo número do processo. Clique no nº do processo para ver tudo o que aconteceu nele
-            {isMaster ? ' e corrigir' : ''}.
+            O nº do processo é o nosso ID. Clique nele para ver caçamba, material, peso, quem trabalhou e as horas de cada um
+            {isMaster ? ' — e corrigir' : ''}.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-1 rounded-xl border border-slate-800 bg-slate-900 p-1" role="tablist" aria-label="Visão">
-            {([['processos', 'Por processo', ClipboardList], ['colaboradores', 'Por colaborador', Users]] as const).map(([v, r, Icone]) => (
-              <button key={v} type="button" role="tab" aria-selected={visao === v} onClick={() => setVisao(v)}
-                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold ${visao === v ? 'bg-emerald-600 text-white' : 'text-slate-300 hover:bg-slate-800'}`}>
-                <Icone className="h-3.5 w-3.5" /> {r}
-              </button>
-            ))}
-          </div>
+          <button type="button" onClick={() => setAnalise(v => !v)} aria-expanded={analise}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-bold ${analise ? 'bg-violet-600 text-white' : 'border border-violet-500/50 text-violet-200 hover:bg-violet-500/10'}`}>
+            <Filter className="h-4 w-4" /> Filtro avançado e análises {analise ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+          </button>
           <button type="button" onClick={recarregar} className="rounded-lg border border-slate-700 p-2 text-slate-300 hover:bg-slate-800" title="Atualizar">
             <RefreshCw className="h-4 w-4" />
           </button>
@@ -83,7 +80,6 @@ export const QuadroProcessosColaboradores: React.FC<{ isMaster: boolean }> = ({ 
 
       {/* Filtros comuns às duas visões */}
       <div className="flex flex-wrap items-end gap-2">
-        {visao === 'processos' && (
           <label className="text-[10px] font-bold uppercase text-slate-400">Situação
             <select className={`${campo} mt-1 block`} value={situacao} onChange={e => setSituacao(e.target.value as Situacao)}>
               <option value="TODOS">Todos</option>
@@ -91,7 +87,6 @@ export const QuadroProcessosColaboradores: React.FC<{ isMaster: boolean }> = ({ 
               <option value="FINALIZADO">Finalizados</option>
             </select>
           </label>
-        )}
         <label className="text-[10px] font-bold uppercase text-slate-400">Galpão
           <select className={`${campo} mt-1 block`} value={galpao} onChange={e => setGalpao(e.target.value)}>
             <option value="">Todos</option>
@@ -109,10 +104,8 @@ export const QuadroProcessosColaboradores: React.FC<{ isMaster: boolean }> = ({ 
             <button key={r} type="button" onClick={() => { setDe(dataISO(a)); setAte(dataISO(b)); }}
               className="rounded-lg border border-slate-700 px-2.5 py-1.5 text-[11px] font-bold text-slate-300 hover:bg-slate-800">{r}</button>
           ))}
-          {visao === 'processos' && (
-            <button type="button" onClick={() => { setDe(''); setAte(''); }} title="Mostrar todas as datas"
-              className="rounded-lg border border-slate-700 px-2.5 py-1.5 text-[11px] font-bold text-slate-300 hover:bg-slate-800">Tudo</button>
-          )}
+          <button type="button" onClick={() => { setDe(''); setAte(''); }} title="Mostrar todas as datas"
+            className="rounded-lg border border-slate-700 px-2.5 py-1.5 text-[11px] font-bold text-slate-300 hover:bg-slate-800">Tudo</button>
         </div>
         <label className="min-w-[220px] flex-1 text-[10px] font-bold uppercase text-slate-400">Buscar
           <div className="relative mt-1">
@@ -125,13 +118,28 @@ export const QuadroProcessosColaboradores: React.FC<{ isMaster: boolean }> = ({ 
 
       {erro && <p className="rounded-lg bg-rose-500/10 p-2 text-xs text-rose-300">{erro}</p>}
 
-      {visao === 'processos' ? (
-        <ListaProcessos dados={dados} recarregar={recarregar} isMaster={isMaster} filtros={{ galpao, de, ate, busca, situacao }} />
-      ) : (
-        // A visão por colaborador precisa de um período: sem datas, usa os últimos 30 dias.
-        <ListaColaboradores dados={dados} de={de || dataISO(29)} ate={ate || dataISO(0)} galpao={galpao} busca={busca} agora={agora}
-          onVerProcesso={verProcesso} />
+      {/* Análise sob demanda: indicadores, colaboradores, gráficos e entradas/saídas. */}
+      {analise && (
+        <div className="space-y-3">
+          <PainelBIAvancado embutido />
+          <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3">
+            <button type="button" onClick={() => setEntradas(v => !v)} aria-expanded={entradas}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 px-3 py-2 text-xs font-bold text-slate-200 hover:bg-slate-800">
+              <Users className="h-4 w-4" /> {entradas ? 'Esconder' : 'Ver'} horas de cada colaborador por dia, rua e processo (usa as datas e a busca acima)
+              {entradas ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+            </button>
+            {entradas && (
+              <div className="mt-3">
+                {/* Sem datas escolhidas, usa os últimos 30 dias. */}
+                <ListaColaboradores dados={dados} de={de || dataISO(29)} ate={ate || dataISO(0)} galpao={galpao} busca={busca} agora={agora}
+                  onVerProcesso={verProcesso} />
+              </div>
+            )}
+          </div>
+        </div>
       )}
+
+      <ListaProcessos dados={dados} recarregar={recarregar} isMaster={isMaster} filtros={{ galpao, de, ate, busca, situacao }} compacto />
     </section>
   );
 };
