@@ -34,6 +34,7 @@ import { FUNCAO_PADRAO, GALPOES, galpaoValido, rotuloComFuncao } from '../../fea
 import { FuncaoSelect } from '../../features/funcoes/FuncaoSelect';
 import { temErros, validarNovoProcesso } from '../../features/validacao-processo/validarNovoProcesso';
 import { RuaOverviewDrawer } from '../../features/patio-overview/RuaOverviewDrawer';
+import { FichaProcessoModal } from '../../features/detalhe-processo/FichaProcessoModal';
 import { useColaboradoresCadastrados } from '../../features/colaboradores/ColaboradoresSugestoes';
 import { nomeDoCadastro } from '../../features/colaboradores/identidadeColaborador';
 import { normalizarRua } from '../../features/ruas/ruas';
@@ -271,6 +272,16 @@ export const DynamicProcessManager: React.FC<{ galpao?: string; perfil?: string 
       )
     : [];
   const [editarTudoAberto, setEditarTudoAberto] = useState(false);
+
+  // Ficha somente-leitura do processo (abre ao tocar numa rua ocupada).
+  const [fichaProcessoId, setFichaProcessoId] = useState<string | null>(null);
+  const fichaProcesso = fichaProcessoId ? processos.find(p => p.id === fichaProcessoId) ?? null : null;
+  const fichaAlocacoes = fichaProcesso
+    ? alocacoes.filter(a =>
+        a.processo_id === fichaProcesso.id ||
+        ((a.status === 'ATIVO' || !a.data_hora_fim) && normalizarRua(a.rua) === normalizarRua(fichaProcesso.rua))
+      )
+    : [];
 
   const exportOperationalReport = async () => {
     setReportLoading(true);
@@ -643,6 +654,8 @@ export const DynamicProcessManager: React.FC<{ galpao?: string; perfil?: string 
                         setVisibleRuaPanel(r);
                         setSelectedProcessId(procNaRua ? procNaRua.id : null);
                       }
+                      // Rua com processo: mostra a ficha com todos os dados (somente leitura).
+                      if (procNaRua) setFichaProcessoId(procNaRua.id);
                     }}
                     className={`relative min-h-[112px] px-2 py-3 rounded-2xl text-sm font-black transition-all flex flex-col items-center justify-center gap-1 ${
                       isSelected && !procNaRua
@@ -668,6 +681,11 @@ export const DynamicProcessManager: React.FC<{ galpao?: string; perfil?: string 
                         <span className="text-sm font-bold text-slate-100 truncate max-w-full">
                           #{procNaRua.numero_processo}{procNaRua.galpao ? ` · ${procNaRua.galpao}` : ''}
                         </span>
+                        {procNaRua.cacamba && (
+                          <span className="rounded-md bg-amber-300/15 px-2 py-0.5 text-xs font-black text-amber-200 truncate max-w-full">
+                            Caçamba {procNaRua.cacamba}
+                          </span>
+                        )}
                         <span className="text-sm font-bold text-slate-200">{activeCount} {activeCount === 1 ? 'pessoa' : 'pessoas'}</span>
                       </>
                     ) : (
@@ -926,6 +944,20 @@ export const DynamicProcessManager: React.FC<{ galpao?: string; perfil?: string 
             )}
           </div>
         </div>
+      )}
+
+      {fichaProcesso && (
+        <FichaProcessoModal
+          processo={fichaProcesso}
+          alocacoes={fichaAlocacoes}
+          onFechar={() => setFichaProcessoId(null)}
+          onAbrirRua={() => {
+            const r = normalizarRua(fichaProcesso.rua);
+            setSelectedProcessId(fichaProcesso.id);
+            setFichaProcessoId(null);
+            setDrawerRua(r);
+          }}
+        />
       )}
 
       {/* Closing Report Modal */}

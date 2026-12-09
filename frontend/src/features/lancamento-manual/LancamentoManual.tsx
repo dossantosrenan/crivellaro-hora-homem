@@ -35,6 +35,7 @@ import {
   tempoExecucaoMin, continuarEmOutroDia, diaBR, diaEntrada,
 } from './lancamentoManualEngine';
 import { EVENTO_PROCESSO_LANCADO } from '../../hooks/useProcessSessions';
+import { FichaManualModal } from './FichaManualModal';
 
 const API_RASCUNHOS = '/operations/lancamento-manual/rascunhos';
 type RespostaServidor = Record<string, { rascunho?: RascunhoManual; limpoEm?: string; salvoPor?: string }>;
@@ -74,6 +75,8 @@ const rotulo = 'mb-1 block text-[10px] font-bold uppercase tracking-wide text-sl
 export const LancamentoManual: React.FC<{ galpaoPadrao?: string }> = ({ galpaoPadrao }) => {
   const [rascunhos, setRascunhos] = useState<Rascunhos>(ler);
   const [aberto, setAberto] = useState<SlotManual | null>(null);
+  /** Posição cuja ficha (somente leitura) está aberta. */
+  const [ficha, setFicha] = useState<SlotManual | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
   const [nuvem, setNuvem] = useState<'carregando' | 'ok' | 'offline'>('carregando');
   const [salvoNuvemEm, setSalvoNuvemEm] = useState<Date | null>(null);
@@ -199,7 +202,7 @@ export const LancamentoManual: React.FC<{ galpaoPadrao?: string }> = ({ galpaoPa
             <button
               key={slot}
               type="button"
-              onClick={() => abrir(slot)}
+              onClick={() => (emEdicao ? setFicha(slot) : abrir(slot))}
               className={`rounded-xl border p-4 text-left transition-all ${
                 emEdicao ? 'border-amber-400/60 bg-amber-500/10 hover:bg-amber-500/15' : 'border-slate-700 bg-slate-900/60 hover:border-amber-400/50'
               }`}
@@ -208,7 +211,9 @@ export const LancamentoManual: React.FC<{ galpaoPadrao?: string }> = ({ galpaoPa
               {r && emEdicao ? (
                 <div className="mt-1 space-y-0.5 text-[11px] text-amber-100">
                   <div className="font-bold">Em edição{r.numeroProcesso ? ` • #${r.numeroProcesso}` : ''}{r.rua ? ` • Rua ${r.rua}` : ''}</div>
+                  {r.cacamba && <div className="text-xs font-black text-amber-200">Caçamba {r.cacamba}</div>}
                   <div>{r.colaboradores.length} colaborador(es) • {(r.fotos ?? []).length} foto(s)</div>
+                  <div className="font-bold text-amber-300">Toque para ver os dados</div>
                   <div className="text-amber-200/70">salvo às {new Date(r.atualizadoEm).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</div>
                 </div>
               ) : (
@@ -219,6 +224,14 @@ export const LancamentoManual: React.FC<{ galpaoPadrao?: string }> = ({ galpaoPa
         })}
       </div>
       <p className="mt-2 text-[10px] text-slate-500">O rascunho é salvo sozinho no servidor — continue de qualquer computador ou tablet.</p>
+
+      {ficha && rascunhos[ficha] && (
+        <FichaManualModal
+          rascunho={rascunhos[ficha]!}
+          onFechar={() => setFicha(null)}
+          onAbrir={() => { const s = ficha; setFicha(null); abrir(s); }}
+        />
+      )}
 
       {aberto && rascunhos[aberto] && (
         <EditorManual
