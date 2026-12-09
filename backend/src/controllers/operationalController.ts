@@ -59,6 +59,8 @@ const evidenceSchema = z.object({
 const evidenceQuerySchema = z.object({
   processoId: z.string().max(100).optional(),
   rua: z.string().max(40).optional(),
+  /** Fotos específicas (ex.: as do Lançamento Manual), separadas por vírgula. */
+  ids: z.string().max(5000).optional(),
 });
 
 function roleFromName(name: string): string {
@@ -373,15 +375,18 @@ export async function getOperationalReport(req: Request, res: Response) {
 
 export async function listOperationalEvidence(req: Request, res: Response) {
   const query = evidenceQuerySchema.parse(req.query);
-  if (!query.processoId && !query.rua) {
+  const ids = (query.ids ?? '').split(',').map(id => id.trim()).filter(Boolean).slice(0, 100);
+  if (!query.processoId && !query.rua && ids.length === 0) {
     res.status(400).json({ error: 'Informe o processo ou a rua para consultar evidências.' });
     return;
   }
 
   const evidence = await prisma.evidenciaOperacional.findMany({
-    where: query.processoId
-      ? { processoId: query.processoId }
-      : { processoId: null, rua: query.rua },
+    where: ids.length > 0
+      ? { id: { in: ids } }
+      : query.processoId
+        ? { processoId: query.processoId }
+        : { processoId: null, rua: query.rua },
     orderBy: { capturadaEm: 'desc' },
   });
   res.json(evidence.map(item => ({

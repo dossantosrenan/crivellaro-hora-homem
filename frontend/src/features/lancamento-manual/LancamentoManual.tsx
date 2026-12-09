@@ -17,7 +17,7 @@
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AlertTriangle, ArrowLeft, CalendarPlus, Camera, CheckCircle2, ClipboardEdit, Clock, Cloud, CloudOff, Copy, Edit3, Flag, Loader2, Pencil,
+  AlertTriangle, ArrowLeft, CalendarPlus, Camera, CheckCircle2, ClipboardEdit, Clock, Cloud, CloudOff, Copy, Edit3, Flag, Images, Loader2, Pencil,
   PauseCircle, Play, Plus, Send, Trash2, UserPlus, UtensilsCrossed, X,
 } from 'lucide-react';
 import { LiveCameraModal } from '../patio-overview/LiveCameraModal';
@@ -36,6 +36,7 @@ import {
 } from './lancamentoManualEngine';
 import { EVENTO_PROCESSO_LANCADO } from '../../hooks/useProcessSessions';
 import { FichaManualModal } from './FichaManualModal';
+import { FotosManual, guardarImagemManual } from './FotosManual';
 
 const API_RASCUNHOS = '/operations/lancamento-manual/rascunhos';
 type RespostaServidor = Record<string, { rascunho?: RascunhoManual; limpoEm?: string; salvoPor?: string }>;
@@ -282,6 +283,7 @@ const EditorManual: React.FC<{
         localizacao: local,
         capturadaEm: new Date().toISOString(),
       });
+      guardarImagemManual(id, dataUrl);
       const meta: FotoManual = { id, categoria, observacao, capturadaEm: new Date().toISOString() };
       onChange({ ...atual.current, fotos: [...(atual.current.fotos ?? []), meta] });
     } catch (e) {
@@ -300,6 +302,7 @@ const EditorManual: React.FC<{
   const [aviso, setAviso] = useState<string | null>(null);
   const [agora, setAgora] = useState(Date.now());
   const topoDadosRef = useRef<HTMLDivElement>(null);
+  const fotosRef = useRef<HTMLDivElement>(null);
 
   // Relógio da barra (Execução).
   useEffect(() => {
@@ -428,6 +431,11 @@ const EditorManual: React.FC<{
             <BotaoBarra cor="bg-sky-600 hover:bg-sky-500" onClick={() => setCameraAberta(true)}>
               <Camera className="h-4 w-4" /> Tirar Foto (Câmera)
             </BotaoBarra>
+            {fotos.length > 0 && (
+              <BotaoBarra cor="bg-sky-900 hover:bg-sky-800" onClick={() => fotosRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>
+                <Images className="h-4 w-4" /> Ver Fotos ({fotos.length})
+              </BotaoBarra>
+            )}
             {pausada ? (
               <BotaoBarra cor="bg-emerald-600 hover:bg-emerald-500" onClick={retomar}>
                 <Play className="h-4 w-4" /> Retomar Operação
@@ -651,7 +659,7 @@ const EditorManual: React.FC<{
           </div>
 
           {/* Fotos */}
-          <div>
+          <div ref={fotosRef} className="scroll-mt-40">
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
               <h4 className="text-[11px] font-black uppercase tracking-wide text-amber-300">3. Fotos (CDR, balança, caçamba)</h4>
               <button type="button" onClick={() => setCameraAberta(true)}
@@ -659,27 +667,7 @@ const EditorManual: React.FC<{
                 <Camera className="h-4 w-4" /> Tirar foto (câmera)
               </button>
             </div>
-            {fotos.length === 0 && fotosEnviando === 0 ? (
-              <p className="text-xs text-slate-500">Nenhuma foto ainda (opcional).</p>
-            ) : (
-              <ul className="space-y-1.5">
-                {fotos.map(f => (
-                  <li key={f.id} className="flex items-center justify-between gap-2 rounded-lg bg-slate-900/70 px-3 py-2 text-xs">
-                    <span>
-                      <Camera className="mr-1 inline h-3.5 w-3.5 text-sky-300" />
-                      <b>{f.categoria}</b> • {new Date(f.capturadaEm).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
-                      {f.observacao && <span className="text-slate-400"> — {f.observacao}</span>}
-                      <span className="ml-2 text-emerald-300">salva</span>
-                    </span>
-                    <button type="button" onClick={() => removerFoto(f.id)} aria-label="Remover foto"
-                      className="rounded-md p-1 text-rose-300 hover:bg-rose-500/10"><X className="h-4 w-4" /></button>
-                  </li>
-                ))}
-                {fotosEnviando > 0 && (
-                  <li className="flex items-center gap-2 text-xs text-slate-300"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Enviando foto...</li>
-                )}
-              </ul>
-            )}
+            <FotosManual fotos={fotos} enviando={fotosEnviando} onExcluir={removerFoto} />
             {fotoMsg && <p className="mt-1 text-xs font-bold text-rose-300">{fotoMsg}</p>}
           </div>
 

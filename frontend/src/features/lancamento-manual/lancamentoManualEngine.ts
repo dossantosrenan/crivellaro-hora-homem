@@ -142,6 +142,78 @@ export function intervaloColaborador(r: RascunhoManual, c: ColaboradorManual): {
   return { ini, fim };
 }
 
+/** Parada que atravessa a noite (parou num dia, voltou em outro): é saída + volta, não pausa. */
+interface LinhaManual { c: ColaboradorManual; id: string; motivoSaida?: string }
+
+/** Início/fim absolutos de uma parada (null se os horários não são válidos). */
+function intervaloParada(dia: string, ini: number, p: ParadaManual): { pi: number; pf: number | null } | null {
+  if (!HORA.test(p.inicio)) return null;
+  const pi = p.data && DATA.test(p.data) ? absoluto(p.data, p.inicio) : absoluto(dia, p.inicio, ini);
+  if (!p.fim.trim()) return { pi, pf: null };
+  if (!HORA.test(p.fim)) return null;
+  const pf = p.dataFim && DATA.test(p.dataFim) ? absoluto(p.dataFim, p.fim) : absoluto(diaLocal(pi), p.fim, pi + SEG);
+  return { pi, pf };
+}
+
+const hms = (ms: number) => {
+  const d = new Date(ms);
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+};
+
+/**
+ * Fim de expediente / pausa que vira o dia (ex.: parou 08/12 16:11, voltou 09/12 09:25):
+ * a linha vira DUAS entradas — até a parada (com o motivo) e a volta no outro dia.
+ * A volta segue até a saída informada (se for depois dela) ou fica aberta (ainda na rua).
+ * Se a pessoa já tem outra linha depois dessa parada ("Continuar em outro dia"), a volta é dela.
+ */
+export function separarPorDia(r: RascunhoManual): LinhaManual[] {
+  const linhas: LinhaManual[] = [];
+  const inicios = r.colaboradores.map(c => ({ chave: chaveColaborador(c.nome), id: c.id, ini: intervaloColaborador(r, c)?.ini ?? null }));
+  for (const original of r.colaboradores) {
+    let c = original;
+    let volta = true;
+    for (let guarda = 0; guarda < 10; guarda++) {
+      const it = intervaloColaborador(r, c);
+      if (!it) break;
+      const dia = diaEntrada(r, c);
+      const corte = c.paradas
+        .map(p => ({ p, t: intervaloParada(dia, it.ini, p) }))
+        .filter((x): x is { p: ParadaManual; t: { pi: number; pf: number } } =>
+          !!x.t && x.t.pf !== null && x.t.pf > x.t.pi && x.t.pi >= it.ini && (it.fim === null || x.t.pi <= it.fim) &&
+          diaLocal(x.t.pi) !== diaLocal(x.t.pf))
+        .sort((a, b) => a.t.pi - b.t.pi)[0];
+      if (!corte) break;
+      const { pi, pf } = corte.t;
+      const datadas = (lista: ParadaManual[]) => lista.map(p => {
+        const t = intervaloParada(dia, it.ini, p);
+        return t ? { ...p, data: diaLocal(t.pi), ...(t.pf !== null ? { dataFim: diaLocal(t.pf) } : {}) } : p;
+      });
+      const antes = c.paradas.filter(p => p !== corte.p && (intervaloParada(dia, it.ini, p)?.pi ?? -Infinity) < pi);
+      const depois = c.paradas.filter(p => p !== corte.p && !antes.includes(p));
+      linhas.push({
+        c: { ...c, fim: hms(pi), dataFim: diaLocal(pi), paradas: datadas(antes) },
+        id: original.id,
+        motivoSaida: corte.p.motivo || 'Fim de expediente',
+      });
+      const chave = chaveColaborador(c.nome);
+      const outraLinhaDepois = inicios.some(o => o.id !== original.id && o.chave === chave && o.ini !== null && o.ini > pi);
+      if (outraLinhaDepois) { volta = false; break; }
+      const continuaAteFim = it.fim !== null && it.fim > pf;
+      c = {
+        ...c,
+        dataInicio: diaLocal(pf),
+        inicio: hms(pf),
+        fim: continuaAteFim ? c.fim : '',
+        dataFim: continuaAteFim ? diaLocal(it.fim!) : undefined,
+        paradas: datadas(depois),
+      };
+    }
+    if (volta) linhas.push({ c, id: original.id });
+  }
+  return linhas;
+}
+
 /** Soma de intervalos sem contar duas vezes o que se sobrepõe (tempo de rua com alguém trabalhando). */
 export function uniaoMs(intervalos: { ini: number; fim: number }[]): number {
   const ord = intervalos.filter(i => i.fim > i.ini).sort((a, b) => a.ini - b.ini);
@@ -191,7 +263,10 @@ export function montarLancamento(
   const naRua: { ini: number; fim: number }[] = [];
   let pausaAbertaMaisRecente: number | null = null;
 
-  for (const [i, c] of r.colaboradores.entries()) {
+  const linhas = separarPorDia(r);
+  const ordemOriginal = new Map(r.colaboradores.map((c, i) => [c.id, i]));
+  for (const { c, id: idOriginal, motivoSaida } of linhas) {
+    const i = ordemOriginal.get(idOriginal) ?? 0;
     const quem = c.nome.trim() || `Colaborador ${i + 1}`;
     if (c.nome.trim().length < 2) { erros.push(`${quem}: informe o nome.`); continue; }
     const dia = diaEntrada(r, c);
@@ -205,7 +280,10 @@ export function montarLancamento(
     if (ini > agora + MIN) { erros.push(`${quem}: a entrada (${diaBR(dia)} ${c.inicio}) ainda não aconteceu.`); continue; }
     let fim: number;
     if (aberto) {
-      if (agora - ini > MAX_JORNADA_MS) {
+      // Pausada (sem retorno ainda): a jornada vai até o início da pausa, não até agora.
+      const pausaAberta = c.paradas.map(p => intervaloParada(dia, ini, p)).find(t => t && t.pf === null);
+      const ateQuando = pausaAberta ? Math.min(agora, pausaAberta.pi) : agora;
+      if (ateQuando - ini > MAX_JORNADA_MS) {
         erros.push(`${quem}: entrou em ${quando(ini)} e está sem saída há mais de 16h — informe a saída desse dia ` +
           'e, se continuou hoje, use "Continuar em outro dia".');
         continue;
@@ -275,14 +353,15 @@ export function montarLancamento(
         data_hora_fim: null, status: 'ATIVO', motivo_parada: null });
       minutos += Math.max(0, agora - cursor) / MIN;
     } else if (!aberto && fim > cursor) {
+      // Saiu por fim de expediente e volta em outro dia: o trecho termina PAUSADO com o motivo (igual ao ao vivo).
       sessoes.push({ id: gerarId(), operador_nome: nome, data_hora_inicio: new Date(cursor).toISOString(),
-        data_hora_fim: new Date(fim).toISOString(), status: 'FINALIZADO', motivo_parada: null });
+        data_hora_fim: new Date(fim).toISOString(), status: motivoSaida ? 'PAUSADO' : 'FINALIZADO', motivo_parada: motivoSaida ?? null });
       minutos += (fim - cursor) / MIN;
     }
     if (aberta) pausaAbertaMaisRecente = Math.max(pausaAbertaMaisRecente ?? 0, aberta.ini);
     naRua.push({ ini, fim: aberta ? aberta.ini : fim });
     porColaborador.push({
-      id: c.id,
+      id: idOriginal,
       nome,
       minutos: Math.round(minutos),
       minutosParado: Math.round(paradas.reduce((t, p) => t + ((p.fim ?? agora) - p.ini) / MIN, 0)),
@@ -306,6 +385,23 @@ export function montarLancamento(
     if (lista.slice(0, -1).some(e => e.aberto)) {
       erros.push(`${lista[0].quem}: a entrada anterior está sem saída — informe a saída antes de continuar em outro dia.`);
     }
+  }
+
+  // Uma linha dividida (parou num dia, voltou no outro) aparece somada para o colaborador.
+  for (let k = 1; k < porColaborador.length; k++) {
+    const ant = porColaborador.findIndex(p => p.id === porColaborador[k].id);
+    if (ant === k) continue;
+    const a = porColaborador[ant];
+    const b = porColaborador[k];
+    porColaborador[ant] = {
+      ...b,
+      minutos: a.minutos + b.minutos,
+      minutosParado: a.minutosParado + b.minutosParado,
+      viraDia: true,
+      inicioIso: a.inicioIso,
+    };
+    porColaborador.splice(k, 1);
+    k--;
   }
 
   const totalMinutos = porColaborador.reduce((t, c) => t + c.minutos, 0);
