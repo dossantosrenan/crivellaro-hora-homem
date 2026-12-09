@@ -1,11 +1,16 @@
 /**
- * Monte & Umidade — registro de processos e pesagem para auditoria.
+ * Monte e Umidade — execuções com vários processos (caçambas).
  *
- *   GET    /api/operations/monte-umidade?mes=AAAA-MM&tipo=MONTE|UMIDADE → registros do mês (padrão: mês atual)
- *   POST   /api/operations/monte-umidade              → novo registro (qualquer perfil logado)
- *   PUT    /api/operations/monte-umidade/:id          → edita (Master: qualquer registro;
- *                                                       demais: só os que ele mesmo lançou)
- *   DELETE /api/operations/monte-umidade/:id          → exclui (somente Master)
+ * Uma EXECUÇÃO tem a equipe (nome + função), o horário (início, fim, almoço) e a
+ * lista de processos feitos nesse período (cliente, nº processo, caçamba, material,
+ * peso, rua e condição: molhado, seco ou úmido). Assim dá para saber quantas
+ * caçambas e processos houve por dia e quantas horas a equipe levou.
+ *
+ *   GET    /api/operations/monte-umidade/execucoes?mes=AAAA-MM&tipo=MONTE|UMIDADE
+ *   POST   /api/operations/monte-umidade/execucoes          → nova execução (qualquer perfil)
+ *   PUT    /api/operations/monte-umidade/execucoes/:id      → edita (Master: qualquer uma;
+ *                                                              demais: só as que lançaram)
+ *   DELETE /api/operations/monte-umidade/execucoes/:id      → exclui (somente Master)
  *
  * Fica dentro de /api/operations para que o apontador (perfil de campo) possa usar.
  * Toda criação/edição/exclusão fica registrada no AuditLog.
@@ -19,55 +24,53 @@ const router = Router();
 const seguro = (fn: (req: Request, res: Response) => Promise<void>) =>
   (req: Request, res: Response, next: NextFunction) => { fn(req, res).catch(next); };
 
-const ENTIDADE = 'MonteUmidade';
+const ENTIDADE = 'ExecucaoMonteUmidade';
 const iso = z.string().datetime();
-const nomeOpcional = z.string().trim().max(160).nullable().optional().transform(v => (v ? v : null));
-
 const TIPOS = ['MONTE', 'UMIDADE'] as const;
+const CONDICOES = ['MOLHADO', 'SECO', 'UMIDO'] as const;
+const espacos = (s: string) => s.replace(/\s+/g, ' ').trim();
 
-const registroSchema = z.object({
-  /** Processo: Monte ou Umidade (cada um tem a sua aba). */
-  tipo: z.enum(TIPOS).default('MONTE'),
-  cliente: z.string().trim().min(2, 'Informe o cliente.').max(160),
-  numeroProcesso: z.string().trim().min(1, 'Informe o nº do processo.').max(100),
-  cacamba: z.string().trim().min(1, 'Informe a caçamba.').max(100),
-  material: z.string().trim().min(1, 'Informe o material.').max(100),
+const processoSchema = z.object({
+  cliente: z.string().transform(espacos).pipe(z.string().min(2, 'Informe o cliente de cada processo.').max(160)),
+  numeroProcesso: z.string().transform(espacos).pipe(z.string().min(1, 'Informe o nº de cada processo.').max(100)),
+  cacamba: z.string().transform(espacos).pipe(z.string().min(1, 'Informe a caçamba de cada processo.').max(100)),
+  material: z.string().transform(espacos).pipe(z.string().min(1, 'Informe o material de cada processo.').max(100)),
   pesoKg: z.number().nonnegative().max(1_000_000),
-  rua: z.string().trim().max(40).default(''),
-  molhado: z.boolean(),
-  /** Um ou mais operadores (botão "Adicionar operador"). */
-  operadores: z.array(z.string().trim().max(160)).max(30).optional(),
-  // Formato antigo (2 campos fixos) — ainda aceito.
-  operador1: nomeOpcional,
-  operador2: nomeOpcional,
+  rua: z.string().transform(espacos).pipe(z.string().max(40)).default(''),
+  condicao: z.enum(CONDICOES).default('SECO'),
+});
+
+const execucaoSchema = z.object({
+  tipo: z.enum(TIPOS).default('MONTE'),
   inicio: iso,
   fim: iso.nullable().optional(),
   almocoMin: z.number().int().min(0).max(24 * 60).default(0),
+  operadores: z.array(z.string().max(200)).max(50).default([]),
   galpao: z.enum(['G1', 'G2', 'G3', 'G4']).nullable().optional(),
   observacao: z.string().trim().max(500).nullable().optional(),
+  processos: z.array(processoSchema).min(1, 'Adicione pelo menos um processo.').max(200),
 });
 
-type Registro = z.infer<typeof registroSchema>;
+type Execucao = z.infer<typeof execucaoSchema>;
 
-function validarHorarios(r: Registro): string | null {
-  const ini = new Date(r.inicio).getTime();
+function validarHorarios(e: Execucao): string | null {
+  const ini = new Date(e.inicio).getTime();
   const agora = Date.now() + 5 * 60_000;
   if (ini > agora) return 'Não é possível lançar horários no futuro.';
-  if (r.fim) {
-    const fim = new Date(r.fim).getTime();
+  if (e.fim) {
+    const fim = new Date(e.fim).getTime();
     if (!(fim > ini)) return 'O fim precisa ser depois do início.';
     if (fim > agora) return 'Não é possível lançar horários no futuro.';
-    if (r.almocoMin * 60_000 >= fim - ini) return 'O almoço não pode ser maior que o tempo do processo.';
+    if (e.almocoMin * 60_000 >= fim - ini) return 'O almoço não pode ser maior que o tempo da execução.';
   }
   return null;
 }
 
-/** Junta operadores (novo + antigo), sem vazios e sem repetir. */
-function listaOperadores(r: Registro): string[] {
+function listaOperadores(nomes: string[]): string[] {
   const vistos = new Set<string>();
   const lista: string[] = [];
-  for (const n of [...(r.operadores ?? []), r.operador1, r.operador2]) {
-    const nome = (n ?? '').replace(/\s+/g, ' ').trim();
+  for (const n of nomes) {
+    const nome = espacos(n);
     if (!nome || vistos.has(nome.toLowerCase())) continue;
     vistos.add(nome.toLowerCase());
     lista.push(nome);
@@ -75,24 +78,37 @@ function listaOperadores(r: Registro): string[] {
   return lista;
 }
 
-const dados = (r: Registro) => ({
-  tipo: r.tipo,
-  cliente: r.cliente,
-  numeroProcesso: r.numeroProcesso,
-  cacamba: r.cacamba,
-  material: r.material,
-  pesoKg: r.pesoKg,
-  rua: r.rua ?? '',
-  molhado: r.molhado,
-  operadores: listaOperadores(r),
-  operador1: listaOperadores(r)[0] ?? null,
-  operador2: listaOperadores(r)[1] ?? null,
-  inicio: new Date(r.inicio),
-  fim: r.fim ? new Date(r.fim) : null,
-  almocoMin: r.almocoMin ?? 0,
-  galpao: r.galpao ?? null,
-  observacao: r.observacao || null,
-});
+function dadosExecucao(e: Execucao) {
+  return {
+    tipo: e.tipo,
+    inicio: new Date(e.inicio),
+    fim: e.fim ? new Date(e.fim) : null,
+    almocoMin: e.almocoMin ?? 0,
+    operadores: listaOperadores(e.operadores),
+    galpao: e.galpao ?? null,
+    observacao: e.observacao || null,
+  };
+}
+
+/** Processos gravados com os dados da execução (colunas antigas preenchidas por compatibilidade). */
+function dadosProcessos(e: Execucao) {
+  const exec = dadosExecucao(e);
+  return e.processos.map((p, ordem) => ({
+    ...p,
+    cliente: p.cliente.toUpperCase(),
+    material: p.material.toUpperCase(),
+    molhado: p.condicao === 'MOLHADO',
+    ordem,
+    tipo: exec.tipo,
+    inicio: exec.inicio,
+    fim: exec.fim,
+    almocoMin: exec.almocoMin,
+    operadores: exec.operadores,
+    operador1: exec.operadores[0] ?? null,
+    operador2: exec.operadores[1] ?? null,
+    galpao: exec.galpao,
+  }));
+}
 
 function intervaloDoMes(mes?: unknown): { de: Date; ate: Date } {
   const m = typeof mes === 'string' && /^\d{4}-\d{2}$/.test(mes) ? mes : null;
@@ -103,55 +119,74 @@ function intervaloDoMes(mes?: unknown): { de: Date; ate: Date } {
   return { de: new Date(Date.UTC(ano, mesIdx, 1) - 86_400_000), ate: new Date(Date.UTC(ano, mesIdx + 1, 1) + 86_400_000) };
 }
 
-router.get('/', seguro(async (req, res) => {
+const comProcessos = { processos: { orderBy: { ordem: 'asc' as const } } };
+
+router.get('/execucoes', seguro(async (req, res) => {
   const { de, ate } = intervaloDoMes(req.query.mes);
-  const registros = await prisma.monteUmidade.findMany({
-    where: {
-      inicio: { gte: de, lt: ate },
-      ...(TIPOS.includes(req.query.tipo as (typeof TIPOS)[number]) ? { tipo: String(req.query.tipo) } : {}),
-    },
+  const tipo = TIPOS.includes(req.query.tipo as (typeof TIPOS)[number]) ? String(req.query.tipo) : undefined;
+  const execucoes = await prisma.execucaoMonteUmidade.findMany({
+    where: { inicio: { gte: de, lt: ate }, ...(tipo ? { tipo } : {}) },
     orderBy: [{ inicio: 'asc' }, { createdAt: 'asc' }],
-    take: 2000,
+    include: comProcessos,
+    take: 1000,
   });
-  res.json(registros);
+  res.json(execucoes);
 }));
 
-router.post('/', seguro(async (req, res) => {
-  const r = registroSchema.parse(req.body);
-  const erro = validarHorarios(r);
+router.post('/execucoes', seguro(async (req, res) => {
+  const e = execucaoSchema.parse(req.body);
+  const erro = validarHorarios(e);
   if (erro) { res.status(400).json({ error: erro }); return; }
   const autor = req.authUser?.usuario ?? 'SISTEMA';
-  const criado = await prisma.monteUmidade.create({ data: { ...dados(r), criadoPor: autor } });
-  await prisma.auditLog.create({ data: { entidade: ENTIDADE, entidadeId: criado.id, acao: 'CREATE', autor, payload: JSON.stringify(criado) } });
-  res.status(201).json(criado);
+  const criada = await prisma.execucaoMonteUmidade.create({
+    data: {
+      ...dadosExecucao(e),
+      criadoPor: autor,
+      processos: { create: dadosProcessos(e).map(p => ({ ...p, criadoPor: autor })) },
+    },
+    include: comProcessos,
+  });
+  await prisma.auditLog.create({ data: { entidade: ENTIDADE, entidadeId: criada.id, acao: 'CREATE', autor, payload: JSON.stringify(criada) } });
+  res.status(201).json(criada);
 }));
 
-router.put('/:id', seguro(async (req, res) => {
-  const atual = await prisma.monteUmidade.findUnique({ where: { id: String(req.params.id) } });
-  if (!atual) { res.status(404).json({ error: 'Registro não encontrado.' }); return; }
+router.put('/execucoes/:id', seguro(async (req, res) => {
+  const id = String(req.params.id);
+  const atual = await prisma.execucaoMonteUmidade.findUnique({ where: { id }, include: comProcessos });
+  if (!atual) { res.status(404).json({ error: 'Execução não encontrada.' }); return; }
   const autor = req.authUser?.usuario ?? 'SISTEMA';
-  const master = req.authUser?.perfil === 'Master';
-  if (!master && atual.criadoPor !== autor) {
-    res.status(403).json({ error: 'Só o Master pode editar registros lançados por outra pessoa.' }); return;
+  if (req.authUser?.perfil !== 'Master' && atual.criadoPor !== autor) {
+    res.status(403).json({ error: 'Só o Master pode editar execuções lançadas por outra pessoa.' }); return;
   }
-  const r = registroSchema.parse(req.body);
-  const erro = validarHorarios(r);
+  const e = execucaoSchema.parse(req.body);
+  const erro = validarHorarios(e);
   if (erro) { res.status(400).json({ error: erro }); return; }
-  const salvo = await prisma.monteUmidade.update({ where: { id: atual.id }, data: { ...dados(r), atualizadoPor: autor } });
+  const [, salva] = await prisma.$transaction([
+    prisma.monteUmidade.deleteMany({ where: { execucaoId: id } }),
+    prisma.execucaoMonteUmidade.update({
+      where: { id },
+      data: {
+        ...dadosExecucao(e),
+        atualizadoPor: autor,
+        processos: { create: dadosProcessos(e).map(p => ({ ...p, criadoPor: atual.criadoPor, atualizadoPor: autor })) },
+      },
+      include: comProcessos,
+    }),
+  ]);
   await prisma.auditLog.create({
-    data: { entidade: ENTIDADE, entidadeId: atual.id, acao: 'UPDATE', autor, payload: JSON.stringify({ antes: atual, depois: salvo }) },
+    data: { entidade: ENTIDADE, entidadeId: id, acao: 'UPDATE', autor, payload: JSON.stringify({ antes: atual, depois: salva }) },
   });
-  res.json(salvo);
+  res.json(salva);
 }));
 
-router.delete('/:id', seguro(async (req, res) => {
-  if (req.authUser?.perfil !== 'Master') { res.status(403).json({ error: 'Só o Master pode excluir registros.' }); return; }
-  const atual = await prisma.monteUmidade.findUnique({ where: { id: String(req.params.id) } });
-  if (!atual) { res.status(404).json({ error: 'Registro não encontrado.' }); return; }
-  const autor = req.authUser.usuario;
+router.delete('/execucoes/:id', seguro(async (req, res) => {
+  if (req.authUser?.perfil !== 'Master') { res.status(403).json({ error: 'Só o Master pode excluir execuções.' }); return; }
+  const id = String(req.params.id);
+  const atual = await prisma.execucaoMonteUmidade.findUnique({ where: { id }, include: comProcessos });
+  if (!atual) { res.status(404).json({ error: 'Execução não encontrada.' }); return; }
   await prisma.$transaction([
-    prisma.monteUmidade.delete({ where: { id: atual.id } }),
-    prisma.auditLog.create({ data: { entidade: ENTIDADE, entidadeId: atual.id, acao: 'DELETE', autor, payload: JSON.stringify(atual) } }),
+    prisma.execucaoMonteUmidade.delete({ where: { id } }),
+    prisma.auditLog.create({ data: { entidade: ENTIDADE, entidadeId: id, acao: 'DELETE', autor: req.authUser.usuario, payload: JSON.stringify(atual) } }),
   ]);
   res.status(204).end();
 }));

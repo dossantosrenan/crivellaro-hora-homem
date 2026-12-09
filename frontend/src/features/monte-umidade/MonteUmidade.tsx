@@ -1,80 +1,99 @@
 /**
  * <MonteUmidade tipo="MONTE" | "UMIDADE" /> — abas "Monte" e "Umidade" do Iniciar Processo
- * (o mesmo formulário para os dois; cada um tem os seus registros).
+ * (o mesmo formulário para os dois; cada um tem as suas execuções).
  *
- * Registro de processos e pesagem para auditoria (mesmas colunas da planilha
- * "Separação Auditoria"): cliente, processo, caçamba, material, peso, rua,
- * molhado, operadores, início, fim e almoço. Calcula tempo líquido, hora-homem
- * e kg/HH, e mostra o resumo do mês por cliente e por material.
+ * Uma EXECUÇÃO tem a equipe (nome + função), o horário (início, fim, almoço) e
+ * VÁRIOS processos (caçambas) feitos nesse período. A tela mostra, por dia,
+ * quantas caçambas e processos houve e quantas horas a equipe levou.
  *
- * Gravado no servidor (/api/operations/monte-umidade). O Master edita e exclui
- * qualquer registro; os demais editam só o que eles mesmos lançaram.
+ * Cliente, material e nome do colaborador aceitam texto livre; cliente e material
+ * novos são cadastrados automaticamente ao lançar (aparecem para todos depois).
+ * O Master edita e exclui qualquer execução; os demais editam só as que lançaram.
  */
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import * as XLSX from 'xlsx';
-import { Droplets, Download, Mountain, Loader2, Pencil, RefreshCw, Save, Scale, Trash2, UserPlus, X } from 'lucide-react';
+import {
+  CalendarDays, ChevronDown, ChevronRight, Copy, Download, Droplets, Loader2, Mountain, PackagePlus, Pencil, RefreshCw, Save, Scale,
+  Trash2, UserPlus, X,
+} from 'lucide-react';
 import { api } from '../../api/client';
-import { useTodosClientes } from '../clientes/useClientesCadastrados';
-import { MATERIAIS_MONTE } from './materiaisMonte';
+import { normalizarNomeCliente } from '../clientes/clientes';
+import { recarregarClientes, useTodosClientes } from '../clientes/useClientesCadastrados';
 import { LISTA_COLABORADORES_ID } from '../colaboradores/ColaboradoresSugestoes';
-import { GALPOES } from '../funcoes/funcoesOperacionais';
+import { FUNCAO_PADRAO, FUNCOES_OPERACIONAIS, GALPOES, funcaoDoNome, rotuloComFuncao } from '../funcoes/funcoesOperacionais';
+import { FuncaoSelect } from '../funcoes/FuncaoSelect';
 import { RUAS_PRODUCAO } from '../ruas/ruas';
 import {
-  RegistroMonteUmidade, horaHomem, kgPorHH, mesLocal, minutosLiquidos, operadoresDe, qtdOperadores, resumirPor, totais,
+  CONDICOES, Condicao, ExecucaoMU, ProcessoMU, TipoMonteUmidade, diaLocal, horaHomem, kgPorHH, mesLocal, minutosLiquidos, pesoExecucao,
+  qtdCacambas, qtdPessoas, resumirPor, resumoPorDia, rotuloCondicao, totais,
 } from './monteUmidadeEngine';
+import { normalizarMaterial, recarregarMateriais, useTodosMateriais } from './useMateriais';
 
-const API = '/operations/monte-umidade';
-export type TipoMonteUmidade = 'MONTE' | 'UMIDADE';
+const API = '/operations/monte-umidade/execucoes';
+const API_CADASTROS = '/operations/cadastros-rapidos';
 const TITULO: Record<TipoMonteUmidade, string> = { MONTE: 'Monte', UMIDADE: 'Umidade' };
 
 const campo = 'w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-2 text-xs text-white outline-none focus:border-cyan-400';
 const rotulo = 'mb-1 block text-[10px] font-bold uppercase tracking-wide text-slate-400';
 
 const p2 = (n: number) => String(n).padStart(2, '0');
-const hojeISO = () => { const d = new Date(); return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`; };
+const hojeISO = () => diaLocal(new Date().toISOString());
 const mesAtual = () => hojeISO().slice(0, 7);
 const agoraHMS = () => new Date().toTimeString().slice(0, 8);
-const diaLocal = (iso: string) => { const d = new Date(iso); return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`; };
 const horaLocal = (iso: string) => new Date(iso).toTimeString().slice(0, 8);
 const diaBR = (iso: string) => new Date(iso).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
+const diaSemana = (dia: string) => new Date(`${dia}T12:00:00`).toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' });
 const horaBR = (iso: string) => new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 const kg = (n: number) => n.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
 const hm = (min: number) => `${Math.floor(min / 60)}h ${p2(Math.round(min % 60))}m`;
+const num = (n: number, casas = 1) => n.toLocaleString('pt-BR', { maximumFractionDigits: casas });
 const pct = (n: number) => `${(n * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%`;
 const comSegundos = (h: string) => (h.length === 5 ? `${h}:00` : h);
 
+interface PessoaForm { nome: string; funcao: string; }
+interface ProcessoForm { cliente: string; numeroProcesso: string; cacamba: string; material: string; pesoKg: string; rua: string; condicao: Condicao; }
 interface Formulario {
   tipo: TipoMonteUmidade;
-  cliente: string; numeroProcesso: string; cacamba: string; material: string; pesoKg: string; rua: string; molhado: boolean;
-  operadores: string[]; dataInicio: string; horaInicio: string; dataFim: string; horaFim: string;
-  almocoMin: string; galpao: string; observacao: string;
+  equipe: PessoaForm[];
+  dataInicio: string; horaInicio: string; dataFim: string; horaFim: string; almocoMin: string;
+  galpao: string; observacao: string;
+  processos: ProcessoForm[];
 }
 
+const processoVazio = (): ProcessoForm => ({ cliente: '', numeroProcesso: '', cacamba: '', material: 'PAPELÃO', pesoKg: '', rua: '', condicao: 'SECO' });
+const pessoaVazia = (): PessoaForm => ({ nome: '', funcao: FUNCAO_PADRAO });
+
 const vazio = (tipo: TipoMonteUmidade, galpao?: string): Formulario => ({
-  tipo,
-  cliente: '', numeroProcesso: '', cacamba: '', material: 'PAPELÃO', pesoKg: '', rua: '', molhado: false,
-  operadores: [''], dataInicio: hojeISO(), horaInicio: agoraHMS(), dataFim: '', horaFim: '',
-  almocoMin: '0', galpao: galpao && (GALPOES as readonly string[]).includes(galpao) ? galpao : '', observacao: '',
+  tipo, equipe: [pessoaVazia()],
+  dataInicio: hojeISO(), horaInicio: agoraHMS(), dataFim: '', horaFim: '', almocoMin: '0',
+  galpao: galpao && (GALPOES as readonly string[]).includes(galpao) ? galpao : '', observacao: '',
+  processos: [processoVazio()],
 });
 
-function paraFormulario(r: RegistroMonteUmidade): Formulario {
+/** "João (Tratorista)" → { nome: "João", funcao: "Tratorista" }. */
+function pessoaDoRotulo(r: string): PessoaForm {
+  const funcao = funcaoDoNome(r);
+  const nome = funcao === FUNCAO_PADRAO ? r : r.replace(/\s*\([^)]*\)\s*$/, '');
+  return { nome, funcao };
+}
+
+function paraFormulario(e: ExecucaoMU): Formulario {
   return {
-    tipo: r.tipo === 'UMIDADE' ? 'UMIDADE' : 'MONTE',
-    cliente: r.cliente, numeroProcesso: r.numeroProcesso, cacamba: r.cacamba, material: r.material, pesoKg: String(r.pesoKg),
-    rua: r.rua, molhado: r.molhado, operadores: operadoresDe(r).length ? operadoresDe(r) : [''],
-    dataInicio: diaLocal(r.inicio), horaInicio: horaLocal(r.inicio),
-    dataFim: r.fim ? diaLocal(r.fim) : '', horaFim: r.fim ? horaLocal(r.fim) : '',
-    almocoMin: String(r.almocoMin ?? 0), galpao: r.galpao ?? '', observacao: r.observacao ?? '',
+    tipo: e.tipo === 'UMIDADE' ? 'UMIDADE' : 'MONTE',
+    equipe: e.operadores.length ? e.operadores.map(pessoaDoRotulo) : [pessoaVazia()],
+    dataInicio: diaLocal(e.inicio), horaInicio: horaLocal(e.inicio),
+    dataFim: e.fim ? diaLocal(e.fim) : '', horaFim: e.fim ? horaLocal(e.fim) : '',
+    almocoMin: String(e.almocoMin ?? 0), galpao: e.galpao ?? '', observacao: e.observacao ?? '',
+    processos: e.processos.length ? e.processos.map(p => ({
+      cliente: p.cliente, numeroProcesso: p.numeroProcesso, cacamba: p.cacamba, material: p.material,
+      pesoKg: String(p.pesoKg), rua: p.rua ?? '', condicao: (p.condicao as Condicao) ?? 'SECO',
+    })) : [processoVazio()],
   };
 }
 
-function montarCorpo(f: Formulario): { corpo?: Record<string, unknown>; erro?: string } {
-  if (f.cliente.trim().length < 2) return { erro: 'Informe o cliente.' };
-  if (!f.numeroProcesso.trim()) return { erro: 'Informe o nº do processo.' };
-  if (!f.cacamba.trim()) return { erro: 'Informe a caçamba.' };
-  if (!f.material.trim()) return { erro: 'Informe o material.' };
-  const peso = Number(f.pesoKg.replace(',', '.'));
-  if (!Number.isFinite(peso) || peso < 0) return { erro: 'Peso inválido.' };
+const processoPreenchido = (p: ProcessoForm) => !!(p.cliente.trim() || p.numeroProcesso.trim() || p.cacamba.trim() || p.pesoKg.trim());
+
+function montarCorpo(f: Formulario): { corpo?: Record<string, unknown> & { processos: ProcessoMU[] }; erro?: string } {
   if (!f.dataInicio || !f.horaInicio) return { erro: 'Informe a data e a hora de início.' };
   const inicio = new Date(`${f.dataInicio}T${comSegundos(f.horaInicio)}`);
   if (Number.isNaN(inicio.getTime())) return { erro: 'Data/hora de início inválida.' };
@@ -86,13 +105,29 @@ function montarCorpo(f: Formulario): { corpo?: Record<string, unknown>; erro?: s
   }
   const almoco = Math.round(Number(f.almocoMin || 0));
   if (!Number.isFinite(almoco) || almoco < 0) return { erro: 'Almoço inválido (em minutos).' };
+  const operadores = f.equipe.filter(p => p.nome.trim()).map(p => rotuloComFuncao(p.nome.replace(/\s+/g, ' ').trim(), p.funcao));
+  if (!operadores.length) return { erro: 'Informe pelo menos um colaborador na equipe.' };
+
+  const linhas = f.processos.filter(processoPreenchido);
+  if (!linhas.length) return { erro: 'Adicione pelo menos um processo (caçamba).' };
+  const processos: ProcessoMU[] = [];
+  for (const [i, p] of linhas.entries()) {
+    const n = `Processo ${i + 1}`;
+    if (p.cliente.trim().length < 2) return { erro: `${n}: informe o cliente.` };
+    if (!p.numeroProcesso.trim()) return { erro: `${n}: informe o nº do processo.` };
+    if (!p.cacamba.trim()) return { erro: `${n}: informe a caçamba.` };
+    if (!p.material.trim()) return { erro: `${n}: informe o material.` };
+    const peso = Number(p.pesoKg.replace(/\./g, '').replace(',', '.') || 0);
+    if (!Number.isFinite(peso) || peso < 0) return { erro: `${n}: peso inválido.` };
+    processos.push({
+      cliente: normalizarNomeCliente(p.cliente), numeroProcesso: p.numeroProcesso.trim(), cacamba: p.cacamba.trim(),
+      material: normalizarMaterial(p.material), pesoKg: peso, rua: p.rua.trim(), condicao: p.condicao,
+    });
+  }
   return {
     corpo: {
-      tipo: f.tipo, cliente: f.cliente.trim().toUpperCase(), numeroProcesso: f.numeroProcesso.trim(), cacamba: f.cacamba.trim(),
-      material: f.material.trim().toUpperCase(), pesoKg: peso, rua: f.rua.trim(), molhado: f.molhado,
-      operadores: f.operadores.map(n => n.replace(/\s+/g, ' ').trim()).filter(Boolean),
-      inicio: inicio.toISOString(), fim: fim ? fim.toISOString() : null, almocoMin: almoco,
-      galpao: f.galpao || null, observacao: f.observacao.trim() || null,
+      tipo: f.tipo, inicio: inicio.toISOString(), fim: fim ? fim.toISOString() : null, almocoMin: almoco,
+      operadores, galpao: f.galpao || null, observacao: f.observacao.trim() || null, processos,
     },
   };
 }
@@ -100,15 +135,17 @@ function montarCorpo(f: Formulario): { corpo?: Record<string, unknown>; erro?: s
 interface Props { tipo: TipoMonteUmidade; usuario: string; perfil: string; galpaoPadrao?: string; }
 
 export const MonteUmidade: React.FC<Props> = ({ tipo, usuario, perfil, galpaoPadrao }) => {
+  const master = perfil === 'Master';
   const titulo = TITULO[tipo];
+  const Icone = tipo === 'MONTE' ? Mountain : Droplets;
   const LISTA_CLIENTES = `${tipo}-clientes`;
   const LISTA_MATERIAIS = `${tipo}-materiais`;
   const LISTA_RUAS = `${tipo}-ruas`;
-  const Icone = tipo === 'MONTE' ? Mountain : Droplets;
-  const master = perfil === 'Master';
   const clientes = useTodosClientes();
+  const materiais = useTodosMateriais();
+
   const [mes, setMes] = useState(mesAtual);
-  const [registros, setRegistros] = useState<RegistroMonteUmidade[]>([]);
+  const [execucoes, setExecucoes] = useState<ExecucaoMU[]>([]);
   const [carregando, setCarregando] = useState(true);
   const [erroLista, setErroLista] = useState<string | null>(null);
   const [form, setForm] = useState<Formulario>(() => vazio(tipo, galpaoPadrao));
@@ -116,15 +153,16 @@ export const MonteUmidade: React.FC<Props> = ({ tipo, usuario, perfil, galpaoPad
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
+  const [abertas, setAbertas] = useState<Set<string>>(new Set());
 
   const carregar = useCallback(async () => {
     setCarregando(true);
     try {
-      const lista = await api.get<RegistroMonteUmidade[]>(`${API}?mes=${mes}&tipo=${tipo}`);
-      setRegistros(lista.filter(r => mesLocal(r.inicio) === mes));
+      const lista = await api.get<ExecucaoMU[]>(`${API}?mes=${mes}&tipo=${tipo}`);
+      setExecucoes(lista.filter(e => mesLocal(e.inicio) === mes));
       setErroLista(null);
     } catch (e) {
-      setErroLista(e instanceof Error ? e.message : 'Não foi possível carregar os registros.');
+      setErroLista(e instanceof Error ? e.message : 'Não foi possível carregar as execuções.');
     } finally {
       setCarregando(false);
     }
@@ -133,22 +171,37 @@ export const MonteUmidade: React.FC<Props> = ({ tipo, usuario, perfil, galpaoPad
   useEffect(() => { carregar(); }, [carregar]);
 
   const set = <K extends keyof Formulario>(k: K, v: Formulario[K]) => setForm(f => ({ ...f, [k]: v }));
-  const podeEditar = (r: RegistroMonteUmidade) => master || r.criadoPor === usuario;
+  const setPessoa = (i: number, p: Partial<PessoaForm>) => setForm(f => ({ ...f, equipe: f.equipe.map((x, j) => (j === i ? { ...x, ...p } : x)) }));
+  const setProcesso = (i: number, p: Partial<ProcessoForm>) => setForm(f => ({ ...f, processos: f.processos.map((x, j) => (j === i ? { ...x, ...p } : x)) }));
+  const podeEditar = (e: ExecucaoMU) => master || e.criadoPor === usuario;
 
   const cancelar = () => { setEditando(null); setForm(vazio(tipo, galpaoPadrao)); setErro(null); };
 
-  const salvar = async (e: React.FormEvent) => {
-    e.preventDefault();
+  /** Cliente e material digitados que não estão na lista entram no cadastro (para todos). */
+  const cadastrarNovos = (processos: ProcessoMU[]) => {
+    const conhecidosC = new Set(clientes.map(normalizarNomeCliente));
+    const conhecidosM = new Set(materiais.map(normalizarMaterial));
+    const novosC = [...new Set(processos.map(p => p.cliente).filter(c => !conhecidosC.has(normalizarNomeCliente(c))))];
+    const novosM = [...new Set(processos.map(p => p.material).filter(m => !conhecidosM.has(normalizarMaterial(m))))];
+    Promise.all(novosC.map(nome => api.post(`${API_CADASTROS}/clientes`, { nome }).catch(() => undefined)))
+      .then(() => novosC.length && recarregarClientes());
+    Promise.all(novosM.map(nome => api.post(`${API_CADASTROS}/materiais`, { nome }).catch(() => undefined)))
+      .then(() => novosM.length && recarregarMateriais());
+  };
+
+  const salvar = async (ev: React.FormEvent) => {
+    ev.preventDefault();
     const { corpo, erro: erroForm } = montarCorpo(form);
     if (!corpo) { setErro(erroForm ?? 'Confira os dados.'); return; }
     setSalvando(true); setErro(null);
     try {
       if (editando) await api.put(`${API}/${editando}`, corpo);
       else await api.post(API, corpo);
+      cadastrarNovos(corpo.processos);
       setAviso(editando
-        ? (corpo.tipo !== tipo ? `Registro movido para ${TITULO[corpo.tipo as TipoMonteUmidade]}.` : 'Registro atualizado.')
-        : 'Registro lançado.');
-      window.setTimeout(() => setAviso(null), 4000);
+        ? (corpo.tipo !== tipo ? `Execução movida para ${TITULO[corpo.tipo as TipoMonteUmidade]}.` : 'Execução atualizada.')
+        : `Execução lançada com ${corpo.processos.length} processo(s).`);
+      window.setTimeout(() => setAviso(null), 5000);
       cancelar();
       await carregar();
     } catch (err) {
@@ -158,80 +211,96 @@ export const MonteUmidade: React.FC<Props> = ({ tipo, usuario, perfil, galpaoPad
     }
   };
 
-  const editar = (r: RegistroMonteUmidade) => {
-    setEditando(r.id); setForm(paraFormulario(r)); setErro(null);
+  const editar = (e: ExecucaoMU) => {
+    setEditando(e.id); setForm(paraFormulario(e)); setErro(null);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const excluir = async (r: RegistroMonteUmidade) => {
-    if (!window.confirm(`Excluir o registro do processo ${r.numeroProcesso} (${r.cliente})?`)) return;
+  const excluir = async (e: ExecucaoMU) => {
+    if (!window.confirm(`Excluir a execução de ${diaBR(e.inicio)} ${horaBR(e.inicio)} com ${e.processos.length} processo(s)?`)) return;
     try {
-      await api.del(`${API}/${r.id}`);
-      if (editando === r.id) cancelar();
+      await api.del(`${API}/${e.id}`);
+      if (editando === e.id) cancelar();
       await carregar();
     } catch (err) {
       setErroLista(err instanceof Error ? err.message : 'Não foi possível excluir.');
     }
   };
 
-  const t = useMemo(() => totais(registros), [registros]);
-  const porCliente = useMemo(() => resumirPor(registros, 'cliente'), [registros]);
-  const porMaterial = useMemo(() => resumirPor(registros, 'material'), [registros]);
+  const alternar = (id: string) => setAbertas(s => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+
+  const t = useMemo(() => totais(execucoes), [execucoes]);
+  const dias = useMemo(() => resumoPorDia(execucoes), [execucoes]);
+  const porCliente = useMemo(() => resumirPor(execucoes, 'cliente'), [execucoes]);
+  const porMaterial = useMemo(() => resumirPor(execucoes, 'material'), [execucoes]);
+  const porCondicao = useMemo(() => resumirPor(execucoes, 'condicao'), [execucoes]);
+
+  const preenchidos = form.processos.filter(processoPreenchido);
+  const pesoForm = preenchidos.reduce((s, p) => s + (Number(p.pesoKg.replace(/\./g, '').replace(',', '.')) || 0), 0);
 
   const exportar = () => {
-    const linhas = registros.map(r => {
-      const min = minutosLiquidos(r);
-      const hh = horaHomem(r);
-      const prod = kgPorHH(r);
+    const linhasExec = execucoes.map(e => {
+      const min = minutosLiquidos(e); const hh = horaHomem(e); const prod = kgPorHH(e);
       return {
-        'Cliente': r.cliente, 'Processo': r.numeroProcesso, 'Caçamba': r.cacamba, 'Material': r.material, 'Peso (kg)': r.pesoKg,
-        'Rua': r.rua, 'Molhado': r.molhado ? 'Sim' : 'Não', 'Operadores': operadoresDe(r).join(' / '), 'Qtd. operadores': qtdOperadores(r),
-        'Data início': diaBR(r.inicio), 'Hora início': horaBR(r.inicio), 'Data fim': r.fim ? diaBR(r.fim) : '',
-        'Hora fim': r.fim ? horaBR(r.fim) : '', 'Almoço (min)': r.almocoMin, 'Tempo líquido (h)': min === null ? '' : +(min / 60).toFixed(2),
-        'Hora-homem': hh === null ? '' : +hh.toFixed(2), 'kg/HH': prod === null ? '' : +prod.toFixed(1), 'Galpão': r.galpao ?? '',
-        'Observação': r.observacao ?? '', 'Lançado por': r.criadoPor,
+        'Data': diaBR(e.inicio), 'Início': horaBR(e.inicio), 'Fim': e.fim ? `${diaBR(e.fim)} ${horaBR(e.fim)}` : 'em aberto',
+        'Almoço (min)': e.almocoMin, 'Equipe': e.operadores.join(' / '), 'Pessoas': qtdPessoas(e), 'Processos': e.processos.length,
+        'Caçambas': qtdCacambas(e.processos), 'Peso (kg)': pesoExecucao(e), 'Tempo líquido (h)': min === null ? '' : +(min / 60).toFixed(2),
+        'Hora-homem': hh === null ? '' : +hh.toFixed(2), 'kg/HH': prod === null ? '' : +prod.toFixed(1), 'Galpão': e.galpao ?? '',
+        'Observação': e.observacao ?? '', 'Lançado por': e.criadoPor,
       };
     });
+    const linhasProc = execucoes.flatMap(e => e.processos.map(p => ({
+      'Data': diaBR(e.inicio), 'Início da execução': horaBR(e.inicio), 'Cliente': p.cliente, 'Processo': p.numeroProcesso, 'Caçamba': p.cacamba,
+      'Material': p.material, 'Peso (kg)': p.pesoKg, 'Rua': p.rua, 'Condição': rotuloCondicao(p.condicao), 'Equipe': e.operadores.join(' / '),
+    })));
+    const linhasDia = dias.map(d => ({
+      'Dia': diaSemana(d.dia), 'Execuções': d.execucoes, 'Processos': d.processos, 'Caçambas': d.cacambas, 'Peso (kg)': d.pesoKg,
+      'Horas': +(d.minutos / 60).toFixed(2), 'Hora-homem': +d.hh.toFixed(2), 'kg/HH': d.kgPorHH === null ? '' : +d.kgPorHH.toFixed(1),
+    }));
     const resumo = (lista: typeof porCliente, nome: string) => [
       ...lista.map(l => ({ [nome]: l.chave, 'Qtd. processos': l.qtd, 'Peso total (kg)': l.pesoKg, '% do peso': +(l.pct * 100).toFixed(1) })),
-      { [nome]: 'TOTAL', 'Qtd. processos': t.registros, 'Peso total (kg)': t.pesoKg, '% do peso': t.pesoKg > 0 ? 100 : 0 },
+      { [nome]: 'TOTAL', 'Qtd. processos': t.processos, 'Peso total (kg)': t.pesoKg, '% do peso': t.pesoKg > 0 ? 100 : 0 },
     ];
     const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(linhas), 'Separação Auditoria');
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(resumo(porCliente, 'Cliente')), 'Resumo por Cliente');
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(resumo(porMaterial, 'Material')), 'Resumo por Material');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(linhasDia), 'Resumo por dia');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(linhasExec), 'Execuções');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(linhasProc), 'Processos');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(resumo(porCliente, 'Cliente')), 'Resumo por cliente');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(resumo(porMaterial, 'Material')), 'Resumo por material');
     XLSX.writeFile(wb, `${titulo}_${mes}.xlsx`);
   };
 
   const cartoes = [
-    { titulo: 'Processos', valor: String(t.registros), detalhe: t.emAberto ? `${t.emAberto} sem hora de fim` : 'todos com fim' },
+    { titulo: 'Execuções', valor: String(t.execucoes), detalhe: t.emAberto ? `${t.emAberto} em aberto` : 'todas com fim' },
+    { titulo: 'Processos', valor: String(t.processos), detalhe: 'no mês' },
+    { titulo: 'Caçambas', valor: String(t.cacambas), detalhe: 'diferentes por dia' },
     { titulo: 'Peso total', valor: `${kg(t.pesoKg)} kg`, detalhe: 'soma do mês' },
-    { titulo: 'Molhados', valor: String(t.molhados), detalhe: `${kg(t.pesoMolhadoKg)} kg` },
-    { titulo: 'Hora-homem', valor: t.hh.toLocaleString('pt-BR', { maximumFractionDigits: 1 }), detalhe: 'horas × operadores' },
-    { titulo: 'Produtividade', valor: t.kgPorHH === null ? '—' : `${kg(t.kgPorHH)} kg/HH`, detalhe: 'peso ÷ hora-homem' },
+    { titulo: 'Horas', valor: hm(t.minutos), detalhe: 'tempo líquido' },
+    { titulo: 'Hora-homem', valor: num(t.hh), detalhe: t.kgPorHH === null ? 'horas × equipe' : `${kg(t.kgPorHH)} kg/HH` },
   ];
+
+  const th = 'px-2 py-2 font-bold';
+  const td = 'px-2 py-1.5';
 
   return (
     <section className="rounded-2xl border border-cyan-500/30 bg-slate-950/90 p-4 text-white shadow-xl sm:p-5 space-y-5">
       <datalist id={LISTA_CLIENTES}>{clientes.map(c => <option key={c} value={c} />)}</datalist>
-      <datalist id={LISTA_MATERIAIS}>{MATERIAIS_MONTE.map(m => <option key={m} value={m} />)}</datalist>
+      <datalist id={LISTA_MATERIAIS}>{materiais.map(m => <option key={m} value={m} />)}</datalist>
       <datalist id={LISTA_RUAS}>{RUAS_PRODUCAO.map(r => <option key={r} value={r} />)}</datalist>
 
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div>
-          <h2 className="flex items-center gap-2 text-base font-black">
-            <Icone className="h-5 w-5 text-cyan-400" /> {titulo}
-          </h2>
-          <p className="text-xs text-slate-400">
-            {titulo}: registro de processos e pesagem para auditoria. Informe os dados da caçamba, se o material está molhado,
-            os operadores e os horários. O tempo líquido desconta o almoço; a hora-homem é o tempo líquido vezes o número de operadores.
-          </p>
-        </div>
+      <div>
+        <h2 className="flex items-center gap-2 text-base font-black">
+          <Icone className="h-5 w-5 text-cyan-400" /> {titulo}
+        </h2>
+        <p className="text-xs text-slate-400">
+          Lance uma execução por equipe: quem trabalhou, o horário e todos os processos (caçambas) feitos nesse período.
+          O tempo líquido desconta o almoço; a hora-homem é o tempo líquido vezes o número de pessoas da equipe.
+        </p>
       </div>
 
-      <form onSubmit={salvar} className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 space-y-4">
+      <form onSubmit={salvar} className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 space-y-5">
         <div className="flex items-center justify-between">
-          <h3 className="text-sm font-black text-cyan-200">{editando ? 'Editar registro' : 'Novo registro'}</h3>
+          <h3 className="text-sm font-black text-cyan-200">{editando ? 'Editar execução' : 'Nova execução'}</h3>
           {editando && (
             <button type="button" onClick={cancelar} className="inline-flex items-center gap-1 rounded-lg border border-slate-700 px-2.5 py-1 text-[11px] font-bold text-slate-300 hover:bg-slate-800">
               <X className="h-3.5 w-3.5" /> Cancelar edição
@@ -239,122 +308,172 @@ export const MonteUmidade: React.FC<Props> = ({ tipo, usuario, perfil, galpaoPad
           )}
         </div>
 
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-          {editando && (
-            <div className="col-span-2 md:col-span-4">
-              <label className={rotulo}>Processo (mude para mover o registro de aba)</label>
-              <div className="grid grid-cols-2 gap-1 md:w-1/2">
-                {(['MONTE', 'UMIDADE'] as TipoMonteUmidade[]).map(t => (
-                  <button key={t} type="button" onClick={() => set('tipo', t)}
-                    className={`rounded-lg border px-2 py-2 text-xs font-bold ${form.tipo === t
-                      ? 'border-cyan-400 bg-cyan-500/20 text-cyan-200' : 'border-slate-700 bg-slate-950 text-slate-400'}`}>
-                    {TITULO[t]}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-          <div className="col-span-2">
-            <label className={rotulo}>Cliente</label>
-            <input list={LISTA_CLIENTES} value={form.cliente} onChange={e => set('cliente', e.target.value)} placeholder="Ex: UNILEVER VINHEDO" className={campo} />
-          </div>
+        {editando && (
           <div>
-            <label className={rotulo}>Nº processo</label>
-            <input value={form.numeroProcesso} onChange={e => set('numeroProcesso', e.target.value)} inputMode="numeric" placeholder="Ex: 215669" className={campo} />
-          </div>
-          <div>
-            <label className={rotulo}>Caçamba</label>
-            <input value={form.cacamba} onChange={e => set('cacamba', e.target.value)} placeholder="Ex: 023" className={campo} />
-          </div>
-          <div>
-            <label className={rotulo}>Material</label>
-            <input list={LISTA_MATERIAIS} value={form.material} onChange={e => set('material', e.target.value)} className={campo} />
-          </div>
-          <div>
-            <label className={rotulo}>Peso (kg)</label>
-            <input value={form.pesoKg} onChange={e => set('pesoKg', e.target.value)} inputMode="decimal" placeholder="Ex: 4250" className={campo} />
-          </div>
-          <div>
-            <label className={rotulo}>Rua</label>
-            <input list={LISTA_RUAS} value={form.rua} onChange={e => set('rua', e.target.value)} placeholder="Ex: 2.02/01" className={campo} />
-          </div>
-          <div>
-            <label className={rotulo}>Molhado</label>
-            <div className="grid grid-cols-2 gap-1">
-              {[false, true].map(v => (
-                <button key={String(v)} type="button" onClick={() => set('molhado', v)}
-                  className={`rounded-lg border px-2 py-2 text-xs font-bold ${form.molhado === v
-                    ? (v ? 'border-cyan-400 bg-cyan-500/20 text-cyan-200' : 'border-emerald-400 bg-emerald-500/15 text-emerald-200')
-                    : 'border-slate-700 bg-slate-950 text-slate-400'}`}>
-                  {v ? 'Sim' : 'Não'}
+            <label className={rotulo}>Processo (mude para mover a execução de aba)</label>
+            <div className="grid grid-cols-2 gap-1 md:w-1/2">
+              {(['MONTE', 'UMIDADE'] as TipoMonteUmidade[]).map(x => (
+                <button key={x} type="button" onClick={() => set('tipo', x)}
+                  className={`rounded-lg border px-2 py-2 text-xs font-bold ${form.tipo === x
+                    ? 'border-cyan-400 bg-cyan-500/20 text-cyan-200' : 'border-slate-700 bg-slate-950 text-slate-400'}`}>
+                  {TITULO[x]}
                 </button>
               ))}
             </div>
           </div>
-          <div className="col-span-2 md:col-span-4">
-            <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
-              <label className={`${rotulo} mb-0`}>Operadores ({form.operadores.filter(n => n.trim()).length})</label>
-              <button type="button" onClick={() => set('operadores', [...form.operadores, ''])}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold hover:bg-emerald-500">
-                <UserPlus className="h-4 w-4" /> Adicionar operador
-              </button>
-            </div>
-            <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
-              {form.operadores.map((nome, i) => (
-                <div key={i} className="flex gap-1">
-                  <input list={LISTA_COLABORADORES_ID} value={nome}
-                    onChange={e => set('operadores', form.operadores.map((n, j) => (j === i ? e.target.value : n)))}
-                    placeholder={i === 0 ? 'Nome do operador (busque ou digite)' : `Operador ${i + 1}`} className={campo} />
-                  {form.operadores.length > 1 && (
-                    <button type="button" title="Remover operador"
-                      onClick={() => set('operadores', form.operadores.filter((_, j) => j !== i))}
-                      className="shrink-0 rounded-lg border border-slate-700 px-2 text-slate-400 hover:border-rose-400 hover:text-rose-300">
-                      <X className="h-3.5 w-3.5" />
-                    </button>
-                  )}
-                </div>
-              ))}
-            </div>
+        )}
+
+        {/* 1. Equipe */}
+        <div>
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <h4 className="text-[11px] font-black uppercase tracking-wide text-cyan-300">
+              1. Equipe ({form.equipe.filter(p => p.nome.trim()).length})
+            </h4>
+            <button type="button" onClick={() => set('equipe', [...form.equipe, pessoaVazia()])}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold hover:bg-emerald-500">
+              <UserPlus className="h-4 w-4" /> Adicionar colaborador
+            </button>
           </div>
-          <div>
-            <label className={rotulo}>Data de início</label>
-            <input type="date" value={form.dataInicio} onChange={e => set('dataInicio', e.target.value)} className={campo} />
+          <div className="grid grid-cols-1 gap-2 lg:grid-cols-2">
+            {form.equipe.map((p, i) => (
+              <div key={i} className="flex gap-1">
+                <input list={LISTA_COLABORADORES_ID} value={p.nome} onChange={e => setPessoa(i, { nome: e.target.value })}
+                  placeholder="Nome (busque ou digite)" className={campo} />
+                <FuncaoSelect value={p.funcao} onChange={f => setPessoa(i, { funcao: f })} className="w-44 shrink-0 !rounded-lg" />
+                {form.equipe.length > 1 && (
+                  <button type="button" title="Remover" onClick={() => set('equipe', form.equipe.filter((_, j) => j !== i))}
+                    className="shrink-0 rounded-lg border border-slate-700 px-2 text-slate-400 hover:border-rose-400 hover:text-rose-300">
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
+            ))}
           </div>
-          <div>
-            <label className={rotulo}>Hora de início</label>
-            <input type="time" step={1} value={form.horaInicio} onChange={e => set('horaInicio', e.target.value)} className={campo} />
-          </div>
-          <div>
-            <label className={rotulo}>Data de fim</label>
-            <input type="date" value={form.dataFim} onChange={e => set('dataFim', e.target.value)} className={campo} />
-          </div>
-          <div>
-            <label className={rotulo}>Hora de fim</label>
-            <div className="flex gap-1">
-              <input type="time" step={1} value={form.horaFim} onChange={e => set('horaFim', e.target.value)} className={campo} />
-              <button type="button" title="Agora" onClick={() => setForm(f => ({ ...f, dataFim: hojeISO(), horaFim: agoraHMS() }))}
-                className="shrink-0 rounded-lg border border-slate-700 bg-slate-950 px-2 text-[10px] font-bold text-slate-300 hover:border-cyan-400">
-                Agora
-              </button>
-            </div>
-          </div>
-          <div>
-            <label className={rotulo}>Almoço (min)</label>
-            <input value={form.almocoMin} onChange={e => set('almocoMin', e.target.value)} inputMode="numeric" className={campo} />
-          </div>
-          <div>
-            <label className={rotulo}>Galpão</label>
-            <select value={form.galpao} onChange={e => set('galpao', e.target.value)} className={campo}>
-              <option value="">—</option>
-              {GALPOES.map(g => <option key={g} value={g}>{g}</option>)}
-            </select>
-          </div>
-          <div className="col-span-2">
-            <label className={rotulo}>Observação</label>
-            <input value={form.observacao} onChange={e => set('observacao', e.target.value)} placeholder="Opcional" className={campo} />
-          </div>
+          <p className="mt-1 text-[11px] text-slate-500">Funções: {FUNCOES_OPERACIONAIS.join(', ')}. Se o nome não aparecer na lista, digite normalmente.</p>
         </div>
-        <p className="text-[11px] text-slate-500">Sem hora de fim, o registro fica em aberto e pode ser completado depois. Data de fim vazia = mesmo dia do início.</p>
+
+        {/* 2. Horário */}
+        <div>
+          <h4 className="mb-2 text-[11px] font-black uppercase tracking-wide text-cyan-300">2. Horário da execução</h4>
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+            <div>
+              <label className={rotulo}>Data de início</label>
+              <input type="date" value={form.dataInicio} onChange={e => set('dataInicio', e.target.value)} className={campo} />
+            </div>
+            <div>
+              <label className={rotulo}>Hora de início</label>
+              <input type="time" step={1} value={form.horaInicio} onChange={e => set('horaInicio', e.target.value)} className={campo} />
+            </div>
+            <div>
+              <label className={rotulo}>Data de fim</label>
+              <input type="date" value={form.dataFim} onChange={e => set('dataFim', e.target.value)} className={campo} />
+            </div>
+            <div>
+              <label className={rotulo}>Hora de fim</label>
+              <div className="flex gap-1">
+                <input type="time" step={1} value={form.horaFim} onChange={e => set('horaFim', e.target.value)} className={campo} />
+                <button type="button" title="Agora" onClick={() => setForm(f => ({ ...f, dataFim: hojeISO(), horaFim: agoraHMS() }))}
+                  className="shrink-0 rounded-lg border border-slate-700 bg-slate-950 px-2 text-[10px] font-bold text-slate-300 hover:border-cyan-400">
+                  Agora
+                </button>
+              </div>
+            </div>
+            <div>
+              <label className={rotulo}>Almoço (min)</label>
+              <input value={form.almocoMin} onChange={e => set('almocoMin', e.target.value)} inputMode="numeric" className={campo} />
+            </div>
+            <div>
+              <label className={rotulo}>Galpão</label>
+              <select value={form.galpao} onChange={e => set('galpao', e.target.value)} className={campo}>
+                <option value="">—</option>
+                {GALPOES.map(g => <option key={g} value={g}>{g}</option>)}
+              </select>
+            </div>
+            <div className="col-span-2">
+              <label className={rotulo}>Observação</label>
+              <input value={form.observacao} onChange={e => set('observacao', e.target.value)} placeholder="Opcional" className={campo} />
+            </div>
+          </div>
+          <p className="mt-1 text-[11px] text-slate-500">Sem hora de fim, a execução fica em aberto e pode ser completada depois. Data de fim vazia = mesmo dia do início.</p>
+        </div>
+
+        {/* 3. Processos */}
+        <div>
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <h4 className="text-[11px] font-black uppercase tracking-wide text-cyan-300">
+              3. Processos desta execução ({preenchidos.length} processo(s) · {qtdCacambas(preenchidos)} caçamba(s) · {kg(pesoForm)} kg)
+            </h4>
+            <button type="button" onClick={() => set('processos', [...form.processos, processoVazio()])}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold hover:bg-emerald-500">
+              <PackagePlus className="h-4 w-4" /> Adicionar processo
+            </button>
+          </div>
+          <div className="space-y-2">
+            {form.processos.map((p, i) => (
+              <div key={i} className="rounded-lg border border-slate-800 bg-slate-950/60 p-2">
+                <div className="mb-1 flex items-center justify-between">
+                  <span className="text-[10px] font-black uppercase text-slate-400">Processo {i + 1}</span>
+                  <div className="flex gap-1">
+                    <button type="button" title="Duplicar (mesmo cliente e material)"
+                      onClick={() => setForm(f => ({ ...f, processos: [...f.processos.slice(0, i + 1), { ...p, numeroProcesso: '', cacamba: '', pesoKg: '' }, ...f.processos.slice(i + 1)] }))}
+                      className="rounded-md border border-slate-700 p-1 text-slate-400 hover:border-cyan-400 hover:text-cyan-200">
+                      <Copy className="h-3.5 w-3.5" />
+                    </button>
+                    {form.processos.length > 1 && (
+                      <button type="button" title="Remover processo" onClick={() => set('processos', form.processos.filter((_, j) => j !== i))}
+                        className="rounded-md border border-slate-700 p-1 text-slate-400 hover:border-rose-400 hover:text-rose-300">
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-2 md:grid-cols-4 xl:grid-cols-7">
+                  <div className="col-span-2">
+                    <label className={rotulo}>Cliente</label>
+                    <input list={LISTA_CLIENTES} value={p.cliente} onChange={e => setProcesso(i, { cliente: e.target.value })} placeholder="Busque ou digite" className={campo} />
+                  </div>
+                  <div>
+                    <label className={rotulo}>Nº processo</label>
+                    <input value={p.numeroProcesso} onChange={e => setProcesso(i, { numeroProcesso: e.target.value })} inputMode="numeric" placeholder="215669" className={campo} />
+                  </div>
+                  <div>
+                    <label className={rotulo}>Caçamba</label>
+                    <input value={p.cacamba} onChange={e => setProcesso(i, { cacamba: e.target.value })} placeholder="023" className={campo} />
+                  </div>
+                  <div className="col-span-2 xl:col-span-1">
+                    <label className={rotulo}>Material</label>
+                    <input list={LISTA_MATERIAIS} value={p.material} onChange={e => setProcesso(i, { material: e.target.value })} placeholder="Busque ou digite" className={campo} />
+                  </div>
+                  <div>
+                    <label className={rotulo}>Peso (kg)</label>
+                    <input value={p.pesoKg} onChange={e => setProcesso(i, { pesoKg: e.target.value })} inputMode="decimal" placeholder="4250" className={campo} />
+                  </div>
+                  <div>
+                    <label className={rotulo}>Rua</label>
+                    <input list={LISTA_RUAS} value={p.rua} onChange={e => setProcesso(i, { rua: e.target.value })} placeholder="2.02/01" className={campo} />
+                  </div>
+                  <div className="col-span-2 md:col-span-4 xl:col-span-7">
+                    <label className={rotulo}>Condição</label>
+                    <div className="grid grid-cols-3 gap-1 md:w-1/2">
+                      {CONDICOES.map(c => (
+                        <button key={c.id} type="button" onClick={() => setProcesso(i, { condicao: c.id })}
+                          className={`rounded-lg border px-2 py-1.5 text-xs font-bold ${p.condicao === c.id
+                            ? (c.id === 'SECO' ? 'border-emerald-400 bg-emerald-500/15 text-emerald-200'
+                              : c.id === 'UMIDO' ? 'border-sky-400 bg-sky-500/15 text-sky-200' : 'border-cyan-400 bg-cyan-500/20 text-cyan-200')
+                            : 'border-slate-700 bg-slate-950 text-slate-400'}`}>
+                          {c.rotulo}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+          <p className="mt-1 text-[11px] text-slate-500">
+            Não achou o cliente ou o material? Digite o nome: ao lançar, ele entra no cadastro e passa a aparecer para todos.
+          </p>
+        </div>
 
         {erro && <p className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs font-bold text-rose-200">{erro}</p>}
         {aviso && <p className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-xs font-bold text-emerald-200">{aviso}</p>}
@@ -363,7 +482,7 @@ export const MonteUmidade: React.FC<Props> = ({ tipo, usuario, perfil, galpaoPad
           <button type="submit" disabled={salvando}
             className="inline-flex items-center gap-2 rounded-xl bg-cyan-500 px-4 py-2 text-xs font-black text-slate-950 hover:bg-cyan-400 disabled:opacity-60">
             {salvando ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
-            {editando ? 'Salvar alterações' : 'Lançar registro'}
+            {editando ? 'Salvar alterações' : 'Lançar execução'}
           </button>
         </div>
       </form>
@@ -377,14 +496,14 @@ export const MonteUmidade: React.FC<Props> = ({ tipo, usuario, perfil, galpaoPad
           <button type="button" onClick={carregar} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 px-3 py-2 text-[11px] font-bold text-slate-300 hover:bg-slate-800">
             <RefreshCw className={`h-3.5 w-3.5 ${carregando ? 'animate-spin' : ''}`} /> Atualizar
           </button>
-          <button type="button" onClick={exportar} disabled={!registros.length}
+          <button type="button" onClick={exportar} disabled={!execucoes.length}
             className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 px-3 py-2 text-[11px] font-bold text-emerald-300 hover:bg-emerald-500/10 disabled:opacity-50">
             <Download className="h-3.5 w-3.5" /> Exportar para Excel
           </button>
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
         {cartoes.map(c => (
           <div key={c.titulo} className="rounded-xl border border-slate-800 bg-slate-900/70 p-3">
             <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">{c.titulo}</p>
@@ -396,82 +515,132 @@ export const MonteUmidade: React.FC<Props> = ({ tipo, usuario, perfil, galpaoPad
 
       {erroLista && <p className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs font-bold text-rose-200">{erroLista}</p>}
 
-      <div className="overflow-x-auto rounded-xl border border-slate-800">
-        <table className="w-full min-w-[1100px] text-left text-[11px]">
-          <thead className="bg-slate-900 text-[10px] uppercase tracking-wide text-slate-400">
-            <tr>
-              {['Cliente', 'Processo', 'Caçamba', 'Material', 'Peso (kg)', 'Rua', 'Molhado', 'Operadores', 'Início', 'Fim', 'Almoço', 'Tempo líquido', 'HH', 'kg/HH', ''].map(h => (
-                <th key={h} className="px-2 py-2 font-bold">{h}</th>
+      {/* Resumo por dia */}
+      <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-3">
+        <h3 className="mb-2 flex items-center gap-2 text-xs font-black text-cyan-200"><CalendarDays className="h-4 w-4" /> Resumo por dia</h3>
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[640px] text-left text-[11px]">
+            <thead className="text-[10px] uppercase tracking-wide text-slate-400">
+              <tr>{['Dia', 'Execuções', 'Processos', 'Caçambas', 'Peso (kg)', 'Horas', 'Hora-homem', 'kg/HH'].map(h => <th key={h} className={th}>{h}</th>)}</tr>
+            </thead>
+            <tbody className="divide-y divide-slate-800">
+              {dias.map(d => (
+                <tr key={d.dia}>
+                  <td className={`${td} font-semibold capitalize text-white`}>{diaSemana(d.dia)}</td>
+                  <td className={td}>{d.execucoes}{d.emAberto ? <span className="text-amber-300"> ({d.emAberto} em aberto)</span> : ''}</td>
+                  <td className={td}>{d.processos}</td>
+                  <td className={td}>{d.cacambas}</td>
+                  <td className={`${td} font-bold`}>{kg(d.pesoKg)}</td>
+                  <td className={td}>{hm(d.minutos)}</td>
+                  <td className={td}>{num(d.hh, 2)}</td>
+                  <td className={td}>{d.kgPorHH === null ? '—' : kg(d.kgPorHH)}</td>
+                </tr>
               ))}
-            </tr>
+              {!dias.length && (
+                <tr><td colSpan={8} className="px-2 py-4 text-center text-slate-500">{carregando ? 'Carregando...' : 'Nenhuma execução neste mês.'}</td></tr>
+              )}
+            </tbody>
+            {dias.length > 0 && (
+              <tfoot className="font-black text-white">
+                <tr>
+                  <td className={td}>TOTAL</td><td className={td}>{t.execucoes}</td><td className={td}>{t.processos}</td><td className={td}>{t.cacambas}</td>
+                  <td className={td}>{kg(t.pesoKg)}</td><td className={td}>{hm(t.minutos)}</td><td className={td}>{num(t.hh, 2)}</td>
+                  <td className={td}>{t.kgPorHH === null ? '—' : kg(t.kgPorHH)}</td>
+                </tr>
+              </tfoot>
+            )}
+          </table>
+        </div>
+      </div>
+
+      {/* Execuções */}
+      <div className="overflow-x-auto rounded-xl border border-slate-800">
+        <table className="w-full min-w-[1000px] text-left text-[11px]">
+          <thead className="bg-slate-900 text-[10px] uppercase tracking-wide text-slate-400">
+            <tr>{['', 'Data', 'Início', 'Fim', 'Equipe', 'Processos', 'Caçambas', 'Peso (kg)', 'Almoço', 'Tempo líquido', 'HH', 'kg/HH', ''].map((h, i) => <th key={i} className={th}>{h}</th>)}</tr>
           </thead>
           <tbody className="divide-y divide-slate-800">
-            {carregando && !registros.length ? (
-              <tr><td colSpan={15} className="px-2 py-6 text-center text-slate-400"><Loader2 className="mx-auto h-4 w-4 animate-spin" /></td></tr>
-            ) : !registros.length ? (
-              <tr><td colSpan={15} className="px-2 py-6 text-center text-slate-500">Nenhum registro neste mês.</td></tr>
-            ) : registros.map(r => {
-              const min = minutosLiquidos(r);
-              const hh = horaHomem(r);
-              const prod = kgPorHH(r);
+            {carregando && !execucoes.length ? (
+              <tr><td colSpan={13} className="px-2 py-6 text-center text-slate-400"><Loader2 className="mx-auto h-4 w-4 animate-spin" /></td></tr>
+            ) : !execucoes.length ? (
+              <tr><td colSpan={13} className="px-2 py-6 text-center text-slate-500">Nenhuma execução neste mês.</td></tr>
+            ) : execucoes.map(e => {
+              const min = minutosLiquidos(e); const hh = horaHomem(e); const prod = kgPorHH(e); const aberta = abertas.has(e.id);
               return (
-                <tr key={r.id} className={editando === r.id ? 'bg-cyan-500/10' : 'hover:bg-slate-900/60'}>
-                  <td className="px-2 py-1.5 font-semibold text-white">{r.cliente}</td>
-                  <td className="px-2 py-1.5">{r.numeroProcesso}</td>
-                  <td className="px-2 py-1.5">{r.cacamba}</td>
-                  <td className="px-2 py-1.5">{r.material}</td>
-                  <td className="px-2 py-1.5 font-bold">{kg(r.pesoKg)}</td>
-                  <td className="px-2 py-1.5">{r.rua || '—'}</td>
-                  <td className="px-2 py-1.5">{r.molhado ? <span className="font-bold text-cyan-300">Sim</span> : 'Não'}</td>
-                  <td className="px-2 py-1.5">{operadoresDe(r).join(' / ') || '—'}</td>
-                  <td className="px-2 py-1.5 whitespace-nowrap">{diaBR(r.inicio)} {horaBR(r.inicio)}</td>
-                  <td className="px-2 py-1.5 whitespace-nowrap">{r.fim ? `${diaBR(r.fim)} ${horaBR(r.fim)}` : <span className="text-amber-300">em aberto</span>}</td>
-                  <td className="px-2 py-1.5">{r.almocoMin ? `${r.almocoMin} min` : '—'}</td>
-                  <td className="px-2 py-1.5">{min === null ? '—' : hm(min)}</td>
-                  <td className="px-2 py-1.5">{hh === null ? '—' : hh.toLocaleString('pt-BR', { maximumFractionDigits: 2 })}{hh !== null && qtdOperadores(r) === 0 ? ' (sem operador)' : ''}</td>
-                  <td className="px-2 py-1.5">{prod === null ? '—' : kg(prod)}</td>
-                  <td className="px-2 py-1.5">
-                    <div className="flex justify-end gap-1">
-                      {podeEditar(r) && (
-                        <button type="button" title="Editar" onClick={() => editar(r)} className="rounded-md border border-slate-700 p-1 text-slate-300 hover:border-cyan-400 hover:text-cyan-200">
-                          <Pencil className="h-3.5 w-3.5" />
-                        </button>
-                      )}
-                      {master && (
-                        <button type="button" title="Excluir" onClick={() => excluir(r)} className="rounded-md border border-slate-700 p-1 text-slate-300 hover:border-rose-400 hover:text-rose-300">
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      )}
-                    </div>
-                  </td>
-                </tr>
+                <React.Fragment key={e.id}>
+                  <tr className={editando === e.id ? 'bg-cyan-500/10' : 'hover:bg-slate-900/60'}>
+                    <td className={td}>
+                      <button type="button" onClick={() => alternar(e.id)} title={aberta ? 'Esconder processos' : 'Ver processos'} className="text-slate-400 hover:text-white">
+                        {aberta ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+                      </button>
+                    </td>
+                    <td className={`${td} font-semibold text-white`}>{diaBR(e.inicio)}</td>
+                    <td className={td}>{horaBR(e.inicio)}</td>
+                    <td className={`${td} whitespace-nowrap`}>{e.fim ? `${diaLocal(e.fim) !== diaLocal(e.inicio) ? `${diaBR(e.fim)} ` : ''}${horaBR(e.fim)}` : <span className="text-amber-300">em aberto</span>}</td>
+                    <td className={td}>{e.operadores.join(' / ') || '—'}</td>
+                    <td className={`${td} font-bold`}>{e.processos.length}</td>
+                    <td className={td}>{qtdCacambas(e.processos)}</td>
+                    <td className={`${td} font-bold`}>{kg(pesoExecucao(e))}</td>
+                    <td className={td}>{e.almocoMin ? `${e.almocoMin} min` : '—'}</td>
+                    <td className={td}>{min === null ? '—' : hm(min)}</td>
+                    <td className={td}>{hh === null ? '—' : num(hh, 2)}</td>
+                    <td className={td}>{prod === null ? '—' : kg(prod)}</td>
+                    <td className={td}>
+                      <div className="flex justify-end gap-1">
+                        {podeEditar(e) && (
+                          <button type="button" title="Editar" onClick={() => editar(e)} className="rounded-md border border-slate-700 p-1 text-slate-300 hover:border-cyan-400 hover:text-cyan-200">
+                            <Pencil className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                        {master && (
+                          <button type="button" title="Excluir" onClick={() => excluir(e)} className="rounded-md border border-slate-700 p-1 text-slate-300 hover:border-rose-400 hover:text-rose-300">
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                  {aberta && (
+                    <tr className="bg-slate-900/50">
+                      <td />
+                      <td colSpan={12} className="px-2 py-2">
+                        <table className="w-full text-left text-[11px]">
+                          <thead className="text-[10px] uppercase text-slate-500">
+                            <tr>{['Cliente', 'Processo', 'Caçamba', 'Material', 'Peso (kg)', 'Rua', 'Condição'].map(h => <th key={h} className="px-2 py-1">{h}</th>)}</tr>
+                          </thead>
+                          <tbody>
+                            {e.processos.map((p, i) => (
+                              <tr key={p.id ?? i}>
+                                <td className="px-2 py-1 text-white">{p.cliente}</td><td className="px-2 py-1">{p.numeroProcesso}</td>
+                                <td className="px-2 py-1">{p.cacamba}</td><td className="px-2 py-1">{p.material}</td>
+                                <td className="px-2 py-1 font-bold">{kg(p.pesoKg)}</td><td className="px-2 py-1">{p.rua || '—'}</td>
+                                <td className="px-2 py-1">{rotuloCondicao(p.condicao)}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                        {e.observacao && <p className="mt-1 px-2 text-[11px] text-slate-400">Obs.: {e.observacao}</p>}
+                      </td>
+                    </tr>
+                  )}
+                </React.Fragment>
               );
             })}
           </tbody>
-          {registros.length > 0 && (
-            <tfoot className="bg-slate-900 text-[11px] font-black text-white">
-              <tr>
-                <td className="px-2 py-2">TOTAL GERAL</td>
-                <td className="px-2 py-2">{t.registros}</td>
-                <td colSpan={2} />
-                <td className="px-2 py-2">{kg(t.pesoKg)}</td>
-                <td colSpan={7} />
-                <td className="px-2 py-2">{t.hh.toLocaleString('pt-BR', { maximumFractionDigits: 2 })}</td>
-                <td className="px-2 py-2">{t.kgPorHH === null ? '—' : kg(t.kgPorHH)}</td>
-                <td />
-              </tr>
-            </tfoot>
-          )}
         </table>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        {[{ titulo: 'Resumo por cliente', linhas: porCliente }, { titulo: 'Resumo por material', linhas: porMaterial }].map(bloco => (
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+        {[
+          { titulo: 'Resumo por cliente', col: 'Cliente', linhas: porCliente },
+          { titulo: 'Resumo por material', col: 'Material', linhas: porMaterial },
+          { titulo: 'Resumo por condição', col: 'Condição', linhas: porCondicao },
+        ].map(bloco => (
           <div key={bloco.titulo} className="rounded-xl border border-slate-800 bg-slate-900/70 p-3">
             <h3 className="mb-2 flex items-center gap-2 text-xs font-black text-cyan-200"><Scale className="h-4 w-4" /> {bloco.titulo}</h3>
             <table className="w-full text-left text-[11px]">
               <thead className="text-[10px] uppercase tracking-wide text-slate-400">
-                <tr><th className="py-1">{bloco.titulo.endsWith('cliente') ? 'Cliente' : 'Material'}</th><th className="py-1 text-right">Qtd. processos</th><th className="py-1 text-right">Peso total (kg)</th><th className="py-1 text-right">% do peso</th></tr>
+                <tr><th className="py-1">{bloco.col}</th><th className="py-1 text-right">Processos</th><th className="py-1 text-right">Peso (kg)</th><th className="py-1 text-right">%</th></tr>
               </thead>
               <tbody className="divide-y divide-slate-800">
                 {bloco.linhas.map(l => (
@@ -486,7 +655,7 @@ export const MonteUmidade: React.FC<Props> = ({ tipo, usuario, perfil, galpaoPad
               </tbody>
               {bloco.linhas.length > 0 && (
                 <tfoot className="font-black text-white">
-                  <tr><td className="pt-2">TOTAL</td><td className="pt-2 text-right">{t.registros}</td><td className="pt-2 text-right">{kg(t.pesoKg)}</td><td className="pt-2 text-right">100%</td></tr>
+                  <tr><td className="pt-2">TOTAL</td><td className="pt-2 text-right">{t.processos}</td><td className="pt-2 text-right">{kg(t.pesoKg)}</td><td className="pt-2 text-right">100%</td></tr>
                 </tfoot>
               )}
             </table>

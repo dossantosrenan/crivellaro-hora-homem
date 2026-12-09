@@ -1,6 +1,6 @@
 /**
  * <AbasIniciarProcesso /> — organiza a tela "Iniciar Processo (Caçamba)" em abas,
- * uma por demanda (Ruas em execução, Manual, Monte, Umidade, Clientes e colaboradores), para a página não
+ * uma por demanda (Ruas em execução, Manual, Monte, Umidade, Cadastros), para a página não
  * ficar poluída. Só reorganiza: cada aba mostra o mesmo componente de antes.
  *
  * As abas inativas continuam montadas (só ficam ocultas), assim nada do que foi
@@ -16,7 +16,7 @@ const ABAS: { id: AbaProcesso; titulo: string; desc: string; icon: React.Element
   { id: 'manual', titulo: 'Manual', desc: 'Lançamento manual (posições 1 a 5)', icon: ClipboardEdit, cor: 'amber' },
   { id: 'monte', titulo: 'Monte', desc: 'Registro e pesagem do monte', icon: Mountain, cor: 'cyan' },
   { id: 'umidade', titulo: 'Umidade', desc: 'Registro e pesagem da umidade', icon: Droplets, cor: 'sky' },
-  { id: 'cadastros', titulo: 'Clientes e colaboradores', desc: 'Cadastrar clientes e colaboradores novos', icon: Users, cor: 'violet' },
+  { id: 'cadastros', titulo: 'Cadastros', desc: 'Clientes, colaboradores e materiais novos', icon: Users, cor: 'violet' },
 ];
 
 // Classes completas (o Tailwind não gera classes montadas dinamicamente).
