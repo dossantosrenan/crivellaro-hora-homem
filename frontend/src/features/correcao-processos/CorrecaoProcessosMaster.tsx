@@ -13,7 +13,7 @@ import { EquipeDoProcesso } from '../equipe-processo/EquipeDoProcesso';
 
 import { RUAS_PRODUCAO as RUAS } from '../ruas/ruas';
 
-interface SessaoAdmin {
+export interface SessaoAdmin {
   id: string;
   colaborador: string;
   inicio: string;
@@ -22,7 +22,7 @@ interface SessaoAdmin {
   status: string;
   motivo?: string | null;
 }
-interface ProcessoAdmin {
+export interface ProcessoAdmin {
   id: string;
   numero_processo: string;
   cacamba: string;
@@ -283,7 +283,7 @@ export const CorrecaoProcessosMaster: React.FC = () => {
   );
 };
 
-const EditorProcesso: React.FC<{ processo: ProcessoAdmin; onSalvo: () => void; onExcluido: () => void }> = ({
+export const EditorProcesso: React.FC<{ processo: ProcessoAdmin; onSalvo: () => void; onExcluido: () => void }> = ({
   processo, onSalvo, onExcluido,
 }) => {
   const [f, setF] = useState({
