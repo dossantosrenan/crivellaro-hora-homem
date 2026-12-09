@@ -421,6 +421,22 @@ export function useProcessSessions() {
     }));
   }, []);
 
+  /** Edição completa (Master): inclui uma entrada/saída lançada à mão no processo. */
+  const adicionarSessaoLocal = useCallback((
+    processoId: string,
+    rua: string,
+    nova: Pick<AlocacaoOperador, 'operador_nome' | 'data_hora_inicio' | 'data_hora_fim' | 'desconto_almoco_min' | 'motivo_parada'>
+  ) => {
+    const sessao: AlocacaoOperador = {
+      id: `aloc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      processo_id: processoId,
+      rua,
+      ...nova,
+      status: nova.data_hora_fim ? 'PAUSADO' : 'ATIVO',
+    };
+    setAlocacoes(prev => [sessao, ...prev]);
+  }, []);
+
   const removerSessaoLocal = useCallback((alocacaoId: string) => {
     setAlocacoes(prev => prev.filter(a => a.id !== alocacaoId));
   }, []);
@@ -429,6 +445,7 @@ export function useProcessSessions() {
     editarProcessoLocal,
     editarSessaoLocal,
     removerSessaoLocal,
+    adicionarSessaoLocal,
     removerProcessoLocal,
     definirGalpao,
     processos,

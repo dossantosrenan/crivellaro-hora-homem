@@ -68,6 +68,10 @@ interface RuaOverviewDrawerProps {
   onProcessoExcluido?: () => void;
   /** Opcional (só Master): botões extras no topo, ex.: Editar Tudo. */
   acoesMaster?: React.ReactNode;
+  /** Opcional (só Master): "Alterar / Editar" abre a edição completa em vez da barra de peso. */
+  onAbrirEdicaoCompleta?: () => void;
+  /** Opcional: grava o peso alterado na barra "Alterar / Editar". */
+  onEditarPeso?: (pesoKg: number) => void;
 }
 
 const EVIDENCE_DB_NAME = 'crivellaro-operational-evidence';
@@ -238,6 +242,8 @@ export const RuaOverviewDrawer: React.FC<RuaOverviewDrawerProps> = ({
   onLancarAlmoco,
   onProcessoExcluido,
   acoesMaster,
+  onAbrirEdicaoCompleta,
+  onEditarPeso,
 }) => {
   const [nowMs, setNowMs] = useState(Date.now());
   const [pauseTarget, setPauseTarget] = useState<{ id: string | null; nome: string } | null>(null);
@@ -286,9 +292,9 @@ export const RuaOverviewDrawer: React.FC<RuaOverviewDrawerProps> = ({
   if (!isOpen) return null;
 
   const nowIso = new Date(nowMs).toISOString();
-  const processAlocacoes = processo
-    ? alocacoes.filter(a => a.processo_id === processo.id)
-    : [];
+  // A tela-mãe já entrega só as sessões desta rua/processo (inclusive as "órfãs"
+  // abertas nesta rua). Antes elas eram filtradas de novo aqui e sumiam das listas.
+  const processAlocacoes = processo ? alocacoes : [];
   const sessionsByCollaborator = new Map<string, AlocacaoOperador[]>();
   for (const alocacao of processAlocacoes) {
     const sessions = sessionsByCollaborator.get(alocacao.operador_nome) ?? [];
@@ -623,7 +629,7 @@ export const RuaOverviewDrawer: React.FC<RuaOverviewDrawerProps> = ({
 
           <button
             type="button"
-            onClick={() => setIsEditing(v => !v)}
+            onClick={() => (onAbrirEdicaoCompleta && processo ? onAbrirEdicaoCompleta() : setIsEditing(v => !v))}
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold"
           >
             <Edit3 className="w-4 h-4" />
@@ -660,7 +666,12 @@ export const RuaOverviewDrawer: React.FC<RuaOverviewDrawerProps> = ({
             </div>
             <button
               type="button"
-              onClick={() => setIsEditing(false)}
+              onClick={() => {
+                const peso = Number(String(editPeso).replace(',', '.'));
+                if (!Number.isFinite(peso) || peso <= 0) return;
+                if (peso !== processo.peso_kg) onEditarPeso?.(peso);
+                setIsEditing(false);
+              }}
               className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-bold"
             >
               <Check className="w-4 h-4" />
