@@ -194,6 +194,12 @@ model MonteUmidade {
   pesoKg         Float     @default(0)
   rua            String    @default("")
   molhado        Boolean   @default(false)
+  /// "MOLHADO" | "SECO" | "UMIDO"
+  condicao       String    @default("SECO")
+  /// Execução (equipe + horários) a que este processo pertence.
+  execucaoId     String?
+  ordem          Int       @default(0)
+  execucao       ExecucaoMonteUmidade? @relation(fields: [execucaoId], references: [id], onDelete: Cascade)
   /// Lista de operadores (1 ou mais). operador1/operador2 ficam só por compatibilidade.
   operadores     String[]  @default([])
   operador1      String?
@@ -209,6 +215,7 @@ model MonteUmidade {
   updatedAt      DateTime  @updatedAt
 
   @@index([tipo, inicio])
+  @@index([execucaoId])
   @@index([inicio])
   @@index([cliente])
   @@index([numeroProcesso])
@@ -216,6 +223,37 @@ model MonteUmidade {
 
 /// Clientes novos cadastrados pelo pessoal no dia a dia (além da lista oficial do app).
 model ClienteCadastro {
+  id        String   @id @default(cuid())
+  nome      String   @unique
+  ativo     Boolean  @default(true)
+  criadoPor String   @default("SISTEMA")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+/// Execução de Monte ou Umidade: uma equipe, um horário (início/fim/almoço) e
+/// vários processos (caçambas) feitos nesse período.
+model ExecucaoMonteUmidade {
+  id            String         @id @default(cuid())
+  tipo          String         @default("MONTE")
+  inicio        DateTime
+  fim           DateTime?
+  almocoMin     Int            @default(0)
+  /// Equipe: "Nome" ou "Nome (Função)".
+  operadores    String[]       @default([])
+  galpao        String?
+  observacao    String?
+  criadoPor     String         @default("SISTEMA")
+  atualizadoPor String?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  processos     MonteUmidade[]
+
+  @@index([tipo, inicio])
+}
+
+/// Materiais novos cadastrados pelo pessoal (além da lista padrão do app).
+model MaterialCadastro {
   id        String   @id @default(cuid())
   nome      String   @unique
   ativo     Boolean  @default(true)

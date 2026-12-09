@@ -1,102 +1,141 @@
 /**
- * Cálculos da aba Monte & Umidade (espelha a planilha "Separação Auditoria"
- * e o "Resumo por Cliente / por Material").
+ * Cálculos das abas Monte e Umidade.
+ *
+ * Uma EXECUÇÃO = equipe + horário (início, fim, almoço) + vários processos (caçambas).
+ * - Tempo líquido = fim − início − almoço
+ * - Hora-homem (HH) = tempo líquido × número de pessoas da equipe
+ * - kg/HH = peso de todos os processos ÷ HH
+ * - Resumo por dia: quantas execuções, processos e caçambas, peso, horas e HH.
  */
-export interface RegistroMonteUmidade {
-  id: string;
-  tipo?: 'MONTE' | 'UMIDADE';
+export type TipoMonteUmidade = 'MONTE' | 'UMIDADE';
+export type Condicao = 'MOLHADO' | 'SECO' | 'UMIDO';
+
+export const CONDICOES: { id: Condicao; rotulo: string }[] = [
+  { id: 'SECO', rotulo: 'Seco' },
+  { id: 'UMIDO', rotulo: 'Úmido' },
+  { id: 'MOLHADO', rotulo: 'Molhado' },
+];
+export const rotuloCondicao = (c?: string | null) => CONDICOES.find(x => x.id === c)?.rotulo ?? 'Seco';
+
+export interface ProcessoMU {
+  id?: string;
   cliente: string;
   numeroProcesso: string;
   cacamba: string;
   material: string;
   pesoKg: number;
   rua: string;
-  molhado: boolean;
-  operadores?: string[];
-  operador1: string | null;
-  operador2: string | null;
+  condicao: Condicao;
+}
+
+export interface ExecucaoMU {
+  id: string;
+  tipo: TipoMonteUmidade;
   inicio: string;
   fim: string | null;
   almocoMin: number;
+  operadores: string[];
   galpao: string | null;
   observacao: string | null;
   criadoPor: string;
   atualizadoPor: string | null;
   createdAt: string;
   updatedAt: string;
-}
-
-
-/** Operadores do registro (lista nova; registros antigos usam operador1/operador2). */
-export function operadoresDe(r: Pick<RegistroMonteUmidade, 'operadores' | 'operador1' | 'operador2'>): string[] {
-  const lista = r.operadores && r.operadores.length ? r.operadores : [r.operador1, r.operador2];
-  return lista.filter((n): n is string => !!n && !!n.trim());
+  processos: ProcessoMU[];
 }
 
 /** Minutos líquidos (fim − início − almoço). null enquanto não tem fim. */
-export function minutosLiquidos(r: Pick<RegistroMonteUmidade, 'inicio' | 'fim' | 'almocoMin'>): number | null {
-  if (!r.fim) return null;
-  const min = (new Date(r.fim).getTime() - new Date(r.inicio).getTime()) / 60_000 - (r.almocoMin || 0);
+export function minutosLiquidos(e: Pick<ExecucaoMU, 'inicio' | 'fim' | 'almocoMin'>): number | null {
+  if (!e.fim) return null;
+  const min = (new Date(e.fim).getTime() - new Date(e.inicio).getTime()) / 60_000 - (e.almocoMin || 0);
   return Math.max(0, min);
 }
 
-export function qtdOperadores(r: Pick<RegistroMonteUmidade, 'operadores' | 'operador1' | 'operador2'>): number {
-  return operadoresDe(r).length;
+export const qtdPessoas = (e: Pick<ExecucaoMU, 'operadores'>) => (e.operadores ?? []).filter(n => n && n.trim()).length;
+
+/** Hora-homem = horas líquidas × pessoas da equipe. */
+export function horaHomem(e: ExecucaoMU): number | null {
+  const min = minutosLiquidos(e);
+  return min === null ? null : (min / 60) * qtdPessoas(e);
 }
 
-/** Hora-homem = horas líquidas × nº de operadores. */
-export function horaHomem(r: RegistroMonteUmidade): number | null {
-  const min = minutosLiquidos(r);
-  if (min === null) return null;
-  return (min / 60) * qtdOperadores(r);
+export const pesoExecucao = (e: Pick<ExecucaoMU, 'processos'>) => e.processos.reduce((s, p) => s + (p.pesoKg || 0), 0);
+
+const chaveCacamba = (c: string) => c.replace(/\s+/g, '').replace(/^0+(?=\d)/, '').toUpperCase();
+
+/** Caçambas diferentes (023 e 23 contam como a mesma). */
+export function qtdCacambas(processos: Pick<ProcessoMU, 'cacamba'>[]): number {
+  return new Set(processos.map(p => chaveCacamba(p.cacamba || '')).filter(Boolean)).size;
 }
 
-export function kgPorHH(r: RegistroMonteUmidade): number | null {
-  const hh = horaHomem(r);
-  return hh && hh > 0 ? r.pesoKg / hh : null;
+export function kgPorHH(e: ExecucaoMU): number | null {
+  const hh = horaHomem(e);
+  return hh && hh > 0 ? pesoExecucao(e) / hh : null;
+}
+
+/** "AAAA-MM-DD" do horário local. */
+export function diaLocal(iso: string): string {
+  const d = new Date(iso);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+export const mesLocal = (iso: string) => diaLocal(iso).slice(0, 7);
+
+export interface Totais {
+  execucoes: number;
+  emAberto: number;
+  processos: number;
+  cacambas: number;
+  pesoKg: number;
+  minutos: number;
+  hh: number;
+  kgPorHH: number | null;
+}
+
+/** Totais de um conjunto de execuções (caçambas contadas sem repetir dentro de cada dia). */
+export function totais(execucoes: ExecucaoMU[]): Totais {
+  let processos = 0, pesoKg = 0, minutos = 0, hh = 0, pesoComHH = 0, emAberto = 0;
+  const cacambasPorDia = new Map<string, ProcessoMU[]>();
+  for (const e of execucoes) {
+    processos += e.processos.length;
+    const peso = pesoExecucao(e);
+    pesoKg += peso;
+    const dia = diaLocal(e.inicio);
+    cacambasPorDia.set(dia, [...(cacambasPorDia.get(dia) ?? []), ...e.processos]);
+    const min = minutosLiquidos(e);
+    if (min === null) { emAberto += 1; continue; }
+    minutos += min;
+    const h = (min / 60) * qtdPessoas(e);
+    if (h > 0) { hh += h; pesoComHH += peso; }
+  }
+  const cacambas = [...cacambasPorDia.values()].reduce((s, l) => s + qtdCacambas(l), 0);
+  return { execucoes: execucoes.length, emAberto, processos, cacambas, pesoKg, minutos, hh, kgPorHH: hh > 0 ? pesoComHH / hh : null };
+}
+
+export interface LinhaDia extends Totais { dia: string; }
+
+export function resumoPorDia(execucoes: ExecucaoMU[]): LinhaDia[] {
+  const porDia = new Map<string, ExecucaoMU[]>();
+  for (const e of execucoes) {
+    const dia = diaLocal(e.inicio);
+    porDia.set(dia, [...(porDia.get(dia) ?? []), e]);
+  }
+  return [...porDia.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([dia, l]) => ({ dia, ...totais(l) }));
 }
 
 export interface LinhaResumo { chave: string; qtd: number; pesoKg: number; pct: number; }
 
-export function resumirPor(registros: RegistroMonteUmidade[], campo: 'cliente' | 'material'): LinhaResumo[] {
-  const total = registros.reduce((s, r) => s + r.pesoKg, 0);
+export function resumirPor(execucoes: ExecucaoMU[], campo: 'cliente' | 'material' | 'condicao'): LinhaResumo[] {
+  const processos = execucoes.flatMap(e => e.processos);
+  const total = processos.reduce((s, p) => s + p.pesoKg, 0);
   const mapa = new Map<string, { qtd: number; pesoKg: number }>();
-  for (const r of registros) {
-    const chave = (r[campo] || '—').trim().toUpperCase();
+  for (const p of processos) {
+    const chave = campo === 'condicao' ? rotuloCondicao(p.condicao) : (p[campo] || '—').trim().toUpperCase();
     const atual = mapa.get(chave) ?? { qtd: 0, pesoKg: 0 };
     atual.qtd += 1;
-    atual.pesoKg += r.pesoKg;
+    atual.pesoKg += p.pesoKg;
     mapa.set(chave, atual);
   }
   return [...mapa.entries()]
     .map(([chave, v]) => ({ chave, ...v, pct: total > 0 ? v.pesoKg / total : 0 }))
     .sort((a, b) => b.pesoKg - a.pesoKg);
-}
-
-export interface Totais {
-  registros: number;
-  pesoKg: number;
-  molhados: number;
-  pesoMolhadoKg: number;
-  emAberto: number;
-  hh: number;
-  kgPorHH: number | null;
-}
-
-export function totais(registros: RegistroMonteUmidade[]): Totais {
-  let pesoKg = 0, molhados = 0, pesoMolhadoKg = 0, emAberto = 0, hh = 0, pesoComHH = 0;
-  for (const r of registros) {
-    pesoKg += r.pesoKg;
-    if (r.molhado) { molhados += 1; pesoMolhadoKg += r.pesoKg; }
-    const h = horaHomem(r);
-    if (h === null) emAberto += 1;
-    else if (h > 0) { hh += h; pesoComHH += r.pesoKg; }
-  }
-  return { registros: registros.length, pesoKg, molhados, pesoMolhadoKg, emAberto, hh, kgPorHH: hh > 0 ? pesoComHH / hh : null };
-}
-
-/** "AAAA-MM" do horário local do registro. */
-export function mesLocal(iso: string): string {
-  const d = new Date(iso);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
 }

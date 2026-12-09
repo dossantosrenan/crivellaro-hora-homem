@@ -4,6 +4,9 @@
  *   GET    /api/operations/cadastros-rapidos/clientes       → clientes novos cadastrados
  *   POST   /api/operations/cadastros-rapidos/clientes       → cadastra cliente (não repete)
  *   DELETE /api/operations/cadastros-rapidos/clientes/:id   → remove (somente Master)
+ *   GET    /api/operations/cadastros-rapidos/materiais      → materiais novos cadastrados
+ *   POST   /api/operations/cadastros-rapidos/materiais      → cadastra material (não repete)
+ *   DELETE /api/operations/cadastros-rapidos/materiais/:id  → remove (somente Master)
  *   POST   /api/operations/cadastros-rapidos/colaboradores  → cadastra colaborador (não repete;
  *                                                             reativa se estava inativo)
  *
@@ -45,6 +48,32 @@ router.delete('/clientes/:id', seguro(async (req, res) => {
   if (req.authUser?.perfil !== 'Master') { res.status(403).json({ error: 'Só o Master pode remover clientes.' }); return; }
   const cliente = await prisma.clienteCadastro.update({ where: { id: String(req.params.id) }, data: { ativo: false } });
   await prisma.auditLog.create({ data: { entidade: 'ClienteCadastro', entidadeId: cliente.id, acao: 'SOFT_DELETE', autor: req.authUser.usuario, payload: JSON.stringify(cliente) } });
+  res.status(204).end();
+}));
+
+router.get('/materiais', seguro(async (_req, res) => {
+  const lista = await prisma.materialCadastro.findMany({ where: { ativo: true }, orderBy: { nome: 'asc' } });
+  res.json(lista);
+}));
+
+router.post('/materiais', seguro(async (req, res) => {
+  const nome = nomeSchema.parse(req.body).nome.toUpperCase().slice(0, 100);
+  const autor = req.authUser?.usuario ?? 'SISTEMA';
+  const existente = await prisma.materialCadastro.findUnique({ where: { nome } });
+  if (existente) {
+    const material = existente.ativo ? existente : await prisma.materialCadastro.update({ where: { id: existente.id }, data: { ativo: true } });
+    res.json({ ...material, jaExistia: existente.ativo });
+    return;
+  }
+  const material = await prisma.materialCadastro.create({ data: { nome, criadoPor: autor } });
+  await prisma.auditLog.create({ data: { entidade: 'MaterialCadastro', entidadeId: material.id, acao: 'CREATE', autor, payload: JSON.stringify(material) } });
+  res.status(201).json(material);
+}));
+
+router.delete('/materiais/:id', seguro(async (req, res) => {
+  if (req.authUser?.perfil !== 'Master') { res.status(403).json({ error: 'Só o Master pode remover materiais.' }); return; }
+  const material = await prisma.materialCadastro.update({ where: { id: String(req.params.id) }, data: { ativo: false } });
+  await prisma.auditLog.create({ data: { entidade: 'MaterialCadastro', entidadeId: material.id, acao: 'SOFT_DELETE', autor: req.authUser.usuario, payload: JSON.stringify(material) } });
   res.status(204).end();
 }));
 

@@ -1,18 +1,20 @@
 /**
- * <CadastrosRapidos /> — aba "Clientes e colaboradores" do Iniciar Processo.
+ * <CadastrosRapidos /> — aba "Cadastros" do Iniciar Processo (clientes, colaboradores e materiais).
  *
- * Qualquer perfil (inclusive o apontador) cadastra no dia a dia um cliente novo ou
- * um colaborador novo. O servidor não deixa repetir: se o nome já existe, usa o que
+ * Qualquer perfil (inclusive o apontador) cadastra no dia a dia um cliente, um
+ * colaborador ou um material novo. O servidor não deixa repetir: se o nome já existe, usa o que
  * já está cadastrado. Os nomes passam a aparecer nas listas de todas as telas.
- * Só o Master remove clientes cadastrados aqui.
+ * Só o Master remove clientes e materiais cadastrados aqui.
  */
 import React, { useMemo, useState } from 'react';
-import { Building2, CheckCircle2, Loader2, Plus, Search, Trash2, Users } from 'lucide-react';
+import { Boxes, Building2, CheckCircle2, Loader2, Plus, Search, Trash2, Users } from 'lucide-react';
 import { api } from '../../api/client';
 import { CLIENTES_OFICIAIS } from '../../services/sessionAllocationEngine';
 import { normalizarNomeCliente } from '../clientes/clientes';
 import { recarregarClientes, useClientesCadastrados } from '../clientes/useClientesCadastrados';
 import { recarregarColaboradores, useColaboradoresCadastrados } from '../colaboradores/ColaboradoresSugestoes';
+import { MATERIAIS_MONTE } from '../monte-umidade/materiaisMonte';
+import { normalizarMaterial, recarregarMateriais, useMateriaisCadastrados } from '../monte-umidade/useMateriais';
 
 const API = '/operations/cadastros-rapidos';
 const campo = 'w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-2 text-xs text-white outline-none focus:border-violet-400';
@@ -91,6 +93,31 @@ export const CadastrosRapidos: React.FC<{ perfil: string }> = ({ perfil }) => {
   const master = perfil === 'Master';
   const clientesCadastrados = useClientesCadastrados();
   const colaboradores = useColaboradoresCadastrados();
+  const materiaisCadastrados = useMateriaisCadastrados();
+
+  const itensMateriais = useMemo(() => {
+    const padrao = new Set(MATERIAIS_MONTE.map(normalizarMaterial));
+    return [
+      ...MATERIAIS_MONTE.map(nome => ({ chave: `pd-${nome}`, nome, detalhe: undefined as string | undefined, remover: undefined as (() => void) | undefined })),
+      ...materiaisCadastrados
+        .filter(m => !padrao.has(normalizarMaterial(m.nome)))
+        .map(m => ({
+          chave: m.id, nome: m.nome, detalhe: `cadastrado por ${m.criadoPor}`,
+          remover: master ? () => {
+            if (!window.confirm(`Remover o material ${m.nome} da lista?`)) return;
+            api.del(`${API}/materiais/${m.id}`).then(recarregarMateriais).catch(() => undefined);
+          } : undefined,
+        })),
+    ].sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+  }, [materiaisCadastrados, master]);
+
+  const cadastrarMaterial = async (nome: string) => {
+    const padrao = MATERIAIS_MONTE.find(m => normalizarMaterial(m) === normalizarMaterial(nome));
+    if (padrao) return { nome: padrao, jaExistia: true };
+    const r = await api.post<Resposta>(`${API}/materiais`, { nome });
+    recarregarMateriais();
+    return r;
+  };
 
   const itensClientes = useMemo(() => {
     const oficiais = new Set(CLIENTES_OFICIAIS.map(normalizarNomeCliente));
@@ -132,16 +159,17 @@ export const CadastrosRapidos: React.FC<{ perfil: string }> = ({ perfil }) => {
     <section className="rounded-2xl border border-violet-500/30 bg-slate-950/90 p-4 text-white shadow-xl sm:p-5 space-y-4">
       <div>
         <h2 className="flex items-center gap-2 text-base font-black">
-          <Users className="h-5 w-5 text-violet-400" /> Clientes e colaboradores
+          <Users className="h-5 w-5 text-violet-400" /> Cadastros: clientes, colaboradores e materiais
         </h2>
         <p className="text-xs text-slate-400">
-          Cadastre aqui um cliente ou colaborador que ainda não aparece na lista. Nomes repetidos não são duplicados.
-          Depois de cadastrado, o nome aparece para todos nos campos de cliente e de operador.
+          Cadastre aqui um cliente, colaborador ou material que ainda não aparece na lista. Nomes repetidos não são duplicados.
+          Depois de cadastrado, o nome aparece para todos nos campos de cliente, de equipe e de material.
         </p>
       </div>
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 2xl:grid-cols-3">
         <Painel titulo="Clientes" icone={Building2} placeholder="Nome do cliente novo" itens={itensClientes} onCadastrar={cadastrarCliente} />
         <Painel titulo="Colaboradores" icone={Users} placeholder="Nome completo do colaborador" itens={itensColaboradores} onCadastrar={cadastrarColaborador} />
+        <Painel titulo="Materiais" icone={Boxes} placeholder="Nome do material novo" itens={itensMateriais} onCadastrar={cadastrarMaterial} />
       </div>
     </section>
   );
