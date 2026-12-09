@@ -617,13 +617,14 @@ export const DynamicProcessManager: React.FC<{ galpao?: string; perfil?: string 
             <MapPin className="w-3.5 h-3.5 inline mr-1 text-emerald-400" />
             Rua de Produção (2.01 a 2.12 — cada rua com duas posições: /01 e /02)
           </label>
-          <div className="grid grid-cols-4 sm:grid-cols-8 gap-2">
+          <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-6 gap-3">
             {RUAS_PRODUCAO.map(r => {
               const activeCount = activeOpsByRua[r]?.length ?? 0;
               const procNaRua = activeProcessos.find(p => normalizarRua(p.rua) === r);
               const isSelected = rua === r;
+              const pausada = procNaRua?.status === 'PAUSADO';
               return (
-                <div key={r} className="flex flex-col gap-1">
+                <div key={r} className="flex flex-col gap-1.5">
                   <button
                     type="button"
                     onClick={() => {
@@ -637,46 +638,37 @@ export const DynamicProcessManager: React.FC<{ galpao?: string; perfil?: string 
                         setSelectedProcessId(procNaRua ? procNaRua.id : null);
                       }
                     }}
-                    className={`relative p-2 rounded-xl border text-xs font-black transition-all flex flex-col items-center ${
+                    className={`relative min-h-[112px] px-2 py-3 rounded-2xl text-sm font-black transition-all flex flex-col items-center justify-center gap-1 ${
                       isSelected && !procNaRua
-                        ? 'bg-sky-500/25 border-sky-400 text-white ring-2 ring-sky-400/50'
-                        : visibleRuaPanel === r
-                        ? 'bg-emerald-500/25 border-emerald-400 text-white ring-2 ring-emerald-400/30'
+                        ? 'border-2 bg-sky-950/70 border-sky-300 text-white ring-2 ring-sky-300/40'
                         : procNaRua
-                        ? 'bg-slate-900 border-emerald-500/40 text-emerald-100 hover:border-emerald-400'
-                        : 'bg-slate-950 border-slate-800 text-slate-400 hover:border-emerald-500/40'
+                        ? `border-2 bg-slate-900 text-white ${pausada ? 'border-amber-300' : 'border-emerald-300'} ${visibleRuaPanel === r ? 'ring-4 ring-white/30' : ''}`
+                        : 'border border-slate-700 bg-slate-950/80 text-slate-300 hover:border-slate-400'
                     }`}
                   >
                     {r.includes('/') ? (
-                      <span className="leading-tight">
+                      <span className="text-2xl leading-none tracking-tight">
                         {r.split('/')[0]}
-                        <span className="ml-0.5 rounded bg-sky-500/20 px-1 text-[9px] font-black text-sky-200">/{r.split('/')[1]}</span>
+                        <span className="ml-1 align-middle rounded-md bg-white/10 px-1.5 py-0.5 text-sm font-black text-white">/{r.split('/')[1]}</span>
                       </span>
                     ) : (
-                      <span>{r}</span>
+                      <span className="text-2xl leading-none">{r}</span>
                     )}
                     {procNaRua ? (
-                      <span className="mt-0.5 text-[9px] font-bold text-emerald-300 truncate max-w-full">
-                        #{procNaRua.numero_processo}
-                      </span>
-                    ) : null}
-                    {procNaRua?.galpao ? (
-                      <span className="text-[9px] font-black text-emerald-200">{procNaRua.galpao}</span>
-                    ) : null}
-                    {!procNaRua && (
-                      <span className={`mt-0.5 text-[9px] ${isSelected ? 'font-black text-sky-200' : 'text-slate-600'}`}>
-                        {isSelected ? 'Selecionada' : 'Livre'}
+                      <>
+                        <span className={`mt-1 rounded-full px-2.5 py-0.5 text-[11px] font-black uppercase tracking-wide ${pausada ? 'bg-amber-300 text-slate-950' : 'bg-emerald-300 text-slate-950'}`}>
+                          {pausada ? '⏸ Pausada' : '● Em execução'}
+                        </span>
+                        <span className="text-sm font-bold text-slate-100 truncate max-w-full">
+                          #{procNaRua.numero_processo}{procNaRua.galpao ? ` · ${procNaRua.galpao}` : ''}
+                        </span>
+                        <span className="text-sm font-bold text-slate-200">{activeCount} {activeCount === 1 ? 'pessoa' : 'pessoas'}</span>
+                      </>
+                    ) : (
+                      <span className={`mt-1 text-sm ${isSelected ? 'font-black text-sky-200' : 'font-semibold text-slate-400'}`}>
+                        {isSelected ? '✓ Selecionada' : 'Livre'}
                       </span>
                     )}
-                    <span
-                      className={`mt-1 text-[10px] px-1.5 py-0.2 rounded-full ${
-                        activeCount > 0
-                          ? 'bg-emerald-500/30 text-emerald-300'
-                          : 'bg-slate-800 text-slate-500'
-                      }`}
-                    >
-                      {activeCount} op
-                    </span>
                   </button>
                   <button
                     type="button"
@@ -685,7 +677,7 @@ export const DynamicProcessManager: React.FC<{ galpao?: string; perfil?: string 
                       if (procNaRua) setSelectedProcessId(procNaRua.id);
                       setDrawerRua(r);
                     }}
-                    className="text-[10px] font-bold text-emerald-400 hover:text-emerald-300 text-center"
+                    className="rounded-xl border border-slate-600 bg-slate-800 py-2 text-sm font-bold text-white hover:bg-slate-700"
                   >
                     Abrir Rua
                   </button>
