@@ -66,6 +66,8 @@ interface RuaOverviewDrawerProps {
   onLancarAlmoco?: (ajustes: { alocacaoId: string; descontoMin: number }[]) => void;
   /** Opcional (só Master): excluir o processo; chamado depois de apagado no servidor. */
   onProcessoExcluido?: () => void;
+  /** Opcional (só Master): botões extras no topo, ex.: Editar Tudo. */
+  acoesMaster?: React.ReactNode;
 }
 
 const EVIDENCE_DB_NAME = 'crivellaro-operational-evidence';
@@ -235,6 +237,7 @@ export const RuaOverviewDrawer: React.FC<RuaOverviewDrawerProps> = ({
   galpao,
   onLancarAlmoco,
   onProcessoExcluido,
+  acoesMaster,
 }) => {
   const [nowMs, setNowMs] = useState(Date.now());
   const [pauseTarget, setPauseTarget] = useState<{ id: string | null; nome: string } | null>(null);
@@ -600,6 +603,7 @@ export const RuaOverviewDrawer: React.FC<RuaOverviewDrawerProps> = ({
               {onLancarAlmoco && (
                 <LancarAlmocoEquipe rua={rua} alocacoes={alocacoes} onAplicar={onLancarAlmoco} />
               )}
+              {acoesMaster}
               {onProcessoExcluido && (
                 <ExcluirProcessoButton
                   processoId={processo.id}

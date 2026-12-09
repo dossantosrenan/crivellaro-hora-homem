@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from 'react';
+import { EditarProcessoMaster } from '../../features/editar-processo/EditarProcessoMaster';
 import {
   Plus,
   Play,
@@ -87,6 +88,9 @@ export const DynamicProcessManager: React.FC<{ galpao?: string; perfil?: string 
     resumeProcesso,
     updateSessionManual,
     removerProcessoLocal,
+    editarProcessoLocal,
+    editarSessaoLocal,
+    removerSessaoLocal,
     finalizeProcesso,
     definirGalpao,
   } = useProcessSessions();
@@ -967,6 +971,26 @@ export const DynamicProcessManager: React.FC<{ galpao?: string; perfil?: string 
             addOperatorToProcess(drawerProcess.id, drawerRua, operadorNome, 0, true);
           }
         }}
+        acoesMaster={
+          perfil === 'Master' && drawerProcess ? (
+            <EditarProcessoMaster
+              processo={drawerProcess}
+              alocacoes={drawerAlocacoes}
+              ruasOcupadas={activeProcessos.filter(p => p.id !== drawerProcess.id).map(p => normalizarRua(p.rua))}
+              onSalvar={(patchProc, sessoes, excluir) => {
+                const id = drawerProcess.id;
+                if (Object.keys(patchProc).length) editarProcessoLocal(id, patchProc);
+                for (const s of sessoes) editarSessaoLocal(s.id, s.patch);
+                for (const sid of excluir) {
+                  removerSessaoLocal(sid);
+                  // Apaga também no servidor (deixa lápide para não voltar pela sincronização).
+                  api.del(`/processos-admin/sessoes/${encodeURIComponent(sid)}?motivo=${encodeURIComponent('Excluído pelo Master na edição do processo')}`).catch(() => undefined);
+                }
+                if (patchProc.rua) setDrawerRua(normalizarRua(patchProc.rua));
+              }}
+            />
+          ) : undefined
+        }
         onProcessoExcluido={
           perfil === 'Master' && drawerProcess
             ? () => {

@@ -399,7 +399,36 @@ export function useProcessSessions() {
     setAlocacoes(prev => prev.filter(a => a.processo_id !== processoId));
   }, []);
 
+  /** Edição completa (Master) de um processo aberto; troca de rua leva a equipe junto. */
+  const editarProcessoLocal = useCallback((processoId: string, patch: Partial<ProcessoCacamba>) => {
+    setProcessos(prev => prev.map(p => (p.id === processoId ? { ...p, ...patch } : p)));
+    if (patch.rua) {
+      const rua = patch.rua;
+      setAlocacoes(prev => prev.map(a => (a.processo_id === processoId ? { ...a, rua } : a)));
+    }
+  }, []);
+
+  /** Edição completa (Master) de uma entrada/saída. Ajusta o status conforme o fim. */
+  const editarSessaoLocal = useCallback((alocacaoId: string, patch: Partial<AlocacaoOperador>) => {
+    setAlocacoes(prev => prev.map(a => {
+      if (a.id !== alocacaoId) return a;
+      const n = { ...a, ...patch };
+      if ('data_hora_fim' in patch) {
+        if (patch.data_hora_fim && n.status === 'ATIVO') n.status = 'PAUSADO';
+        if (!patch.data_hora_fim) n.status = 'ATIVO';
+      }
+      return n;
+    }));
+  }, []);
+
+  const removerSessaoLocal = useCallback((alocacaoId: string) => {
+    setAlocacoes(prev => prev.filter(a => a.id !== alocacaoId));
+  }, []);
+
   return {
+    editarProcessoLocal,
+    editarSessaoLocal,
+    removerSessaoLocal,
     removerProcessoLocal,
     definirGalpao,
     processos,
