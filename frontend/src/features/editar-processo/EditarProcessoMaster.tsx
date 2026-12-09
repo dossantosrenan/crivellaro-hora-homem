@@ -39,7 +39,7 @@ const pad = (n: number) => String(n).padStart(2, '0');
 const paraInput = (iso?: string | null) => {
   if (!iso) return '';
   const d = new Date(iso);
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
 };
 const paraIso = (v: string) => (v ? new Date(v).toISOString() : null);
 const SUFIXO_FUNCAO = /\s+\((?:Empilhadeirista|Tratorista|Operador de Prensa|Operador de Triagem)\)$/i;
@@ -225,7 +225,7 @@ const Janela: React.FC<Props & { onFechar: () => void }> = ({ processo, alocacoe
               </select>
             </label>
             <label className={`${rot} col-span-2`}>Data/hora de início do processo
-              <input type="datetime-local" className={`mt-1 ${css}`} value={f.criado_em} onChange={e => set('criado_em', e.target.value)} />
+              <input type="datetime-local" step={1} className={`mt-1 ${css}`} value={f.criado_em} onChange={e => set('criado_em', e.target.value)} />
             </label>
           </div>
 
@@ -259,9 +259,9 @@ const Janela: React.FC<Props & { onFechar: () => void }> = ({ processo, alocacoe
                         )}
                         {l.outroProcesso && <span className="mt-0.5 block text-[10px] font-bold text-amber-300">Estava ligado a outro processo — salvar corrige</span>}
                       </td>
-                      <td className="px-2 py-1.5"><input type="datetime-local" className={css} value={l.inicio} disabled={l.excluir} onChange={e => setLinha(l.id, 'inicio', e.target.value)} /></td>
+                      <td className="px-2 py-1.5"><input type="datetime-local" step={1} className={css} value={l.inicio} disabled={l.excluir} onChange={e => setLinha(l.id, 'inicio', e.target.value)} /></td>
                       <td className="px-2 py-1.5 whitespace-nowrap">
-                        <input type="datetime-local" className={css} value={l.fim} disabled={l.excluir} onChange={e => setLinha(l.id, 'fim', e.target.value)} />
+                        <input type="datetime-local" step={1} className={css} value={l.fim} disabled={l.excluir} onChange={e => setLinha(l.id, 'fim', e.target.value)} />
                         {l.fim && !l.excluir && <button type="button" onClick={() => setLinha(l.id, 'fim', '')} className="text-[10px] text-sky-300 underline">voltar a trabalhando</button>}
                       </td>
                       <td className="px-2 py-1.5 w-24"><input type="number" min={0} max={600} className={css} value={l.almoco} disabled={l.excluir} onChange={e => setLinha(l.id, 'almoco', e.target.value)} /></td>

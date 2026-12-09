@@ -2,7 +2,7 @@ import { Request, Response } from 'express';
 import { Prisma } from '@prisma/client';
 import { z } from 'zod';
 import { prisma } from '../lib/prisma.js';
-import { carregarBloqueios, listarExcluidos } from '../lib/protecaoSincronizacao.js';
+import { carregarBloqueios, carregarReaberturas, listarExcluidos } from '../lib/protecaoSincronizacao.js';
 
 const processSchema = z.object({
   id: z.string().min(1).max(100),
@@ -113,6 +113,7 @@ export async function getOperationalSnapshot(_req: Request, res: Response) {
     include: { processo: { select: { rua: true } } },
     orderBy: { inicio: 'desc' },
   });
+  const reaberturas = await carregarReaberturas(prisma);
 
   res.json({
     excluidos: await listarExcluidos(),
@@ -132,6 +133,8 @@ export async function getOperationalSnapshot(_req: Request, res: Response) {
       execucao_iniciada_em: process.execucaoIniciadaEm?.toISOString() ?? null,
       pausado_em: process.pausadoEm?.toISOString() ?? null,
       galpao: process.galpao ?? null,
+      // Reaberto pelo Master: o aparelho descarta a cópia antiga "finalizada".
+      ...(reaberturas.has(process.id) ? { reaberto_em: reaberturas.get(process.id)!.toISOString() } : {}),
     })),
     alocacoes: allocations.map(allocation => ({
       id: allocation.id,
@@ -173,8 +176,16 @@ export async function saveOperationalSnapshot(req: Request, res: Response) {
     );
     const processoTravado = (id: string) =>
       bloqueio.processosFinalizados.has(id) || bloqueio.processosExcluidos.has(id);
+    const reaberturas = await carregarReaberturas(transaction, snapshot.processos.map(p => p.id));
+    // Cópia antiga do tablet tentando finalizar de novo um processo que o Master reabriu.
+    const finalizacaoAntiga = (process: (typeof snapshot.processos)[number]) => {
+      const reaberto = reaberturas.get(process.id);
+      return !!reaberto && process.status === 'FINALIZADO' &&
+        (!process.finalizado_em || new Date(process.finalizado_em).getTime() <= reaberto.getTime());
+    };
+    const ignorados = new Set(snapshot.processos.filter(finalizacaoAntiga).map(p => p.id));
     for (const process of snapshot.processos) {
-      if (processoTravado(process.id)) continue;
+      if (processoTravado(process.id) || ignorados.has(process.id)) continue;
       const data = {
         numeroProcesso: process.numero_processo,
         cliente: process.cliente_id,

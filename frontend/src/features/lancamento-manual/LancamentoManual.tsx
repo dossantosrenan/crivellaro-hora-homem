@@ -7,13 +7,17 @@
  * - Fotos podem ser tiradas durante o rascunho; no lançamento viram do processo.
  * - "Finalizar e lançar" grava no banco central um processo FINALIZADO com as
  *   horas de cada colaborador — entra no BI, Ruas Finalizadas e hora-homem.
+ * - Rua de vários dias: cada colaborador tem o DIA de entrada (e de saída) e a hora
+ *   com segundos. Quem volta outro dia ganha outra linha ("Continuar em outro dia").
+ *   Quem ainda está trabalhando fica sem saída: o processo é lançado ABERTO na rua
+ *   e continua no Centro de Operação até ser finalizado (no mesmo dia ou em outro).
  * - Depois de lançar, a posição fica livre para o próximo.
  *
  * Componente isolado: não altera a tela de processos ao vivo.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AlertTriangle, ArrowLeft, Camera, CheckCircle2, ClipboardEdit, Clock, Cloud, CloudOff, Copy, Edit3, Flag, Loader2, Pencil,
+  AlertTriangle, ArrowLeft, CalendarPlus, Camera, CheckCircle2, ClipboardEdit, Clock, Cloud, CloudOff, Copy, Edit3, Flag, Loader2, Pencil,
   PauseCircle, Play, Plus, Send, Trash2, UserPlus, UtensilsCrossed, X,
 } from 'lucide-react';
 import { LiveCameraModal } from '../patio-overview/LiveCameraModal';
@@ -27,8 +31,9 @@ import { RUAS_PRODUCAO } from '../ruas/ruas';
 import {
   ColaboradorManual, FotoManual, mesclarRascunhos, montarLancamento, RascunhoManual, rascunhoTemConteudo, rascunhoVazio,
   SLOTS_MANUAIS, SlotManual, adicionarParadaEquipe, aplicarParaEquipe, MOTIVO_ALMOCO, operacaoPausada, retomarOperacao,
-  tempoExecucaoMin,
+  tempoExecucaoMin, continuarEmOutroDia, diaBR, diaEntrada,
 } from './lancamentoManualEngine';
+import { EVENTO_PROCESSO_LANCADO } from '../../hooks/useProcessSessions';
 
 const API_RASCUNHOS = '/operations/lancamento-manual/rascunhos';
 type RespostaServidor = Record<string, { rascunho?: RascunhoManual; limpoEm?: string; salvoPor?: string }>;
@@ -43,6 +48,8 @@ const hojeISO = () => {
 };
 const novoId = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`);
 const agoraHHMM = () => new Date().toTimeString().slice(0, 5);
+const dataHoraSeg = (iso: string) =>
+  new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' });
 const CHAVE_ALMOCO = '@crivellaro:almoco_padrao_v1'; // mesmo horário padrão do "Lançar Almoço" do Centro de Operação
 function almocoPadrao(): { inicio: string; fim: string } {
   try {
@@ -162,7 +169,9 @@ export const LancamentoManual: React.FC<{ galpaoPadrao?: string }> = ({ galpaoPa
           </h2>
           <p className="text-xs text-slate-400">
             Para processos que não deu para apontar no app na hora. Preencha os dados da caçamba e, para cada colaborador,
-            o início, as paradas (almoço, parada técnica…) e o fim. Ao finalizar, o processo entra no BI e nos relatórios.
+            o dia e a hora de entrada, as paradas (almoço, parada técnica…) e a saída. A rua pode levar vários dias: quem volta
+            em outro dia ganha outra linha (botão do calendário). Quem ainda está trabalhando fica sem saída e o processo
+            continua aberto na rua.
           </p>
         </div>
         <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-bold ${
@@ -299,7 +308,8 @@ const EditorManual: React.FC<{
   }, [enviando, cameraAberta, acao, onFechar]);
 
   const lancarParadaEquipe = (parada: { motivo: string; inicio: string; fim: string }) => {
-    const { rascunho, afetados } = adicionarParadaEquipe(atual.current, parada, novoId);
+    // Pausa sem fim = operação parada AGORA (hoje). Almoço/parada com fim: vale o dia de cada colaborador.
+    const { rascunho, afetados } = adicionarParadaEquipe(atual.current, parada.fim ? parada : { ...parada, data: hojeISO() }, novoId);
     onChange(rascunho);
     setAcao(null);
     setAviso(afetados > 0
@@ -318,13 +328,22 @@ const EditorManual: React.FC<{
     topoDadosRef.current?.querySelector<HTMLInputElement>('input:not([type=date])')?.focus();
   };
 
-  const adicionarColaborador = (copiarDe?: ColaboradorManual) =>
+  const adicionarColaborador = (copiarDe?: ColaboradorManual) => {
+    // Novo colaborador entra no mesmo dia do último da lista (ou na data do processo).
+    const ultimo = r.colaboradores[r.colaboradores.length - 1];
+    const dia = ultimo?.dataInicio;
     set('colaboradores', [
       ...r.colaboradores,
       copiarDe
         ? { ...copiarDe, id: novoId(), nome: '', paradas: copiarDe.paradas.map(p => ({ ...p, id: novoId() })) }
-        : { id: novoId(), nome: '', funcao: FUNCAO_PADRAO, inicio: '', fim: '', paradas: [] },
+        : { id: novoId(), nome: '', funcao: FUNCAO_PADRAO, inicio: '', fim: '', paradas: [], ...(dia ? { dataInicio: dia } : {}) },
     ]);
+  };
+
+  const continuarOutroDia = (c: ColaboradorManual) => {
+    onChange(continuarEmOutroDia(atual.current, c.id, hojeISO(), novoId));
+    setAviso(`${c.nome || 'Colaborador'}: nova linha para ${diaBR(hojeISO())}. Informe a hora de entrada de hoje (saída vazia = ainda trabalhando).`);
+  };
 
   const lancar = async () => {
     const resultado = montarLancamento(r);
@@ -338,10 +357,24 @@ const EditorManual: React.FC<{
         evidencias: (r.fotos ?? []).map(f => f.id),
         slot: String(r.slot),
       });
+      const aberto = resultado.processo.status !== 'FINALIZADO';
+      if (aberto) {
+        // Já aparece no Centro de Operação da rua, sem recarregar a página.
+        window.dispatchEvent(new CustomEvent(EVENTO_PROCESSO_LANCADO, {
+          detail: {
+            processo: { ...resultado.processo },
+            alocacoes: resultado.sessoes.map(s => ({
+              ...s, processo_id: resultado.processo!.id, rua: resultado.processo!.rua, desconto_almoco_min: 0,
+              motivo_parada: s.motivo_parada ?? undefined,
+            })),
+          },
+        }));
+      }
       onLancado(
         `Processo #${resultado.processo.numero_processo} lançado na rua ${resultado.processo.rua}: ` +
         `${resultado.porColaborador.length} colaborador(es), ${hm(resultado.totalMinutos)} de HH` +
-        `${(r.fotos ?? []).length ? `, ${(r.fotos ?? []).length} foto(s)` : ''}.`
+        `${(r.fotos ?? []).length ? `, ${(r.fotos ?? []).length} foto(s)` : ''}` +
+        (aberto ? '. O processo continua ABERTO na rua — acompanhe e finalize pelo Centro de Operação.' : '.')
       );
     } catch (e) {
       setErroEnvio(e instanceof Error ? e.message : 'Falha ao lançar. Os dados continuam salvos no rascunho.');
@@ -397,8 +430,9 @@ const EditorManual: React.FC<{
               <Trash2 className="h-4 w-4" /> Excluir
             </BotaoBarra>
             <BotaoBarra cor="bg-emerald-700 hover:bg-emerald-600" onClick={lancar} disabled={previa.erros.length > 0 || enviando || fotosEnviando > 0}
-              title={previa.erros.length > 0 ? 'Complete os dados (veja a Conferência) para finalizar.' : 'Finaliza e lança o processo'}>
-              {enviando ? <Loader2 className="h-4 w-4 animate-spin" /> : <Flag className="h-4 w-4" />} Finalizar Rua
+              title={previa.erros.length > 0 ? 'Complete os dados (veja a Conferência) para finalizar.' : 'Lança o processo'}>
+              {enviando ? <Loader2 className="h-4 w-4 animate-spin" /> : <Flag className="h-4 w-4" />}
+              {previa.processo && previa.processo.status !== 'FINALIZADO' ? 'Lançar (rua continua aberta)' : 'Finalizar Rua'}
             </BotaoBarra>
             <BotaoBarra cor="bg-slate-800 hover:bg-slate-700" onClick={irParaDados}>
               <Edit3 className="h-4 w-4" /> Alterar / Editar
@@ -427,7 +461,7 @@ const EditorManual: React.FC<{
           <div ref={topoDadosRef} className="scroll-mt-40">
             <h4 className="mb-2 text-[11px] font-black uppercase tracking-wide text-amber-300">1. Dados do processo</h4>
             <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-              <label><span className={rotulo}>Data do processo</span>
+              <label><span className={rotulo}>Data de início do processo</span>
                 <input type="date" className={campo} value={r.data} max={hojeISO()} onChange={e => set('data', e.target.value)} />
               </label>
               <label><span className={rotulo}>Nº Processo</span>
@@ -497,20 +531,30 @@ const EditorManual: React.FC<{
                 const calc = previa.porColaborador.find(p => p.id === c.id);
                 return (
                   <div key={c.id} className="rounded-xl border border-slate-800 bg-slate-900/60 p-3">
-                    <div className="grid grid-cols-2 gap-2 md:grid-cols-[1.4fr_1fr_0.7fr_0.7fr_auto]">
+                    <div className="grid grid-cols-2 gap-2 md:grid-cols-[1.3fr_1fr_0.9fr_0.75fr_0.75fr_0.9fr_auto]">
                       <label className="col-span-2 md:col-span-1"><span className={rotulo}>Colaborador {idx + 1}</span>
                         <input className={campo} list={LISTA_COLABORADORES_ID} value={c.nome} onChange={e => setColab(c.id, { nome: e.target.value })} placeholder="Nome" />
                       </label>
                       <label><span className={rotulo}>Função</span>
                         <FuncaoSelect value={c.funcao || FUNCAO_PADRAO} onChange={f => setColab(c.id, { funcao: f })} className="w-full" />
                       </label>
-                      <label><span className={rotulo}>Início</span>
-                        <input type="time" className={campo} value={c.inicio} onChange={e => setColab(c.id, { inicio: e.target.value })} />
+                      <label><span className={rotulo}>Dia da entrada</span>
+                        <input type="date" className={campo} value={diaEntrada(r, c)} max={hojeISO()}
+                          onChange={e => setColab(c.id, { dataInicio: e.target.value || undefined })} />
                       </label>
-                      <label><span className={rotulo}>Fim</span>
-                        <input type="time" className={campo} value={c.fim} onChange={e => setColab(c.id, { fim: e.target.value })} />
+                      <label><span className={rotulo}>Entrada (h:m:s)</span>
+                        <input type="time" step={1} className={campo} value={c.inicio} onChange={e => setColab(c.id, { inicio: e.target.value })} />
+                      </label>
+                      <label><span className={rotulo}>Saída (h:m:s)</span>
+                        <input type="time" step={1} className={campo} value={c.fim} onChange={e => setColab(c.id, { fim: e.target.value })} />
+                      </label>
+                      <label><span className={rotulo} title="Só se saiu em outro dia (ex.: virou a noite)">Dia da saída</span>
+                        <input type="date" className={campo} value={c.dataFim ?? ''} max={hojeISO()} title="Vazio = mesmo dia da entrada"
+                          onChange={e => setColab(c.id, { dataFim: e.target.value || undefined })} />
                       </label>
                       <div className="flex items-end gap-1">
+                        <button type="button" title="Continuar em outro dia: a mesma pessoa volta para esta rua hoje" onClick={() => continuarOutroDia(c)}
+                          className="rounded-lg border border-sky-500/40 p-2 text-sky-300 hover:bg-sky-500/10"><CalendarPlus className="h-4 w-4" /></button>
                         <button type="button" title="Novo colaborador com os mesmos horários e paradas" onClick={() => adicionarColaborador(c)}
                           className="rounded-lg border border-slate-700 p-2 text-slate-300 hover:bg-slate-800"><Copy className="h-4 w-4" /></button>
                         <button type="button" title="Remover colaborador" onClick={() => set('colaboradores', r.colaboradores.filter(x => x.id !== c.id))}
@@ -520,7 +564,7 @@ const EditorManual: React.FC<{
 
                     <div className="mt-2 space-y-1.5">
                       {c.paradas.map(p => (
-                        <div key={p.id} className="grid grid-cols-[1fr_auto_auto_auto] items-center gap-2 rounded-lg bg-slate-950/60 px-2 py-1.5">
+                        <div key={p.id} className="grid grid-cols-[1fr_auto_auto_auto_auto] items-center gap-2 rounded-lg bg-slate-950/60 px-2 py-1.5">
                           <select className={campo} value={p.motivo}
                             onChange={e => setColab(c.id, { paradas: c.paradas.map(x => (x.id === p.id ? { ...x, motivo: e.target.value } : x)) })}>
                             <option value="">Motivo da parada...</option>
@@ -530,9 +574,11 @@ const EditorManual: React.FC<{
                               </optgroup>
                             ))}
                           </select>
-                          <input type="time" className={`${campo} w-28`} value={p.inicio} aria-label="Início da parada"
+                          <input type="date" className={`${campo} w-36`} value={p.data || diaEntrada(r, c)} aria-label="Dia da parada" title="Dia da parada"
+                            onChange={e => setColab(c.id, { paradas: c.paradas.map(x => (x.id === p.id ? { ...x, data: e.target.value || undefined } : x)) })} />
+                          <input type="time" step={1} className={`${campo} w-32`} value={p.inicio} aria-label="Início da parada"
                             onChange={e => setColab(c.id, { paradas: c.paradas.map(x => (x.id === p.id ? { ...x, inicio: e.target.value } : x)) })} />
-                          <input type="time" className={`${campo} w-28`} value={p.fim} aria-label="Fim da parada"
+                          <input type="time" step={1} className={`${campo} w-32`} value={p.fim} aria-label="Fim da parada"
                             onChange={e => setColab(c.id, { paradas: c.paradas.map(x => (x.id === p.id ? { ...x, fim: e.target.value } : x)) })} />
                           <button type="button" aria-label="Remover parada" onClick={() => setColab(c.id, { paradas: c.paradas.filter(x => x.id !== p.id) })}
                             className="rounded-md p-1.5 text-rose-300 hover:bg-rose-500/10"><X className="h-4 w-4" /></button>
@@ -546,6 +592,14 @@ const EditorManual: React.FC<{
                         </button>
                         {calc && (
                           <span className="text-[11px] text-slate-300">
+                            <span className="mr-2 text-slate-400">
+                              Entrou {dataHoraSeg(calc.inicioIso)}{calc.fimIso ? ` • saiu ${dataHoraSeg(calc.fimIso)}` : ''}
+                            </span>
+                            {calc.aberto && (
+                              <span className={`mr-2 rounded-full px-2 py-0.5 text-[10px] font-black ${calc.pausado ? 'bg-amber-500/20 text-amber-300' : 'bg-emerald-500/20 text-emerald-300'}`}>
+                                {calc.pausado ? 'EM PAUSA AGORA' : 'TRABALHANDO AGORA'}
+                              </span>
+                            )}
                             Trabalhou <b className="font-mono text-emerald-300">{hm(calc.minutos)}</b>
                             {calc.minutosParado > 0 && <> • parado <b className="font-mono text-amber-300">{hm(calc.minutosParado)}</b></>}
                             {calc.viraDia && <span className="ml-1 text-sky-300">(termina no dia seguinte)</span>}
@@ -604,8 +658,13 @@ const EditorManual: React.FC<{
               <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-3 text-xs text-emerald-100">
                 <div className="mb-1 flex items-center gap-1.5 font-black"><CheckCircle2 className="h-4 w-4" /> Pronto para lançar</div>
                 Processo <b>#{previa.processo?.numero_processo}</b> • Rua <b>{previa.processo?.rua}</b> • {previa.processo?.cliente_id} •{' '}
-                {new Date(previa.processo!.criado_em).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} até{' '}
-                {new Date(previa.processo!.finalizado_em).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}
+                início {dataHoraSeg(previa.processo!.criado_em)}{' '}
+                {previa.processo!.finalizado_em
+                  ? <>• fim {dataHoraSeg(previa.processo!.finalizado_em)}</>
+                  : <b className="text-amber-200">• continua ABERTO na rua (tem gente sem saída)</b>}
+                {previa.dias.length > 1 && (
+                  <div className="mt-1 text-sky-200">Rua trabalhada em {previa.dias.length} dias: {previa.dias.map(diaBR).join(', ')}</div>
+                )}
                 <div className="mt-1 text-sm font-black">
                   {previa.porColaborador.length} colaborador(es) • Total de horas do processo: <span className="font-mono">{hm(previa.totalMinutos)}</span>
                 </div>
@@ -634,7 +693,8 @@ const EditorManual: React.FC<{
             </button>
             <button type="button" onClick={lancar} disabled={previa.erros.length > 0 || enviando || fotosEnviando > 0}
               className="inline-flex items-center gap-1.5 rounded-lg bg-amber-500 px-4 py-2 text-xs font-black text-slate-950 hover:bg-amber-400 disabled:cursor-not-allowed disabled:opacity-40">
-              {enviando ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />} Finalizar e lançar
+              {enviando ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+              {previa.processo && previa.processo.status !== 'FINALIZADO' ? 'Lançar e continuar na rua' : 'Finalizar e lançar'}
             </button>
           </div>
         </div>

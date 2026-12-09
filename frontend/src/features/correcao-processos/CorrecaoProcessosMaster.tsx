@@ -5,7 +5,7 @@
  * um motivo e fica registrada na auditoria com o antes e o depois.
  */
 import React, { useCallback, useEffect, useState } from 'react';
-import { ChevronDown, ChevronUp, Loader2, Pencil, Save, Search, ShieldAlert, Trash2 } from 'lucide-react';
+import { ChevronDown, ChevronUp, Loader2, Pencil, RotateCcw, Save, Search, ShieldAlert, Trash2, UserPlus } from 'lucide-react';
 import { api } from '../../api/client';
 import { CLIENTES_OFICIAIS } from '../../services/sessionAllocationEngine';
 import { GALPOES } from '../funcoes/funcoesOperacionais';
@@ -20,6 +20,7 @@ interface SessaoAdmin {
   fim: string | null;
   desconto_almoco_min: number;
   status: string;
+  motivo?: string | null;
 }
 interface ProcessoAdmin {
   id: string;
@@ -42,11 +43,11 @@ const paraInput = (iso: string | null) => {
   if (!iso) return '';
   const d = new Date(iso);
   const p = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
 };
 const deInput = (v: string) => (v ? new Date(v).toISOString() : null);
 const dataHora = (iso: string | null) =>
-  iso ? new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—';
+  iso ? new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '—';
 
 const campo = 'w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-xs text-white outline-none focus:border-emerald-400';
 const rotulo = 'mb-1 block text-[10px] font-bold uppercase tracking-wide text-slate-400';
@@ -256,6 +257,7 @@ export const CorrecaoProcessosMaster: React.FC = () => {
                           fim: s.fim,
                           almocoMin: s.desconto_almoco_min,
                           status: s.status,
+                          motivo: s.motivo ?? null,
                         }))}
                       />
                     </td>
@@ -293,6 +295,8 @@ const EditorProcesso: React.FC<{ processo: ProcessoAdmin; onSalvo: () => void; o
     rua: processo.rua,
     molhado: processo.molhado,
     galpao: processo.galpao ?? '',
+    criado_em: paraInput(processo.criado_em),
+    finalizado_em: paraInput(processo.finalizado_em),
   });
   const [motivo, setMotivo] = useState('');
   const [msg, setMsg] = useState<{ tipo: 'ok' | 'erro'; texto: string } | null>(null);
@@ -325,6 +329,8 @@ const EditorProcesso: React.FC<{ processo: ProcessoAdmin; onSalvo: () => void; o
     if (f.rua !== processo.rua) mudou.rua = f.rua;
     if (f.molhado !== processo.molhado) mudou.molhado = f.molhado;
     if (f.galpao && f.galpao !== (processo.galpao ?? '')) mudou.galpao = f.galpao;
+    if (f.criado_em && f.criado_em !== paraInput(processo.criado_em)) mudou.criado_em = deInput(f.criado_em);
+    if (f.finalizado_em && f.finalizado_em !== paraInput(processo.finalizado_em)) mudou.finalizado_em = deInput(f.finalizado_em);
     if (Object.keys(mudou).length === 0) { setMsg({ tipo: 'erro', texto: 'Nenhum dado foi alterado.' }); return; }
     executar(
       () => api.patch(`/processos-admin/${encodeURIComponent(processo.id)}`, { ...mudou, motivo: motivo.trim() }),
@@ -332,6 +338,13 @@ const EditorProcesso: React.FC<{ processo: ProcessoAdmin; onSalvo: () => void; o
       onSalvo
     );
   };
+
+  const reabrir = () =>
+    executar(
+      () => api.post(`/processos-admin/${encodeURIComponent(processo.id)}/reabrir`, { motivo: motivo.trim() }),
+      'Processo reaberto: voltou para a rua (pausado). Corrija os horários ou retome no Centro de Operação.',
+      onSalvo
+    );
 
   const excluirProcesso = () =>
     executar(
@@ -373,6 +386,13 @@ const EditorProcesso: React.FC<{ processo: ProcessoAdmin; onSalvo: () => void; o
             <select className={campo} value={f.galpao} onChange={set('galpao')}>{!processo.galpao && <option value="">— não informado —</option>}{GALPOES.map(g => <option key={g}>{g}</option>)}</select>
           </label>
         </div>
+        <label className="md:col-span-2"><span className={rotulo}>Início do processo (dia e hora:min:seg)</span>
+          <input type="datetime-local" step={1} className={campo} value={f.criado_em} onChange={set('criado_em')} />
+        </label>
+        <label className="md:col-span-2"><span className={rotulo}>Fim do processo (dia e hora:min:seg)</span>
+          <input type="datetime-local" step={1} className={campo} value={f.finalizado_em} onChange={set('finalizado_em')}
+            disabled={processo.status !== 'FINALIZADO'} title={processo.status !== 'FINALIZADO' ? 'Processo ainda aberto na rua' : undefined} />
+        </label>
       </div>
 
       <label className="block">
@@ -394,6 +414,17 @@ const EditorProcesso: React.FC<{ processo: ProcessoAdmin; onSalvo: () => void; o
         >
           <Save className="h-4 w-4" /> Salvar correção
         </button>
+        {processo.status === 'FINALIZADO' && (
+          <button
+            type="button"
+            disabled={ocupado}
+            onClick={reabrir}
+            title="Volta o processo para a rua (pausado) para corrigir horários ou continuar o trabalho"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-sky-700 px-4 py-2 text-xs font-black hover:bg-sky-600 disabled:opacity-50"
+          >
+            <RotateCcw className="h-4 w-4" /> Reabrir processo
+          </button>
+        )}
         {confirmaExclusao ? (
           <>
             <span className="text-xs font-bold text-rose-300">Excluir o processo #{processo.numero_processo} e todas as horas dele?</span>
@@ -428,6 +459,7 @@ const EditorProcesso: React.FC<{ processo: ProcessoAdmin; onSalvo: () => void; o
             ))}
           </div>
         )}
+        <NovaSessaoMaster processoId={processo.id} padrao={processo.criado_em} motivo={motivo} motivoOk={motivoOk} onIncluido={onSalvo} />
         <p className="mt-2 text-[11px] text-slate-500">As correções de horas também usam o motivo escrito acima.</p>
       </div>
     </div>
@@ -474,8 +506,9 @@ const LinhaSessao: React.FC<{ sessao: SessaoAdmin; motivo: string; motivoOk: boo
   return (
     <div className="flex flex-wrap items-end gap-2 rounded-lg border border-slate-800 bg-slate-950/60 p-2">
       <label className="min-w-[180px] flex-1"><span className={rotulo}>Colaborador</span><input className={campo} value={nome} onChange={e => setNome(e.target.value)} /></label>
-      <label><span className={rotulo}>Início</span><input type="datetime-local" className={campo} value={inicio} onChange={e => setInicio(e.target.value)} /></label>
-      <label><span className={rotulo}>Fim</span><input type="datetime-local" className={campo} value={fim} onChange={e => setFim(e.target.value)} /></label>
+      <label><span className={rotulo}>Entrada (dia e hora)</span><input type="datetime-local" step={1} className={campo} value={inicio} onChange={e => setInicio(e.target.value)} /></label>
+      <label><span className={rotulo}>Saída (dia e hora)</span><input type="datetime-local" step={1} className={campo} value={fim} onChange={e => setFim(e.target.value)} /></label>
+      {sessao.motivo && <span className="self-center rounded-md bg-amber-500/10 px-2 py-1 text-[10px] font-bold text-amber-300">Parou: {sessao.motivo}</span>}
       <label className="w-24"><span className={rotulo}>Almoço (min)</span><input className={campo} inputMode="numeric" value={almoco} onChange={e => setAlmoco(e.target.value)} /></label>
       <button type="button" onClick={salvar} className="rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-bold hover:bg-emerald-600">Salvar</button>
       {confirmar ? (
@@ -486,6 +519,53 @@ const LinhaSessao: React.FC<{ sessao: SessaoAdmin; motivo: string; motivoOk: boo
       ) : (
         <button type="button" onClick={() => setConfirmar(true)} className="rounded-lg border border-rose-500/50 px-3 py-1.5 text-xs font-bold text-rose-300">Excluir</button>
       )}
+      {estado && <span className="w-full text-[11px] text-slate-300">{estado}</span>}
+    </div>
+  );
+};
+
+/** Inclui uma entrada/saída que não foi apontada (ex.: alguém que trabalhou em outro dia). */
+const NovaSessaoMaster: React.FC<{ processoId: string; padrao: string; motivo: string; motivoOk: boolean; onIncluido: () => void }> = ({
+  processoId, padrao, motivo, motivoOk, onIncluido,
+}) => {
+  const [aberto, setAberto] = useState(false);
+  const [nome, setNome] = useState('');
+  const [inicio, setInicio] = useState(paraInput(padrao));
+  const [fim, setFim] = useState('');
+  const [almoco, setAlmoco] = useState('0');
+  const [estado, setEstado] = useState<string | null>(null);
+
+  const incluir = async () => {
+    if (!motivoOk) { setEstado('Escreva o motivo acima.'); return; }
+    if (nome.trim().length < 2 || !inicio) { setEstado('Informe o colaborador e a entrada.'); return; }
+    try {
+      await api.post(`/processos-admin/${encodeURIComponent(processoId)}/sessoes`, {
+        motivo: motivo.trim(), colaborador: nome.trim(), inicio: deInput(inicio), fim: deInput(fim), desconto_almoco_min: Number(almoco) || 0,
+      });
+      setEstado('Incluído.');
+      setNome(''); setFim('');
+      onIncluido();
+    } catch (e) {
+      setEstado(e instanceof Error ? e.message : 'Falha.');
+    }
+  };
+
+  if (!aberto) {
+    return (
+      <button type="button" onClick={() => setAberto(true)}
+        className="mt-2 inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 px-3 py-1.5 text-xs font-bold text-emerald-300 hover:bg-emerald-500/10">
+        <UserPlus className="h-4 w-4" /> Incluir entrada de colaborador (outro dia ou esquecida)
+      </button>
+    );
+  }
+  return (
+    <div className="mt-2 flex flex-wrap items-end gap-2 rounded-lg border border-emerald-500/30 bg-emerald-950/20 p-2">
+      <label className="min-w-[180px] flex-1"><span className={rotulo}>Colaborador</span><input className={campo} value={nome} onChange={e => setNome(e.target.value)} placeholder="Nome" /></label>
+      <label><span className={rotulo}>Entrada (dia e hora)</span><input type="datetime-local" step={1} className={campo} value={inicio} onChange={e => setInicio(e.target.value)} /></label>
+      <label><span className={rotulo}>Saída (dia e hora)</span><input type="datetime-local" step={1} className={campo} value={fim} onChange={e => setFim(e.target.value)} /></label>
+      <label className="w-24"><span className={rotulo}>Almoço (min)</span><input className={campo} inputMode="numeric" value={almoco} onChange={e => setAlmoco(e.target.value)} /></label>
+      <button type="button" onClick={incluir} className="rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-bold hover:bg-emerald-600">Incluir</button>
+      <button type="button" onClick={() => setAberto(false)} className="rounded-lg bg-slate-800 px-3 py-1.5 text-xs font-bold">Cancelar</button>
       {estado && <span className="w-full text-[11px] text-slate-300">{estado}</span>}
     </div>
   );

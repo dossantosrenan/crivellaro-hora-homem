@@ -11,7 +11,8 @@
  *  3. Mesmo sem pendência, finalizar é um caminho sem volta: processo finalizado no
  *     aparelho e aberto no banco → vale o aparelho; sessão encerrada no aparelho e
  *     aberta no banco → vale o aparelho.
- *  4. Senão → vale o banco.
+ *  4. Processo REABERTO pelo Master depois que o aparelho o finalizou → vale o banco.
+ *  5. Senão → vale o banco.
  *  Itens excluídos pelo Master são descartados; itens só do aparelho são mantidos.
  */
 import type { AlocacaoOperador, ProcessoCacamba } from '../../services/sessionAllocationEngine';
@@ -36,9 +37,12 @@ export function mesclarSnapshot(
   const localA = new Map(locaisA.map(a => [a.id, a]));
   const finalizadoNoBanco = new Set(remoto.processos.filter(p => p.status === 'FINALIZADO').map(p => p.id));
 
+  const reabertoDepois = (r: ProcessoCacamba, l: ProcessoCacamba) =>
+    !!r.reaberto_em && l.status === 'FINALIZADO' &&
+    (!l.finalizado_em || new Date(l.finalizado_em).getTime() <= new Date(r.reaberto_em).getTime());
   const processos = remoto.processos.map(r => {
     const l = localP.get(r.id);
-    if (!l || r.status === 'FINALIZADO') return r;
+    if (!l || r.status === 'FINALIZADO' || reabertoDepois(r, l)) return r;
     if (pendente || l.status === 'FINALIZADO') return l;
     return r;
   });
