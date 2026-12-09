@@ -14,7 +14,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle, ArrowLeft, Camera, CheckCircle2, ClipboardEdit, Clock, Cloud, CloudOff, Copy, Edit3, Flag, Loader2, Pencil,
-  PauseCircle, Play, Plus, Send, Timer, Trash2, UserPlus, UtensilsCrossed, X,
+  PauseCircle, Play, Plus, Send, Trash2, UserPlus, UtensilsCrossed, X,
 } from 'lucide-react';
 import { LiveCameraModal } from '../patio-overview/LiveCameraModal';
 import { api } from '../../api/client';
@@ -26,8 +26,8 @@ import { LISTA_COLABORADORES_ID } from '../colaboradores/ColaboradoresSugestoes'
 import { RUAS_PRODUCAO } from '../ruas/ruas';
 import {
   ColaboradorManual, FotoManual, mesclarRascunhos, montarLancamento, RascunhoManual, rascunhoTemConteudo, rascunhoVazio,
-  SLOTS_MANUAIS, SlotManual, adicionarParadaEquipe, aplicarParadaAutomatica, aplicarParaEquipe, avisosLancamento,
-  HORARIO_PARADA_CACAMBAS, MOTIVO_ALMOCO, operacaoPausada, retomarOperacao, tempoExecucaoMin,
+  SLOTS_MANUAIS, SlotManual, adicionarParadaEquipe, aplicarParaEquipe, MOTIVO_ALMOCO, operacaoPausada, retomarOperacao,
+  tempoExecucaoMin,
 } from './lancamentoManualEngine';
 
 const API_RASCUNHOS = '/operations/lancamento-manual/rascunhos';
@@ -278,26 +278,17 @@ const EditorManual: React.FC<{
   const [agora, setAgora] = useState(Date.now());
   const topoDadosRef = useRef<HTMLDivElement>(null);
 
-  // Relógio da barra (Execução) + parada automática das 15:45 (igual ao app ao vivo).
+  // Relógio da barra (Execução).
   useEffect(() => {
     const t = window.setInterval(() => setAgora(Date.now()), 30000);
     return () => window.clearInterval(t);
   }, []);
-  useEffect(() => {
-    const parado = aplicarParadaAutomatica(atual.current, agora);
-    if (parado) {
-      onChange(parado);
-      setAviso(`Horário de parada das caçambas: hora dos colaboradores parada automaticamente às ${HORARIO_PARADA_CACAMBAS}.`);
-    }
-  }, [agora, r.data, r.colaboradores, onChange]);
-
   const pausada = operacaoPausada(r);
   const execucaoMin = tempoExecucaoMin(r, agora);
-  const avisos = useMemo(() => avisosLancamento(r), [r]);
 
   const set = <K extends keyof RascunhoManual>(k: K, v: RascunhoManual[K]) => onChange({ ...r, [k]: v });
   const setColab = (id: string, patch: Partial<ColaboradorManual>) =>
-    set('colaboradores', r.colaboradores.map(c => (c.id === id ? { ...c, ...patch, ...('fim' in patch ? { fimAutomatico: false } : {}) } : c)));
+    set('colaboradores', r.colaboradores.map(c => (c.id === id ? { ...c, ...patch } : c)));
 
   const previa = useMemo(() => montarLancamento(r), [r]);
 
@@ -383,10 +374,6 @@ const EditorManual: React.FC<{
           <div className="mt-2.5 flex flex-wrap items-center gap-2">
             <div className="flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-xs font-bold text-emerald-300">
               <Clock className="h-4 w-4" /> Execução: {hm(execucaoMin)}
-            </div>
-            <div title="As caçambas param neste horário: quem ficar com a hora aberta é parado sozinho."
-              className="flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-xs font-bold text-sky-300">
-              <Timer className="h-4 w-4" /> Parada auto: {HORARIO_PARADA_CACAMBAS}
             </div>
             <BotaoBarra cor="bg-sky-600 hover:bg-sky-500" onClick={() => setCameraAberta(true)}>
               <Camera className="h-4 w-4" /> Tirar Foto (Câmera)
@@ -562,7 +549,6 @@ const EditorManual: React.FC<{
                             Trabalhou <b className="font-mono text-emerald-300">{hm(calc.minutos)}</b>
                             {calc.minutosParado > 0 && <> • parado <b className="font-mono text-amber-300">{hm(calc.minutosParado)}</b></>}
                             {calc.viraDia && <span className="ml-1 text-sky-300">(termina no dia seguinte)</span>}
-                            {c.fimAutomatico && <span className="ml-1 text-sky-300">(parado automaticamente às {HORARIO_PARADA_CACAMBAS})</span>}
                           </span>
                         )}
                       </div>
@@ -624,11 +610,6 @@ const EditorManual: React.FC<{
                   {previa.porColaborador.length} colaborador(es) • Total de horas do processo: <span className="font-mono">{hm(previa.totalMinutos)}</span>
                 </div>
               </div>
-            )}
-            {avisos.length > 0 && (
-              <ul className="mt-2 space-y-0.5 rounded-lg border border-amber-500/40 bg-amber-500/10 p-2 text-[11px] text-amber-100">
-                {avisos.map(a => <li key={a} className="flex items-center gap-1.5"><AlertTriangle className="h-3.5 w-3.5 shrink-0" /> {a}</li>)}
-              </ul>
             )}
             {erroEnvio && <p className="mt-2 rounded-lg bg-rose-500/15 p-2 text-xs font-bold text-rose-200">{erroEnvio}</p>}
           </div>
@@ -754,7 +735,7 @@ const ParadaEquipeModal: React.FC<{
         <p className="text-[11px] text-slate-400">
           {almoco
             ? 'O almoço é lançado para todos os colaboradores com horário de início e não conta como hora trabalhada.'
-            : 'Sem fim, a operação fica pausada até você clicar em "Retomar Operação". Às ' + HORARIO_PARADA_CACAMBAS + ' a pausa fecha sozinha.'}
+            : 'Sem fim, a operação fica pausada até você clicar em "Retomar Operação".'}
         </p>
         <div className="flex justify-end gap-2">
           <button type="button" onClick={onCancelar} className="rounded-lg bg-slate-800 px-3 py-2 text-xs font-bold">Cancelar</button>
@@ -787,10 +768,6 @@ const EditarTudoModal: React.FC<{
             <input type="time" className={campo} value={fim} onChange={e => setFim(e.target.value)} />
           </label>
         </div>
-        <button type="button" onClick={() => setFim(HORARIO_PARADA_CACAMBAS)}
-          className="rounded-lg border border-sky-500/40 px-2.5 py-1 text-[11px] font-bold text-sky-200 hover:bg-sky-500/10">
-          Usar fim {HORARIO_PARADA_CACAMBAS} (parada das caçambas)
-        </button>
         <label className="block"><span className={rotulo}>Função de todos (opcional)</span>
           <select className={campo} value={funcao} onChange={e => setFuncao(e.target.value)}>
             <option value="">Não mudar</option>

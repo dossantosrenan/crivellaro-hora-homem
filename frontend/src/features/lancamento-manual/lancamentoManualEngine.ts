@@ -19,8 +19,6 @@ export type SlotManual = (typeof SLOTS_MANUAIS)[number];
 export interface ParadaManual { id: string; motivo: string; inicio: string; fim: string }
 export interface ColaboradorManual {
   id: string; nome: string; funcao: string; inicio: string; fim: string; paradas: ParadaManual[];
-  /** true = o fim foi preenchido pela parada automática das 15:45 (não digitado). */
-  fimAutomatico?: boolean;
 }
 /** Foto já enviada ao servidor (sem processo) — ligada ao processo no lançamento. */
 export interface FotoManual { id: string; categoria: string; observacao: string; capturadaEm: string }
@@ -232,37 +230,9 @@ export function rascunhoTemConteudo(r: RascunhoManual | undefined | null): boole
   );
 }
 
-// ───────────────────────── Botões inteligentes + parada das 15:45 ─────────────────────────
+// ───────────────────────── Botões inteligentes (iguais aos do Centro de Operação) ─────────────────────────
 
-/** Horário em que as caçambas param (combinado com os supervisores). */
-export const HORARIO_PARADA_CACAMBAS = '15:45';
 export const MOTIVO_ALMOCO = 'Almoço / Refeição';
-
-const minutosDoDia = (hhmm: string) => { const [h, m] = hhmm.split(':').map(Number); return h * 60 + m; };
-
-/**
- * Parada automática das 15:45 — igual ao app ao vivo: quem começou antes das 15:45
- * e ficou com a hora aberta (sem "Fim") tem a hora parada às 15:45, assim que esse
- * horário passa no dia do processo. Paradas da equipe ainda abertas também fecham às 15:45.
- * Não mexe em horário que o apontador digitou. Devolve null quando não há nada a parar.
- */
-export function aplicarParadaAutomatica(r: RascunhoManual, agoraMs: number = Date.now()): RascunhoManual | null {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(r.data)) return null;
-  if (agoraMs < absoluto(r.data, HORARIO_PARADA_CACAMBAS)) return null;
-  const corte = minutosDoDia(HORARIO_PARADA_CACAMBAS);
-  let mudou = false;
-  const colaboradores = r.colaboradores.map(c => {
-    if (!HORA.test(c.inicio) || c.fim.trim() || minutosDoDia(c.inicio) >= corte) return c;
-    mudou = true;
-    return {
-      ...c,
-      fim: HORARIO_PARADA_CACAMBAS,
-      fimAutomatico: true,
-      paradas: c.paradas.map(p => (HORA.test(p.inicio) && !p.fim.trim() ? { ...p, fim: HORARIO_PARADA_CACAMBAS } : p)),
-    };
-  });
-  return mudou ? { ...r, colaboradores } : null;
-}
 
 /** A operação está pausada? (alguma parada da equipe começou e ainda não terminou) */
 export function operacaoPausada(r: RascunhoManual): boolean {
@@ -308,7 +278,7 @@ export function aplicarParaEquipe(r: RascunhoManual, v: { inicio?: string; fim?:
     colaboradores: r.colaboradores.map(c => ({
       ...c,
       ...(v.inicio ? { inicio: v.inicio } : {}),
-      ...(v.fim ? { fim: v.fim, fimAutomatico: false } : {}),
+      ...(v.fim ? { fim: v.fim } : {}),
       ...(v.funcao ? { funcao: v.funcao } : {}),
     })),
   };
@@ -316,7 +286,7 @@ export function aplicarParaEquipe(r: RascunhoManual, v: { inicio?: string; fim?:
 
 /**
  * Tempo de execução do processo: do primeiro início até o último fim.
- * Com alguém ainda trabalhando (sem fim), conta até agora (no máximo até as 15:45 do dia).
+ * Com alguém ainda trabalhando (sem fim), conta até agora.
  */
 export function tempoExecucaoMin(r: RascunhoManual, agoraMs: number = Date.now()): number {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(r.data)) return 0;
@@ -327,15 +297,8 @@ export function tempoExecucaoMin(r: RascunhoManual, agoraMs: number = Date.now()
     const i = absoluto(r.data, c.inicio);
     ini = Math.min(ini, i);
     if (HORA.test(c.fim)) fim = Math.max(fim, absoluto(r.data, c.fim, i + MIN));
-    else fim = Math.max(fim, Math.min(agoraMs, Math.max(i, absoluto(r.data, HORARIO_PARADA_CACAMBAS, i))));
+    else fim = Math.max(fim, Math.max(i, agoraMs));
   }
   return Number.isFinite(ini) && fim > ini ? Math.round((fim - ini) / MIN) : 0;
 }
 
-/** Avisos que não bloqueiam o lançamento (ex.: fim depois das 15:45). */
-export function avisosLancamento(r: RascunhoManual): string[] {
-  const corte = minutosDoDia(HORARIO_PARADA_CACAMBAS);
-  return r.colaboradores
-    .filter(c => HORA.test(c.inicio) && HORA.test(c.fim) && minutosDoDia(c.inicio) < corte && minutosDoDia(c.fim) > corte)
-    .map(c => `${c.nome.trim() || 'Colaborador'}: fim às ${c.fim}, depois do horário de parada das caçambas (${HORARIO_PARADA_CACAMBAS}).`);
-}
