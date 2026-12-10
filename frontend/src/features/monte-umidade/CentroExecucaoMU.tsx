@@ -41,7 +41,7 @@ export const HOVER_BOTAO =
   'transition-all duration-150 hover:-translate-y-0.5 hover:shadow-lg active:translate-y-0 active:scale-[0.98] disabled:hover:translate-y-0 disabled:hover:shadow-none';
 
 const campo = 'w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-2 text-sm text-white outline-none focus:border-cyan-400';
-const rotulo = 'mb-1 block text-[11px] font-bold uppercase tracking-wide text-slate-400';
+const rotulo = 'mb-1 block text-xs font-bold uppercase tracking-wide text-slate-400';
 
 const p2 = (n: number) => String(n).padStart(2, '0');
 const hm = (min: number) => `${Math.floor(min / 60)}h ${p2(Math.round(min % 60))}m`;
@@ -423,10 +423,10 @@ export const CentroExecucaoMU: React.FC<Props> = ({
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="text-xl font-black sm:text-2xl">Centro de Operação — {titulo}</h2>
-              <span className="rounded-full border border-emerald-400/30 bg-emerald-500/20 px-2.5 py-0.5 text-[11px] font-black text-emerald-300">
+              <span className="rounded-full border border-emerald-400/30 bg-emerald-500/20 px-2.5 py-0.5 text-xs font-black text-emerald-300">
                 {e.operadores.length} {e.fim ? 'na equipe' : 'ativo(s)'}
               </span>
-              <span className={`rounded-full border px-2 py-0.5 text-[10px] font-black ${e.fim
+              <span className={`rounded-full border px-2 py-0.5 text-xs font-black ${e.fim
                 ? 'border-slate-500/40 bg-slate-700/60 text-slate-200' : parada ? 'border-amber-400/30 bg-amber-500/20 text-amber-300' : 'border-emerald-400/20 bg-emerald-500/15 text-emerald-300'}`}>
                 {e.fim ? `${titulo.toUpperCase()} FINALIZADO` : parada ? 'OPERAÇÃO PAUSADA' : 'OPERAÇÃO EM EXECUÇÃO'}
               </span>
@@ -435,7 +435,7 @@ export const CentroExecucaoMU: React.FC<Props> = ({
               <div className="flex flex-wrap gap-2">
                 {campos.map(c => (
                   <div key={c.rotulo} className={`rounded-xl border border-slate-600 bg-slate-950/80 px-2.5 py-1 ${c.largo ? 'max-w-[22rem]' : ''}`}>
-                    <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">{c.rotulo}</div>
+                    <div className="text-xs font-bold uppercase tracking-wider text-slate-400">{c.rotulo}</div>
                     <div className={`text-sm font-black leading-tight ${c.cor} ${c.largo ? 'truncate' : ''}`} title={c.valor}>{c.valor}</div>
                   </div>
                 ))}
@@ -586,10 +586,10 @@ export const CentroExecucaoMU: React.FC<Props> = ({
                         <div>
                           <p className="text-sm font-black text-white">
                             {o.replace(/\s*\([^)]*\)\s*$/, '')}
-                            <span className="ml-2 rounded-md border border-slate-700 px-1.5 py-0.5 text-[10px] font-bold text-slate-300">{funcaoDoNome(o)}</span>
+                            <span className="ml-2 rounded-md border border-slate-700 px-1.5 py-0.5 text-xs font-bold text-slate-300">{funcaoDoNome(o)}</span>
                           </p>
                           <p className="mt-0.5 text-xs font-bold text-emerald-300">{e.fim ? 'Trabalhou' : 'Tempo ativo'}: {hm(execucaoMin)}</p>
-                          <p className="mt-0.5 text-[11px] text-slate-400">
+                          <p className="mt-0.5 text-xs text-slate-400">
                             Entrou: {dataHora(e.inicio)}{e.fim && <> • saiu: {dataHora(e.fim)}</>}
                           </p>
                         </div>
@@ -619,7 +619,7 @@ export const CentroExecucaoMU: React.FC<Props> = ({
                       <div>
                         <p className="text-sm font-black text-white">#{p.numeroProcesso} <span className="font-bold text-slate-300">• {p.cliente}</span></p>
                         <p className="mt-0.5 text-xs font-bold text-amber-200">Caçamba {p.cacamba} • {kg(p.pesoKg)} kg</p>
-                        <p className="mt-0.5 text-[11px] text-slate-400">{p.material} • {rotuloCondicao(p.condicao)}{p.rua ? ` • Rua ${p.rua}` : ''}</p>
+                        <p className="mt-0.5 text-xs text-slate-400">{p.material} • {rotuloCondicao(p.condicao)}{p.rua ? ` • Rua ${p.rua}` : ''}</p>
                       </div>
                       <div className="flex items-center gap-1">
                         <button type="button" onClick={() => abrirEdicaoProc(i)} title="Editar processo" aria-label={`Editar processo ${p.numeroProcesso}`}

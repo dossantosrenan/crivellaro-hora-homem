@@ -49,7 +49,7 @@ export const Logo02: React.FC<Logo02Props> = ({ compact = false, className = '' 
           <div className="text-sm font-extrabold tracking-wider text-white">
             CRIVELLARO
           </div>
-          <div className="text-[10px] font-semibold tracking-[0.22em] text-emerald-300">
+          <div className="text-xs font-semibold tracking-[0.22em] text-emerald-300">
             AMBIENTAL
           </div>
         </div>

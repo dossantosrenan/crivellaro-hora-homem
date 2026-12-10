@@ -89,14 +89,14 @@ export const HorasEsquecidasAlerta: React.FC<Props> = ({ alocacoes, onCorrigir }
           <button
             type="button"
             onClick={() => setEditando(e => !e)}
-            className="inline-flex items-center gap-1 rounded-lg border border-amber-400/40 px-2.5 py-1.5 text-[11px] font-bold hover:bg-amber-500/20"
+            className="inline-flex items-center gap-1 rounded-lg border border-amber-400/40 px-2.5 py-1.5 text-xs font-bold hover:bg-amber-500/20"
           >
             <Settings2 className="h-3.5 w-3.5" /> Fim do turno
           </button>
           <button
             type="button"
             onClick={() => corrigir(lista.map(i => i.alocacaoId))}
-            className="rounded-lg bg-amber-500 px-3 py-1.5 text-[11px] font-black text-slate-950 hover:bg-amber-400"
+            className="rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-black text-slate-950 hover:bg-amber-400"
           >
             Corrigir todas
           </button>
@@ -120,7 +120,7 @@ export const HorasEsquecidasAlerta: React.FC<Props> = ({ alocacoes, onCorrigir }
 
       <div className="mt-3 overflow-hidden rounded-xl border border-amber-400/20">
         <table className="w-full text-xs">
-          <thead className="bg-amber-500/10 text-[10px] uppercase tracking-wide text-amber-200/80">
+          <thead className="bg-amber-500/10 text-xs uppercase tracking-wide text-amber-200/80">
             <tr>
               <th className="px-3 py-2 text-left">Colaborador</th>
               <th className="px-3 py-2 text-left">Rua</th>
@@ -142,7 +142,7 @@ export const HorasEsquecidasAlerta: React.FC<Props> = ({ alocacoes, onCorrigir }
                   <button
                     type="button"
                     onClick={() => corrigir([i.alocacaoId])}
-                    className="rounded-md border border-amber-400/40 px-2 py-1 text-[11px] font-bold hover:bg-amber-500/20"
+                    className="rounded-md border border-amber-400/40 px-2 py-1 text-xs font-bold hover:bg-amber-500/20"
                   >
                     Corrigir
                   </button>

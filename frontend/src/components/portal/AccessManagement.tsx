@@ -162,7 +162,7 @@ export const AccessManagement: React.FC<AccessManagementProps> = ({ users, onSav
                   </option>
                 ))}
               </select>
-              <p className="mt-1 text-[11px] text-slate-500">{DESCRICAO_PERFIL[perfil]}</p>
+              <p className="mt-1 text-xs text-slate-500">{DESCRICAO_PERFIL[perfil]}</p>
             </div>
             <div>
               <label className="block text-xs font-bold text-slate-600 mb-1">Status</label>
@@ -204,7 +204,7 @@ export const AccessManagement: React.FC<AccessManagementProps> = ({ users, onSav
         )}
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
-            <thead className="bg-slate-50 text-slate-600 uppercase text-[11px] border-b border-slate-200">
+            <thead className="bg-slate-50 text-slate-600 uppercase text-xs border-b border-slate-200">
               <tr>
                 <th className="px-4 py-3">Nome</th>
                 <th className="px-4 py-3">Usuário</th>
@@ -244,7 +244,7 @@ export const AccessManagement: React.FC<AccessManagementProps> = ({ users, onSav
                       {onDeleteUser && u.id !== currentUserId && (
                         confirmDeleteId === u.id ? (
                           <>
-                            <span className="text-[11px] font-semibold text-red-700">Excluir {u.usuario}?</span>
+                            <span className="text-xs font-semibold text-red-700">Excluir {u.usuario}?</span>
                             <button
                               type="button"
                               disabled={deletingId === u.id}

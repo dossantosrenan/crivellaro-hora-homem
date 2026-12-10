@@ -89,8 +89,8 @@ const Janela: React.FC<Props & { onFechar: () => void }> = ({ rua, alocacoes, on
       <div role="dialog" aria-modal="true" className="flex max-h-[92vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-orange-500/40 bg-slate-950 text-white shadow-2xl">
         <div className="flex items-start justify-between border-b border-slate-800 bg-slate-900 px-5 py-3">
           <div>
-            <h2 className="flex items-center gap-2 text-sm font-black"><UtensilsCrossed className="h-5 w-5 text-orange-400" /> Lançar almoço — Rua {rua}</h2>
-            <p className="text-[11px] text-slate-400">Para quando esqueceram de parar a equipe no almoço. O tempo do almoço sai da hora-homem.</p>
+            <h2 className="flex items-center gap-2 text-lg font-black"><UtensilsCrossed className="h-5 w-5 text-orange-400" /> Lançar almoço — Rua {rua}</h2>
+            <p className="text-xs text-slate-400">Para quando esqueceram de parar a equipe no almoço. O tempo do almoço sai da hora-homem.</p>
           </div>
           <button type="button" onClick={onFechar} className="rounded-lg p-1.5 text-slate-400 hover:text-white" aria-label="Fechar"><X className="h-5 w-5" /></button>
         </div>
@@ -108,15 +108,15 @@ const Janela: React.FC<Props & { onFechar: () => void }> = ({ rua, alocacoes, on
           <>
             <div className="space-y-4 overflow-y-auto p-5">
               <div className="grid grid-cols-3 gap-3">
-                <label className="text-[10px] font-bold uppercase text-slate-400">Dia
+                <label className="text-xs font-bold uppercase text-slate-400">Dia
                   <input type="date" value={dia} max={diaLocal(Date.now())} onChange={e => setDia(e.target.value)}
                     className="mt-1 block w-full rounded-lg border border-slate-700 bg-slate-900 px-2 py-2 text-sm text-white" />
                 </label>
-                <label className="text-[10px] font-bold uppercase text-slate-400">Saída para o almoço
+                <label className="text-xs font-bold uppercase text-slate-400">Saída para o almoço
                   <input type="time" value={inicio} onChange={e => setInicio(e.target.value)}
                     className="mt-1 block w-full rounded-lg border border-slate-700 bg-slate-900 px-2 py-2 text-sm text-white" />
                 </label>
-                <label className="text-[10px] font-bold uppercase text-slate-400">Volta do almoço
+                <label className="text-xs font-bold uppercase text-slate-400">Volta do almoço
                   <input type="time" value={fim} onChange={e => setFim(e.target.value)}
                     className="mt-1 block w-full rounded-lg border border-slate-700 bg-slate-900 px-2 py-2 text-sm text-white" />
                 </label>
@@ -128,7 +128,7 @@ const Janela: React.FC<Props & { onFechar: () => void }> = ({ rua, alocacoes, on
                 </p>
               ) : (
                 <div className="overflow-hidden rounded-xl border border-slate-800">
-                  <div className="flex items-center justify-between bg-slate-900 px-3 py-2 text-[10px] font-bold uppercase tracking-wide text-slate-400">
+                  <div className="flex items-center justify-between bg-slate-900 px-3 py-2 text-xs font-bold uppercase tracking-wide text-slate-400">
                     <span>Equipe</span><span>Desconto</span>
                   </div>
                   {calculo.pessoas.map(p => {

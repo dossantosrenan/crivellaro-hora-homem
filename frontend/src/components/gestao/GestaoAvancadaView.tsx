@@ -180,7 +180,7 @@ export const GestaoAvancadaView: React.FC = () => {
       {/* Barra de Filtros Cruzados: Vínculo, Status e Ruas */}
       <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-base font-bold text-[#153254] flex items-center gap-2">
+          <h2 className="text-lg font-bold text-[#153254] flex items-center gap-2">
             <Users className="w-5 h-5 text-[#10B981]" />
             Gestão de Vínculos, Desligamento &amp; Capacidade
           </h2>
@@ -277,7 +277,7 @@ export const GestaoAvancadaView: React.FC = () => {
                   <tr key={c.id} className="hover:bg-slate-50">
                     <td className="px-4 py-3">
                       <div className="font-bold text-[#0F172A]">{c.nome}</div>
-                      <div className="text-[11px] text-slate-400">{c.matricula}</div>
+                      <div className="text-xs text-slate-400">{c.matricula}</div>
                     </td>
                     <td className="px-4 py-3 text-slate-600">
                       {c.cargo} • {c.turno}
@@ -297,7 +297,7 @@ export const GestaoAvancadaView: React.FC = () => {
                     </td>
                     <td className="px-4 py-3">
                       <span
-                        className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${
+                        className={`px-2 py-0.5 rounded-full text-xs font-bold ${
                           c.ativo
                             ? 'bg-emerald-100 text-emerald-800'
                             : 'bg-red-100 text-red-800'
@@ -345,7 +345,7 @@ export const GestaoAvancadaView: React.FC = () => {
               className="p-3 rounded-xl border border-slate-200 bg-slate-50 flex flex-col gap-1.5"
             >
               <div className="text-xs font-bold text-[#153254]">Rua {r.codigo}</div>
-              <div className="text-[11px] text-slate-500 truncate">{r.setor}</div>
+              <div className="text-xs text-slate-500 truncate">{r.setor}</div>
               <input
                 type="number"
                 min={1}
@@ -393,7 +393,7 @@ export const GestaoAvancadaView: React.FC = () => {
 
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
-                <div className="text-[11px] text-slate-500 flex items-center gap-1">
+                <div className="text-xs text-slate-500 flex items-center gap-1">
                   <Clock className="w-3 h-3" /> HH Rateado
                 </div>
                 <div className="text-lg font-extrabold text-[#153254]">
@@ -401,13 +401,13 @@ export const GestaoAvancadaView: React.FC = () => {
                 </div>
               </div>
               <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
-                <div className="text-[11px] text-slate-500">Produção</div>
+                <div className="text-xs text-slate-500">Produção</div>
                 <div className="text-lg font-extrabold text-[#10B981]">
                   {drilldown.resumo.totalProducao}
                 </div>
               </div>
               <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
-                <div className="text-[11px] text-slate-500 flex items-center gap-1">
+                <div className="text-xs text-slate-500 flex items-center gap-1">
                   <Gauge className="w-3 h-3" /> Rendimento
                 </div>
                 <div className="text-lg font-extrabold text-[#0F172A]">
@@ -415,7 +415,7 @@ export const GestaoAvancadaView: React.FC = () => {
                 </div>
               </div>
               <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
-                <div className="text-[11px] text-slate-500">Esforço</div>
+                <div className="text-xs text-slate-500">Esforço</div>
                 <div className="text-lg font-extrabold text-[#F59E0B]">
                   {drilldown.resumo.esforco} HH/u
                 </div>

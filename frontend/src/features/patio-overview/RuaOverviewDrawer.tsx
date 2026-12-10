@@ -537,7 +537,7 @@ export const RuaOverviewDrawer: React.FC<RuaOverviewDrawerProps> = ({
       >
         <X className="h-4 w-4" />
       </button>
-      {collaboratorError && <p className="w-full text-right text-[10px] text-rose-300">{collaboratorError}</p>}
+      {collaboratorError && <p className="w-full text-right text-xs text-rose-300">{collaboratorError}</p>}
     </div>
   ) : (
     <div className="flex items-center gap-1">
@@ -583,11 +583,11 @@ export const RuaOverviewDrawer: React.FC<RuaOverviewDrawerProps> = ({
               <h2 className="text-xl sm:text-2xl font-black text-white">
                 Centro de Operação — Rua {rua}
               </h2>
-              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-black bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">
+              <span className="px-2.5 py-0.5 rounded-full text-xs font-black bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">
                 {emExecucao.length} ativo(s)
               </span>
               {processo && (
-                <span className={`px-2 py-0.5 rounded-full text-[10px] font-black ${
+                <span className={`px-2 py-0.5 rounded-full text-xs font-black ${
                   finalizado
                     ? 'bg-slate-700/60 text-slate-200 border border-slate-500/40'
                     : processo.status === 'PAUSADO'
@@ -779,12 +779,12 @@ export const RuaOverviewDrawer: React.FC<RuaOverviewDrawerProps> = ({
             />
             {finalizado && (
               <>
-                <label className="flex items-center gap-1.5 text-[11px] font-bold text-slate-300">
+                <label className="flex items-center gap-1.5 text-xs font-bold text-slate-300">
                   Entrada
                   <input type="datetime-local" step={1} value={novaEntrada} onChange={e => setNovaEntrada(e.target.value)}
                     className="px-2 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white" />
                 </label>
-                <label className="flex items-center gap-1.5 text-[11px] font-bold text-slate-300">
+                <label className="flex items-center gap-1.5 text-xs font-bold text-slate-300">
                   Saída
                   <input type="datetime-local" step={1} value={novaSaida} onChange={e => setNovaSaida(e.target.value)}
                     className="px-2 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white" />
@@ -820,7 +820,7 @@ export const RuaOverviewDrawer: React.FC<RuaOverviewDrawerProps> = ({
                         <p className="text-sm font-black text-white">{a.operador_nome}</p>
                         <p className="text-xs text-emerald-300 font-bold mt-0.5">Trabalhou: {formatMinutesToHHMM(total)}</p>
                         {sessoes.sort((x, y) => x.data_hora_inicio.localeCompare(y.data_hora_inicio)).map(x => (
-                          <p key={x.id} className="text-[11px] text-slate-400 mt-0.5">
+                          <p key={x.id} className="text-xs text-slate-400 mt-0.5">
                             Entrou: {dataHoraSeg(new Date(x.data_hora_inicio).getTime())}
                             {x.data_hora_fim && <> • saiu: {dataHoraSeg(new Date(x.data_hora_fim).getTime())}</>}
                             {x.motivo_parada && <span className="text-amber-300"> • {x.motivo_parada}</span>}
@@ -862,11 +862,11 @@ export const RuaOverviewDrawer: React.FC<RuaOverviewDrawerProps> = ({
                         <p className="text-xs text-emerald-300 font-bold mt-0.5">
                           Tempo ativo: {formatMinutesToHHMM(netMin)}
                         </p>
-                        <p className="text-[11px] text-slate-400 mt-0.5">
+                        <p className="text-xs text-slate-400 mt-0.5">
                           Entrou: {dataHoraSeg(new Date(a.data_hora_inicio).getTime())}
                         </p>
                         {diaLocal(primeiraEntrada(a.operador_nome)) !== diaLocal(new Date(a.data_hora_inicio).getTime()) && (
-                          <p className="text-[11px] text-sky-300 mt-0.5">
+                          <p className="text-xs text-sky-300 mt-0.5">
                             Na rua desde {dataHoraSeg(primeiraEntrada(a.operador_nome))} (continuação)
                           </p>
                         )}
@@ -911,16 +911,16 @@ export const RuaOverviewDrawer: React.FC<RuaOverviewDrawerProps> = ({
                 ).sort((x, y) => y[1].length - x[1].length).map(([motivo, grupo]) => (
                   <div key={motivo} className="space-y-2">
                     <div className="flex items-center justify-between gap-2 rounded-lg bg-amber-500/10 px-3 py-1.5">
-                      <span className="text-[11px] font-black uppercase tracking-wide text-amber-300">{motivo}</span>
+                      <span className="text-xs font-black uppercase tracking-wide text-amber-300">{motivo}</span>
                       <span className="flex items-center gap-2">
-                        <span className="rounded-full bg-amber-500/20 px-2 py-0.5 text-[11px] font-black text-amber-200">
+                        <span className="rounded-full bg-amber-500/20 px-2 py-0.5 text-xs font-black text-amber-200">
                           {grupo.length} {grupo.length === 1 ? 'pessoa' : 'pessoas'}
                         </span>
                         {grupo.length > 1 && (
                           <button
                             type="button"
                             onClick={() => grupo.forEach(g => onResumeOperator(g.operador_nome))}
-                            className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-black text-white hover:bg-emerald-500"
+                            className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-xs font-black text-white hover:bg-emerald-500"
                           >
                             <Play className="h-3 w-3" /> Retomar todos
                           </button>
@@ -941,11 +941,11 @@ export const RuaOverviewDrawer: React.FC<RuaOverviewDrawerProps> = ({
                             <p className="text-xs text-amber-300 font-semibold mt-0.5">
                               Motivo: {a.motivo_parada || 'Pausa operacional'}
                             </p>
-                            <p className="text-[11px] text-slate-400 mt-0.5">
+                            <p className="text-xs text-slate-400 mt-0.5">
                               Parado há: {formatMinutesToHHMM(idleMin)}
                               {a.data_hora_fim && <> • parou em {dataHoraSeg(new Date(a.data_hora_fim).getTime())}</>}
                             </p>
-                            <p className="text-[11px] text-slate-500 mt-0.5">
+                            <p className="text-xs text-slate-500 mt-0.5">
                               Entrou: {dataHoraSeg(new Date(a.data_hora_inicio).getTime())}
                             </p>
                           </div>
@@ -978,31 +978,31 @@ export const RuaOverviewDrawer: React.FC<RuaOverviewDrawerProps> = ({
               <h4 className="text-xs font-extrabold uppercase tracking-wider text-sky-300">
                 Visão operacional da Rua {rua}
               </h4>
-              <p className="text-[11px] text-slate-400 mt-1">
+              <p className="text-xs text-slate-400 mt-1">
                 Tempo ativo da operação e tempo trabalhado por colaborador, sem contar pausas.
               </p>
             </div>
             <div className="text-right">
-              <p className="text-[10px] font-bold uppercase text-slate-500">Rua em execução</p>
+              <p className="text-xs font-bold uppercase text-slate-500">Rua em execução</p>
               <p className="text-xl font-black text-white">{formatMinutesToHHMM(elapsedProcMin)}</p>
             </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
             <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3">
-              <p className="text-[10px] font-bold uppercase text-slate-500">Equipe da operação</p>
+              <p className="text-xs font-bold uppercase text-slate-500">Equipe da operação</p>
               <p className="mt-1 text-lg font-black text-white">{sessionsByCollaborator.size}</p>
-              <p className="text-[10px] text-slate-400">colaborador(es) registrado(s)</p>
+              <p className="text-xs text-slate-400">colaborador(es) registrado(s)</p>
             </div>
             <div className="rounded-xl border border-emerald-500/20 bg-emerald-950/20 p-3">
-              <p className="text-[10px] font-bold uppercase text-emerald-400">Trabalhando agora</p>
+              <p className="text-xs font-bold uppercase text-emerald-400">Trabalhando agora</p>
               <p className="mt-1 text-lg font-black text-white">{emExecucao.length}</p>
-              <p className="text-[10px] text-slate-400">colaborador(es) em execução</p>
+              <p className="text-xs text-slate-400">colaborador(es) em execução</p>
             </div>
             <div className="rounded-xl border border-amber-500/20 bg-amber-950/20 p-3">
-              <p className="text-[10px] font-bold uppercase text-amber-400">Parados agora</p>
+              <p className="text-xs font-bold uppercase text-amber-400">Parados agora</p>
               <p className="mt-1 text-lg font-black text-white">{emPausa.length}</p>
-              <p className="text-[10px] text-slate-400">colaborador(es) em pausa</p>
+              <p className="text-xs text-slate-400">colaborador(es) em pausa</p>
             </div>
           </div>
 
@@ -1013,7 +1013,7 @@ export const RuaOverviewDrawer: React.FC<RuaOverviewDrawerProps> = ({
                 <p className="mt-1 text-sm font-bold text-white">
                   {summary.total} pessoa(s) • {formatMinutesToHHMM(summary.minutos)} trabalhados
                 </p>
-                <p className="text-[10px] text-slate-400">
+                <p className="text-xs text-slate-400">
                   {summary.ativos} em execução • {summary.pausados} parado(s)
                 </p>
               </div>
@@ -1030,7 +1030,7 @@ export const RuaOverviewDrawer: React.FC<RuaOverviewDrawerProps> = ({
                 <div key={item.nome} role="listitem" className="grid grid-cols-[minmax(100px,1fr)_2fr_auto] items-center gap-3">
                   <div className="min-w-0">
                     <p className="truncate text-xs font-bold text-white">{item.nome}</p>
-                    <p className="text-[10px] text-slate-400">{item.funcao}</p>
+                    <p className="text-xs text-slate-400">{item.funcao}</p>
                   </div>
                   <div
                     className="h-2.5 overflow-hidden rounded-full bg-slate-800"
@@ -1047,7 +1047,7 @@ export const RuaOverviewDrawer: React.FC<RuaOverviewDrawerProps> = ({
                   </div>
                   <p className="whitespace-nowrap text-right text-xs font-black text-emerald-300">
                     {Math.round(item.minutos)} min
-                    <span className="block text-[10px] font-medium text-slate-400">
+                    <span className="block text-xs font-medium text-slate-400">
                       {formatMinutesToHHMM(item.minutos)}
                     </span>
                   </p>
@@ -1063,7 +1063,7 @@ export const RuaOverviewDrawer: React.FC<RuaOverviewDrawerProps> = ({
             <h4 className="text-xs font-extrabold uppercase tracking-wider text-sky-400">
               📸 Evidências da Rua {rua}{processo ? ` • Processo #${processo.numero_processo}` : ''}
             </h4>
-            <span className="text-[11px] text-slate-400">{photos.length} foto(s)</span>
+            <span className="text-xs text-slate-400">{photos.length} foto(s)</span>
           </div>
           {photoError && <p className="text-xs text-rose-300">{photoError}</p>}
           {photos.length === 0 ? (
@@ -1080,7 +1080,7 @@ export const RuaOverviewDrawer: React.FC<RuaOverviewDrawerProps> = ({
                     alt={`Evidência ${p.category ?? ''} da Rua ${p.rua}`}
                     className="w-full h-40 object-cover"
                   />
-                  <div className="p-2.5 text-[11px] text-slate-300 space-y-0.5">
+                  <div className="p-2.5 text-xs text-slate-300 space-y-0.5">
                     <p className="font-black text-sky-300">{p.category ?? 'Evidência'}</p>
                     <p className="font-bold text-white">🕒 {p.timestamp}</p>
                     <p className="text-sky-300">📍 {p.location}</p>
@@ -1089,14 +1089,14 @@ export const RuaOverviewDrawer: React.FC<RuaOverviewDrawerProps> = ({
                       <button
                         type="button"
                         onClick={() => setViewingPhotoId(p.id)}
-                        className="inline-flex items-center rounded-lg border border-sky-500/30 bg-sky-500/10 px-3 py-1.5 text-[11px] font-bold text-sky-200 hover:bg-sky-500/20"
+                        className="inline-flex items-center rounded-lg border border-sky-500/30 bg-sky-500/10 px-3 py-1.5 text-xs font-bold text-sky-200 hover:bg-sky-500/20"
                       >
                         Visualizar foto
                       </button>
                       <button
                         type="button"
                         onClick={() => void removePhoto(p)}
-                        className="inline-flex items-center gap-1 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-1.5 text-[11px] font-bold text-rose-200 hover:bg-rose-500/20"
+                        className="inline-flex items-center gap-1 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-1.5 text-xs font-bold text-rose-200 hover:bg-rose-500/20"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                         Excluir foto

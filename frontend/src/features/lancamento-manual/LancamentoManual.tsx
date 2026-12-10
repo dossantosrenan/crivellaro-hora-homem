@@ -39,6 +39,7 @@ import { FichaManualModal } from './FichaManualModal';
 import { FotosManual, guardarImagemManual } from './FotosManual';
 import { MidiasEvidencia } from '../evidencias/MidiasEvidencia';
 import { CartoesStartParada } from '../start-parada/CartoesStartParada';
+import { CartaoEmExecucao, GradeCartoes, ListaVazia } from '../em-execucao/CartaoEmExecucao';
 
 const API_RASCUNHOS = '/operations/lancamento-manual/rascunhos';
 type RespostaServidor = Record<string, { rascunho?: RascunhoManual; limpoEm?: string; salvoPor?: string }>;
@@ -73,9 +74,15 @@ function gravar(r: Rascunhos) {
 }
 
 const campo = 'w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-2 text-xs text-white outline-none focus:border-amber-400';
-const rotulo = 'mb-1 block text-[10px] font-bold uppercase tracking-wide text-slate-400';
+const rotulo = 'mb-1 block text-xs font-bold uppercase tracking-wide text-slate-400';
 
-export const LancamentoManual: React.FC<{ galpaoPadrao?: string }> = ({ galpaoPadrao }) => {
+/**
+ * modo "lancar" (Iniciar Processo): as 5 posições e os cartões Start/Parada.
+ * modo "execucao" (Em Execução): só as posições que estão sendo lançadas; tocar abre a posição
+ * com os mesmos botões de sempre. Os processos do Manual já lançados abertos aparecem logo abaixo
+ * (na tela Em Execução), no Centro de Operação da rua.
+ */
+export const LancamentoManual: React.FC<{ galpaoPadrao?: string; modo?: 'lancar' | 'execucao' }> = ({ galpaoPadrao, modo = 'lancar' }) => {
   const [rascunhos, setRascunhos] = useState<Rascunhos>(ler);
   const [aberto, setAberto] = useState<SlotManual | null>(null);
   /** Posição cuja ficha (somente leitura) está aberta. */
@@ -171,17 +178,21 @@ export const LancamentoManual: React.FC<{ galpaoPadrao?: string }> = ({ galpaoPa
     <section className="rounded-2xl border border-amber-500/30 bg-slate-950/90 p-4 text-white shadow-xl sm:p-5">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <h2 className="flex items-center gap-2 text-base font-black">
-            <ClipboardEdit className="h-5 w-5 text-amber-400" /> Lançamento manual (5 posições editáveis)
+          <h2 className="flex items-center gap-2 text-lg font-black">
+            <ClipboardEdit className="h-5 w-5 text-amber-400" /> {modo === 'execucao' ? 'Manual — posições em lançamento' : 'Lançamento manual (5 posições editáveis)'}
           </h2>
-          <p className="text-xs text-slate-400">
+          {modo === 'execucao' ? (
+            <p className="text-sm text-slate-400">Posições do Manual que estão sendo preenchidas agora. Toque numa para continuar (equipe, paradas, fotos e lançar).</p>
+          ) : (
+          <p className="text-sm text-slate-400">
             Para processos que não deu para apontar no app na hora. Preencha os dados da caçamba e, para cada colaborador,
             o dia e a hora de entrada, as paradas (almoço, parada técnica…) e a saída. A rua pode levar vários dias: quem volta
             em outro dia ganha outra linha (botão do calendário). Quem ainda está trabalhando fica sem saída e o processo
             continua aberto na rua.
           </p>
+          )}
         </div>
-        <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-bold ${
+        <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-bold ${
           nuvem === 'offline' ? 'border-rose-500/40 text-rose-300' : 'border-emerald-500/40 text-emerald-300'
         }`}>
           {nuvem === 'offline' ? <CloudOff className="h-3.5 w-3.5" /> : <Cloud className="h-3.5 w-3.5" />}
@@ -197,6 +208,35 @@ export const LancamentoManual: React.FC<{ galpaoPadrao?: string }> = ({ galpaoPa
         </p>
       )}
 
+      {modo === 'execucao' ? (
+        <div className="mt-4">
+          {SLOTS_MANUAIS.filter(slot => rascunhoTemConteudo(rascunhos[slot])).length === 0 ? (
+            <ListaVazia texto="Nenhuma posição do Manual sendo lançada agora." />
+          ) : (
+            <GradeCartoes>
+              {SLOTS_MANUAIS.filter(slot => rascunhoTemConteudo(rascunhos[slot])).map(slot => {
+                const r = rascunhos[slot]!;
+                return (
+                  <CartaoEmExecucao
+                    key={slot}
+                    titulo={`MANUAL ${slot}`}
+                    subtitulo={[r.numeroProcesso && `#${r.numeroProcesso}`, r.rua && `Rua ${r.rua}`].filter(Boolean).join(' · ') || undefined}
+                    situacao={operacaoPausada(r) ? 'pausado' : 'rascunho'}
+                    linhas={[
+                      r.cacamba && `Caçamba ${r.cacamba}`,
+                      `${r.colaboradores.length} colaborador(es) · ${(r.fotos ?? []).length} foto(s)`,
+                      r.startEm && `Start às ${r.startEm.slice(0, 5)}`,
+                      `Salvo às ${new Date(r.atualizadoEm).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`,
+                    ]}
+                    acao="Continuar lançamento"
+                    onClick={() => abrir(slot)}
+                  />
+                );
+              })}
+            </GradeCartoes>
+          )}
+        </div>
+      ) : (<>
       <div className="mt-4">
         <CartoesStartParada
           plural="posições"
@@ -255,7 +295,7 @@ export const LancamentoManual: React.FC<{ galpaoPadrao?: string }> = ({ galpaoPa
             >
               <div className="text-sm font-black">MANUAL {slot}</div>
               {r && emEdicao ? (
-                <div className="mt-1 space-y-0.5 text-[11px] text-amber-100">
+                <div className="mt-1 space-y-0.5 text-xs text-amber-100">
                   <div className="font-bold">Em edição{r.numeroProcesso ? ` • #${r.numeroProcesso}` : ''}{r.rua ? ` • Rua ${r.rua}` : ''}</div>
                   {r.cacamba && <div className="text-xs font-black text-amber-200">Caçamba {r.cacamba}</div>}
                   <div>{r.colaboradores.length} colaborador(es) • {(r.fotos ?? []).length} foto(s)</div>
@@ -263,13 +303,14 @@ export const LancamentoManual: React.FC<{ galpaoPadrao?: string }> = ({ galpaoPa
                   <div className="text-amber-200/70">salvo às {new Date(r.atualizadoEm).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</div>
                 </div>
               ) : (
-                <div className="mt-1 text-[11px] text-slate-400">Livre — toque para lançar um processo</div>
+                <div className="mt-1 text-xs text-slate-400">Livre — toque para lançar um processo</div>
               )}
             </button>
           );
         })}
       </div>
-      <p className="mt-2 text-[10px] text-slate-500">O rascunho é salvo sozinho no servidor — continue de qualquer computador ou tablet.</p>
+      <p className="mt-2 text-xs text-slate-500">O rascunho é salvo sozinho no servidor — continue de qualquer computador ou tablet. Processos já lançados: veja em Em Execução e em Ruas Finalizadas → Manual.</p>
+      </>)}
 
       {ficha && rascunhos[ficha] && (
         <FichaManualModal
@@ -459,9 +500,9 @@ const EditorManual: React.FC<{
                 <ArrowLeft className="h-4 w-4" /> Voltar
               </button>
               <ClipboardEdit className="h-5 w-5 text-amber-400" /> Lançamento manual — MANUAL {r.slot}
-              <span className="text-[10px] font-normal text-slate-400">(salva sozinho enquanto você digita)</span>
+              <span className="text-xs font-normal text-slate-400">(salva sozinho enquanto você digita)</span>
               {pausada && (
-                <span className="rounded-full border border-amber-400/30 bg-amber-500/20 px-2 py-0.5 text-[10px] font-black text-amber-300">OPERAÇÃO PAUSADA</span>
+                <span className="rounded-full border border-amber-400/30 bg-amber-500/20 px-2 py-0.5 text-xs font-black text-amber-300">OPERAÇÃO PAUSADA</span>
               )}
             </h3>
             <button type="button" onClick={onFechar} className="rounded-lg p-1.5 text-slate-400 hover:text-white" aria-label="Fechar">
@@ -520,7 +561,7 @@ const EditorManual: React.FC<{
             </p>
           )}
           {aviso && (
-            <p className="mt-2 flex items-center justify-between gap-2 rounded-lg border border-sky-500/40 bg-sky-500/10 px-3 py-1.5 text-[11px] font-bold text-sky-100">
+            <p className="mt-2 flex items-center justify-between gap-2 rounded-lg border border-sky-500/40 bg-sky-500/10 px-3 py-1.5 text-xs font-bold text-sky-100">
               <span>{aviso}</span>
               <button type="button" onClick={() => setAviso(null)} aria-label="Fechar aviso" className="text-sky-300 hover:text-white"><X className="h-3.5 w-3.5" /></button>
             </p>
@@ -530,7 +571,7 @@ const EditorManual: React.FC<{
         <div className="space-y-5 p-5">
           {/* Dados do processo */}
           <div ref={topoDadosRef} className="scroll-mt-40">
-            <h4 className="mb-2 text-[11px] font-black uppercase tracking-wide text-amber-300">1. Dados do processo</h4>
+            <h4 className="mb-2 text-xs font-black uppercase tracking-wide text-amber-300">1. Dados do processo</h4>
             <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
               <label><span className={rotulo}>Data de início do processo</span>
                 <input type="date" className={campo} value={r.data} max={hojeISO()} onChange={e => set('data', e.target.value)} />
@@ -586,7 +627,7 @@ const EditorManual: React.FC<{
           {/* Colaboradores */}
           <div>
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-              <h4 className="text-[11px] font-black uppercase tracking-wide text-amber-300">2. Colaboradores, horários e paradas</h4>
+              <h4 className="text-xs font-black uppercase tracking-wide text-amber-300">2. Colaboradores, horários e paradas</h4>
               <button type="button" onClick={() => adicionarColaborador()}
                 className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold hover:bg-emerald-500">
                 <UserPlus className="h-4 w-4" /> Adicionar colaborador
@@ -612,8 +653,8 @@ const EditorManual: React.FC<{
                           }} />
                         {c.nome.trim().length >= 2 && nomesCadastrados.length > 0 && (
                           nomeDoCadastro(c.nome, nomesCadastrados)
-                            ? <span className="mt-0.5 block text-[10px] font-bold text-emerald-400">✓ cadastrado</span>
-                            : <span className="mt-0.5 block text-[10px] font-bold text-amber-300">não está no cadastro (digitado à mão)</span>
+                            ? <span className="mt-0.5 block text-xs font-bold text-emerald-400">✓ cadastrado</span>
+                            : <span className="mt-0.5 block text-xs font-bold text-amber-300">não está no cadastro (digitado à mão)</span>
                         )}
                       </label>
                       <label><span className={rotulo}>Função</span>
@@ -678,16 +719,16 @@ const EditorManual: React.FC<{
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <button type="button"
                           onClick={() => setColab(c.id, { paradas: [...c.paradas, { id: novoId(), motivo: '', inicio: '', fim: '' }] })}
-                          className="inline-flex items-center gap-1 rounded-lg border border-amber-500/40 px-2.5 py-1 text-[11px] font-bold text-amber-200 hover:bg-amber-500/10">
+                          className="inline-flex items-center gap-1 rounded-lg border border-amber-500/40 px-2.5 py-1 text-xs font-bold text-amber-200 hover:bg-amber-500/10">
                           <Plus className="h-3.5 w-3.5" /> Adicionar parada (almoço, parada técnica...)
                         </button>
                         {calc && (
-                          <span className="text-[11px] text-slate-300">
+                          <span className="text-xs text-slate-300">
                             <span className="mr-2 text-slate-400">
                               Entrou {dataHoraSeg(calc.inicioIso)}{calc.fimIso ? ` • saiu ${dataHoraSeg(calc.fimIso)}` : ''}
                             </span>
                             {calc.aberto && (
-                              <span className={`mr-2 rounded-full px-2 py-0.5 text-[10px] font-black ${calc.pausado ? 'bg-amber-500/20 text-amber-300' : 'bg-emerald-500/20 text-emerald-300'}`}>
+                              <span className={`mr-2 rounded-full px-2 py-0.5 text-xs font-black ${calc.pausado ? 'bg-amber-500/20 text-amber-300' : 'bg-emerald-500/20 text-emerald-300'}`}>
                                 {calc.pausado ? 'EM PAUSA AGORA' : 'TRABALHANDO AGORA'}
                               </span>
                             )}
@@ -707,7 +748,7 @@ const EditorManual: React.FC<{
           {/* Fotos */}
           <div ref={fotosRef} className="scroll-mt-40">
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-              <h4 className="text-[11px] font-black uppercase tracking-wide text-amber-300">3. Fotos e vídeos (CDR, balança, caçamba)</h4>
+              <h4 className="text-xs font-black uppercase tracking-wide text-amber-300">3. Fotos e vídeos (CDR, balança, caçamba)</h4>
               <button type="button" onClick={() => setCameraAberta(true)}
                 className="inline-flex items-center gap-1.5 rounded-lg bg-sky-600 px-3 py-1.5 text-xs font-bold hover:bg-sky-500">
                 <Camera className="h-4 w-4" /> Tirar foto (câmera)
@@ -727,7 +768,7 @@ const EditorManual: React.FC<{
 
           {/* Conferência */}
           <div>
-            <h4 className="mb-2 text-[11px] font-black uppercase tracking-wide text-amber-300">4. Conferência</h4>
+            <h4 className="mb-2 text-xs font-black uppercase tracking-wide text-amber-300">4. Conferência</h4>
             {previa.erros.length > 0 ? (
               <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 p-3 text-xs text-rose-100">
                 <div className="mb-1 flex items-center gap-1.5 font-black"><AlertTriangle className="h-4 w-4" /> Falta completar para lançar:</div>
@@ -871,7 +912,7 @@ const ParadaEquipeModal: React.FC<{
             <input type="time" className={campo} value={fim} onChange={e => setFim(e.target.value)} />
           </label>
         </div>
-        <p className="text-[11px] text-slate-400">
+        <p className="text-xs text-slate-400">
           {almoco
             ? 'O almoço é lançado para todos os colaboradores com horário de início e não conta como hora trabalhada.'
             : 'Sem fim, a operação fica pausada até você clicar em "Retomar Operação".'}
@@ -913,7 +954,7 @@ const EditarTudoModal: React.FC<{
             {FUNCOES_OPERACIONAIS.map(f => <option key={f} value={f}>{f}</option>)}
           </select>
         </label>
-        <p className="text-[11px] text-slate-400">Campo vazio não é alterado. Paradas de cada colaborador continuam como estão.</p>
+        <p className="text-xs text-slate-400">Campo vazio não é alterado. Paradas de cada colaborador continuam como estão.</p>
         <div className="flex justify-end gap-2">
           <button type="button" onClick={onCancelar} className="rounded-lg bg-slate-800 px-3 py-2 text-xs font-bold">Cancelar</button>
           <button type="button" disabled={!inicio && !fim && !funcao} onClick={() => onConfirmar({ inicio, fim, funcao })}

@@ -168,7 +168,7 @@ export const ExcelBatchUploader: React.FC<ExcelBatchUploaderProps> = ({
 
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead className="bg-slate-50 text-slate-600 uppercase text-[11px] border-b border-slate-200">
+              <thead className="bg-slate-50 text-slate-600 uppercase text-xs border-b border-slate-200">
                 <tr>
                   <th className="px-4 py-3">Linha</th>
                   <th className="px-4 py-3">Status</th>

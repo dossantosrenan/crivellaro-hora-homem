@@ -40,7 +40,7 @@ export const PauseReasonModal: React.FC<PauseReasonModalProps> = ({
         <div className="p-5 space-y-5 overflow-y-auto">
           {MOTIVOS_PARADA_CATALOGO.map(cat => (
             <div key={cat.categoria} className="space-y-2">
-              <p className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-400">
+              <p className="text-xs font-extrabold uppercase tracking-wider text-emerald-400">
                 {cat.categoria}
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">

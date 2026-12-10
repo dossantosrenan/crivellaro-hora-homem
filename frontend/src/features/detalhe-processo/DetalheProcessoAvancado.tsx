@@ -98,7 +98,7 @@ export const DetalheProcessoAvancado: React.FC<Props> = ({ processo, alocacoes, 
             {d.pessoas.map(p => <CartaoPessoa key={p.chave} p={p} agora={fimProc ?? agora} kg={producaoKg?.[p.chave]} pct={pct} />)}
           </div>
         )}
-        <div className="mt-1 flex flex-wrap gap-4 text-[11px] text-slate-400">
+        <div className="mt-1 flex flex-wrap gap-4 text-xs text-slate-400">
           <span><span className="mr-1 inline-block h-2.5 w-4 rounded bg-emerald-400 align-middle" />trabalhando</span>
           <span><span className="mr-1 inline-block h-2.5 w-4 rounded bg-amber-400 align-middle" />parado</span>
           <span>Linha do tempo de {hora(ini)} até {hora(fimEscala)}</span>
@@ -131,13 +131,13 @@ const CartaoPessoa: React.FC<{ p: PessoaDetalhe; agora: number; kg?: number; pct
           <div className="text-xs text-slate-400">{p.funcao}</div>
         </div>
         <div className="text-right">
-          {p.situacao === 'TRABALHANDO' && <span className="rounded-full bg-emerald-300 px-2.5 py-0.5 text-[11px] font-black text-slate-950">● TRABALHANDO</span>}
-          {p.situacao === 'PARADO' && <span className="rounded-full bg-amber-300 px-2.5 py-0.5 text-[11px] font-black text-slate-950">⏸ PARADO</span>}
-          {p.situacao === 'ENCERRADO' && <span className="rounded-full bg-slate-700 px-2.5 py-0.5 text-[11px] font-black">ENCERRADO</span>}
+          {p.situacao === 'TRABALHANDO' && <span className="rounded-full bg-emerald-300 px-2.5 py-0.5 text-xs font-black text-slate-950">● TRABALHANDO</span>}
+          {p.situacao === 'PARADO' && <span className="rounded-full bg-amber-300 px-2.5 py-0.5 text-xs font-black text-slate-950">⏸ PARADO</span>}
+          {p.situacao === 'ENCERRADO' && <span className="rounded-full bg-slate-700 px-2.5 py-0.5 text-xs font-black">ENCERRADO</span>}
           {p.situacao !== 'ENCERRADO' && (
             <div className="mt-1 text-xs text-slate-300">
               {p.situacao === 'TRABALHANDO' ? 'trabalhando há' : 'parado há'} <b className="font-mono text-sm text-white">{hms(agora - p.desdeMs)}</b>
-              <div className="text-[11px] text-slate-400">desde {hora(p.desdeMs)}</div>
+              <div className="text-xs text-slate-400">desde {hora(p.desdeMs)}</div>
             </div>
           )}
         </div>
@@ -160,7 +160,7 @@ const CartaoPessoa: React.FC<{ p: PessoaDetalhe; agora: number; kg?: number; pct
         ))}
       </div>
       {p.trechos.some(tr => tr.tipo === 'PARADA') && (
-        <ul className="mt-2 space-y-0.5 text-[11px] text-slate-300">
+        <ul className="mt-2 space-y-0.5 text-xs text-slate-300">
           {p.trechos.filter(tr => tr.tipo === 'PARADA').map((tr, i) => (
             <li key={i}>⏸ {hora(tr.inicioMs)} – {hora(tr.fimMs)} · <b>{hms(tr.fimMs - tr.inicioMs)}</b> · {tr.motivo || 'sem motivo'}</li>
           ))}
@@ -172,19 +172,19 @@ const CartaoPessoa: React.FC<{ p: PessoaDetalhe; agora: number; kg?: number; pct
 
 const Info: React.FC<{ rotulo: string; valor: string; icone?: React.ElementType; destaque?: boolean }> = ({ rotulo, valor, icone: I, destaque }) => (
   <div className="rounded-lg border border-slate-800 bg-slate-900/70 p-2">
-    <div className="flex items-center gap-1 text-[10px] font-bold uppercase text-slate-400">{I && <I className="h-3 w-3" />}{rotulo}</div>
+    <div className="flex items-center gap-1 text-xs font-bold uppercase text-slate-400">{I && <I className="h-3 w-3" />}{rotulo}</div>
     <div className={`mt-0.5 text-sm font-black ${destaque ? 'font-mono text-emerald-300' : ''}`}>{valor}</div>
   </div>
 );
 const Grande: React.FC<{ rotulo: string; valor: string; cor: string; icone: React.ElementType }> = ({ rotulo, valor, cor, icone: I }) => (
   <div className="rounded-xl border border-slate-700 bg-slate-900/80 p-3">
-    <div className="flex items-center gap-1 text-[11px] font-bold uppercase text-slate-400"><I className="h-4 w-4" />{rotulo}</div>
+    <div className="flex items-center gap-1 text-xs font-bold uppercase text-slate-400"><I className="h-4 w-4" />{rotulo}</div>
     <div className={`mt-1 font-mono text-xl font-black tabular-nums ${cor}`}>{valor}</div>
   </div>
 );
 const Mini: React.FC<{ rotulo: string; valor: string; forte?: boolean }> = ({ rotulo, valor, forte }) => (
   <div className="rounded-lg bg-slate-950/70 p-1.5">
-    <div className="text-[10px] uppercase text-slate-400">{rotulo}</div>
+    <div className="text-xs uppercase text-slate-400">{rotulo}</div>
     <div className={`font-mono tabular-nums ${forte ? 'text-sm font-black text-emerald-300' : 'font-bold'}`}>{valor}</div>
   </div>
 );
@@ -201,13 +201,13 @@ const TabelaColaboradoresProcesso: React.FC<{ pessoas: PessoaDetalhe[]; producao
     <div className="overflow-x-auto rounded-xl border border-sky-500/30 bg-slate-900/70">
       <h4 className="flex items-center gap-2 px-3 pt-3 text-sm font-black uppercase text-sky-300">
         <Users className="h-4 w-4" /> Colaboradores neste processo: {pessoas.length}
-        <span className="text-[11px] font-bold normal-case text-slate-400">
+        <span className="text-xs font-bold normal-case text-slate-400">
           {totParadas ? `• ${totParadas} parada(s)` : '• sem paradas'}
         </span>
       </h4>
       {pessoas.length === 0 ? <p className="p-3 text-sm text-slate-400">Nenhum colaborador apontado.</p> : (
         <table className="mt-2 w-full min-w-[900px] text-xs">
-          <thead className="bg-slate-950/70 text-[10px] uppercase tracking-wide text-slate-400">
+          <thead className="bg-slate-950/70 text-xs uppercase tracking-wide text-slate-400">
             <tr>
               <th className="px-3 py-2 text-left">Colaborador</th>
               <th className="px-3 py-2 text-left">Função</th>

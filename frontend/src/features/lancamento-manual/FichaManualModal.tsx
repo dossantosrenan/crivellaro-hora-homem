@@ -104,9 +104,9 @@ export const FichaManualModal: React.FC<{
                         <div className="text-base font-black">{c.nome.trim() || `Colaborador ${i + 1}`}</div>
                         <div className="text-xs text-slate-400">{c.funcao || '—'}</div>
                       </div>
-                      {trabalhando && <span className="inline-flex items-center gap-1 rounded-full bg-emerald-300 px-2.5 py-0.5 text-[11px] font-black text-slate-950"><PlayCircle className="h-3 w-3" /> TRABALHANDO</span>}
-                      {pausado && <span className="inline-flex items-center gap-1 rounded-full bg-amber-300 px-2.5 py-0.5 text-[11px] font-black text-slate-950"><PauseCircle className="h-3 w-3" /> PARADO</span>}
-                      {!trabalhando && !pausado && <span className="rounded-full bg-slate-700 px-2.5 py-0.5 text-[11px] font-black">SAIU</span>}
+                      {trabalhando && <span className="inline-flex items-center gap-1 rounded-full bg-emerald-300 px-2.5 py-0.5 text-xs font-black text-slate-950"><PlayCircle className="h-3 w-3" /> TRABALHANDO</span>}
+                      {pausado && <span className="inline-flex items-center gap-1 rounded-full bg-amber-300 px-2.5 py-0.5 text-xs font-black text-slate-950"><PauseCircle className="h-3 w-3" /> PARADO</span>}
+                      {!trabalhando && !pausado && <span className="rounded-full bg-slate-700 px-2.5 py-0.5 text-xs font-black">SAIU</span>}
                     </div>
                     <div className="mt-2 grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
                       <Mini rotulo="Entrada" valor={`${diaBR(diaEntrada(r, c))} ${c.inicio || '—'}`} />
@@ -140,7 +140,7 @@ export const FichaManualModal: React.FC<{
 
 const Mini: React.FC<{ rotulo: string; valor: string; forte?: boolean }> = ({ rotulo, valor, forte }) => (
   <div className="rounded-lg bg-slate-950/70 p-1.5">
-    <div className="text-[10px] uppercase text-slate-400">{rotulo}</div>
+    <div className="text-xs uppercase text-slate-400">{rotulo}</div>
     <div className={`font-mono tabular-nums ${forte ? 'text-sm font-black text-emerald-300' : 'font-bold'}`}>{valor}</div>
   </div>
 );

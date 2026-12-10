@@ -37,13 +37,14 @@ import { CentroExecucaoMU, HOVER_BOTAO } from './CentroExecucaoMU';
 import { CartoesStartParada } from '../start-parada/CartoesStartParada';
 import { paradaAberta } from './monteUmidadeEngine';
 import { MATERIAIS_DESTAQUE } from '../../services/sessionAllocationEngine';
+import { CartaoEmExecucao, GradeCartoes, ListaVazia } from '../em-execucao/CartaoEmExecucao';
 
 const API = '/operations/monte-umidade/execucoes';
 const API_CADASTROS = '/operations/cadastros-rapidos';
 const TITULO: Record<TipoMonteUmidade, string> = { MONTE: 'Monte', UMIDADE: 'Umidade' };
 
 const campo = 'w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-2 text-xs text-white outline-none focus:border-cyan-400';
-const rotulo = 'mb-1 block text-[10px] font-bold uppercase tracking-wide text-slate-400';
+const rotulo = 'mb-1 block text-xs font-bold uppercase tracking-wide text-slate-400';
 
 const p2 = (n: number) => String(n).padStart(2, '0');
 const hojeISO = () => diaLocal(new Date().toISOString());
@@ -143,9 +144,25 @@ function montarCorpo(f: Formulario): { corpo?: Record<string, unknown> & { proce
   };
 }
 
-interface Props { tipo: TipoMonteUmidade; usuario: string; perfil: string; galpaoPadrao?: string; }
+/**
+ * modo (pedido do Renan, dez/2026 — "Iniciar só lança"):
+ *  - lancar:      Start/Parada e formulário (tela Iniciar Processo). Sem a lista.
+ *  - execucao:    só as execuções abertas, em cartões; clicar abre o Centro de Operação (tela Em Execução).
+ *  - finalizados: só as execuções terminadas do mês, em tabela (tela Ruas Finalizadas).
+ * Corrigir (lápis) abre o formulário também em Em Execução e Ruas Finalizadas.
+ */
+export type ModoMU = 'lancar' | 'execucao' | 'finalizados';
 
-export const MonteUmidade: React.FC<Props> = ({ tipo, usuario, perfil, galpaoPadrao }) => {
+interface Props { tipo: TipoMonteUmidade; usuario: string; perfil: string; galpaoPadrao?: string; modo?: ModoMU }
+
+/** Execuções abertas podem ter começado no mês passado: lê os últimos 62 dias. */
+const janelaAbertas = () => {
+  const d = new Date(); d.setDate(d.getDate() - 62);
+  const amanha = new Date(); amanha.setDate(amanha.getDate() + 1);
+  return { de: diaLocal(d.toISOString()), ate: diaLocal(amanha.toISOString()) };
+};
+
+export const MonteUmidade: React.FC<Props> = ({ tipo, usuario, perfil, galpaoPadrao, modo = 'lancar' }) => {
   const master = perfil === 'Master';
   const titulo = TITULO[tipo];
   const Icone = tipo === 'MONTE' ? Mountain : Droplets;
@@ -171,15 +188,20 @@ export const MonteUmidade: React.FC<Props> = ({ tipo, usuario, perfil, galpaoPad
   const carregar = useCallback(async () => {
     setCarregando(true);
     try {
-      const lista = await api.get<ExecucaoMU[]>(`${API}?mes=${mes}&tipo=${tipo}`);
-      setExecucoes(lista.filter(e => mesLocal(e.inicio) === mes));
+      if (modo === 'finalizados') {
+        const lista = await api.get<ExecucaoMU[]>(`${API}?mes=${mes}&tipo=${tipo}`);
+        setExecucoes(lista.filter(e => mesLocal(e.inicio) === mes));
+      } else {
+        const { de, ate } = janelaAbertas();
+        setExecucoes(await api.get<ExecucaoMU[]>(`${API}?de=${de}&ate=${ate}&tipo=${tipo}`));
+      }
       setErroLista(null);
     } catch (e) {
       setErroLista(e instanceof Error ? e.message : 'Não foi possível carregar as execuções.');
     } finally {
       setCarregando(false);
     }
-  }, [mes, tipo]);
+  }, [mes, tipo, modo]);
 
   useEffect(() => { carregar(); }, [carregar]);
 
@@ -314,6 +336,9 @@ export const MonteUmidade: React.FC<Props> = ({ tipo, usuario, perfil, galpaoPad
   const preenchidos = form.processos.filter(processoPreenchido);
   const pesoForm = preenchidos.reduce((s, p) => s + (Number(p.pesoKg.replace(/\./g, '').replace(',', '.')) || 0), 0);
 
+  const abertasLista = execucoes.filter(x => !x.fim);
+  const finalizadas = execucoes.filter(x => !!x.fim);
+
   const th = 'px-2 py-2 font-bold';
   const td = 'px-2 py-1.5';
 
@@ -324,16 +349,24 @@ export const MonteUmidade: React.FC<Props> = ({ tipo, usuario, perfil, galpaoPad
       <datalist id={LISTA_RUAS}>{RUAS_PRODUCAO.map(r => <option key={r} value={r} />)}</datalist>
 
       <div>
-        <h2 className="flex items-center gap-2 text-base font-black">
+        <h2 className="flex items-center gap-2 text-lg font-black">
           <Icone className="h-5 w-5 text-cyan-400" /> {titulo}
         </h2>
-        <p className="text-xs text-slate-400">
-          Lance uma execução por equipe: quem trabalhou, o horário e todos os processos (caçambas) feitos nesse período.
-          O tempo líquido desconta o almoço; a hora-homem é o tempo líquido vezes o número de pessoas da equipe.
+        <p className="text-sm text-slate-400">
+          {modo === 'execucao'
+            ? 'Equipes trabalhando agora. Toque numa para abrir o Centro de Operação (equipe, caçambas, almoço, parada, fotos e finalizar).'
+            : modo === 'finalizados'
+            ? 'Execuções já finalizadas no mês. Abra para ver tudo, corrigir (vai para o Master aprovar) ou ver fotos.'
+            : 'Lance uma execução por equipe: quem trabalhou, o horário e todos os processos (caçambas) feitos nesse período. O tempo líquido desconta o almoço; a hora-homem é o tempo líquido vezes o número de pessoas da equipe.'}
         </p>
+        {modo === 'lancar' && (
+          <p className="mt-1 text-sm font-semibold text-cyan-200/90">
+            O que já foi lançado fica em <strong>Em Execução</strong> (rodando) e em <strong>Ruas Finalizadas</strong> (terminado).
+          </p>
+        )}
       </div>
 
-      <CartoesStartParada
+      {modo === 'lancar' && <CartoesStartParada
         plural="equipes"
         startPorQuantidade
         itens={execucoes.filter(x => !x.fim).map(x => {
@@ -348,14 +381,14 @@ export const MonteUmidade: React.FC<Props> = ({ tipo, usuario, perfil, galpaoPad
         })}
         onStart={startEmLote}
         onParar={pararEmLote}
-      />
+      />}
       {aviso && !editando && <p className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-xs font-bold text-emerald-200">{aviso}</p>}
 
-      <form onSubmit={salvar} className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 space-y-5">
+      {(modo === 'lancar' || editando) && <form onSubmit={salvar} className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 space-y-5">
         <div className="flex items-center justify-between">
           <h3 className="text-sm font-black text-cyan-200">{editando ? (master ? 'Editar execução' : 'Corrigir execução (vai para aprovação do Master)') : 'Nova execução'}</h3>
           {editando && (
-            <button type="button" onClick={cancelar} className="inline-flex items-center gap-1 rounded-lg border border-slate-700 px-2.5 py-1 text-[11px] font-bold text-slate-300 hover:bg-slate-800">
+            <button type="button" onClick={cancelar} className="inline-flex items-center gap-1 rounded-lg border border-slate-700 px-2.5 py-1 text-xs font-bold text-slate-300 hover:bg-slate-800">
               <X className="h-3.5 w-3.5" /> Cancelar edição
             </button>
           )}
@@ -379,7 +412,7 @@ export const MonteUmidade: React.FC<Props> = ({ tipo, usuario, perfil, galpaoPad
         {/* 1. Equipe */}
         <div>
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-            <h4 className="text-[11px] font-black uppercase tracking-wide text-cyan-300">
+            <h4 className="text-xs font-black uppercase tracking-wide text-cyan-300">
               1. Equipe ({form.equipe.filter(p => p.nome.trim()).length})
             </h4>
             <button type="button" onClick={() => set('equipe', [...form.equipe, pessoaVazia()])}
@@ -402,12 +435,12 @@ export const MonteUmidade: React.FC<Props> = ({ tipo, usuario, perfil, galpaoPad
               </div>
             ))}
           </div>
-          <p className="mt-1 text-[11px] text-slate-500">Funções: {FUNCOES_OPERACIONAIS.join(', ')}. Se o nome não aparecer na lista, digite normalmente.</p>
+          <p className="mt-1 text-xs text-slate-500">Funções: {FUNCOES_OPERACIONAIS.join(', ')}. Se o nome não aparecer na lista, digite normalmente.</p>
         </div>
 
         {/* 2. Horário */}
         <div>
-          <h4 className="mb-2 text-[11px] font-black uppercase tracking-wide text-cyan-300">2. Horário da execução</h4>
+          <h4 className="mb-2 text-xs font-black uppercase tracking-wide text-cyan-300">2. Horário da execução</h4>
           <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
             <div>
               <label className={rotulo}>Data de início</label>
@@ -426,7 +459,7 @@ export const MonteUmidade: React.FC<Props> = ({ tipo, usuario, perfil, galpaoPad
               <div className="flex gap-1">
                 <input type="time" step={1} value={form.horaFim} onChange={e => set('horaFim', e.target.value)} className={campo} />
                 <button type="button" title="Agora" onClick={() => setForm(f => ({ ...f, dataFim: hojeISO(), horaFim: agoraHMS() }))}
-                  className="shrink-0 rounded-lg border border-slate-700 bg-slate-950 px-2 text-[10px] font-bold text-slate-300 hover:border-cyan-400">
+                  className="shrink-0 rounded-lg border border-slate-700 bg-slate-950 px-2 text-xs font-bold text-slate-300 hover:border-cyan-400">
                   Agora
                 </button>
               </div>
@@ -454,13 +487,13 @@ export const MonteUmidade: React.FC<Props> = ({ tipo, usuario, perfil, galpaoPad
               <input value={form.observacao} onChange={e => set('observacao', e.target.value)} placeholder="Opcional" className={campo} />
             </div>
           </div>
-          <p className="mt-1 text-[11px] text-slate-500">Sem hora de fim, a execução fica em aberto e pode ser completada depois. Data de fim vazia = mesmo dia do início.</p>
+          <p className="mt-1 text-xs text-slate-500">Sem hora de fim, a execução fica em aberto e pode ser completada depois. Data de fim vazia = mesmo dia do início.</p>
         </div>
 
         {/* 3. Processos */}
         <div>
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-            <h4 className="text-[11px] font-black uppercase tracking-wide text-cyan-300">
+            <h4 className="text-xs font-black uppercase tracking-wide text-cyan-300">
               3. Processos desta execução ({preenchidos.length} processo(s) · {qtdCacambas(preenchidos)} caçamba(s) · {kg(pesoForm)} kg)
             </h4>
             <button type="button" onClick={() => set('processos', [...form.processos, processoVazio()])}
@@ -472,7 +505,7 @@ export const MonteUmidade: React.FC<Props> = ({ tipo, usuario, perfil, galpaoPad
             {form.processos.map((p, i) => (
               <div key={i} className="rounded-lg border border-slate-800 bg-slate-950/60 p-2">
                 <div className="mb-1 flex items-center justify-between">
-                  <span className="text-[10px] font-black uppercase text-slate-400">Processo {i + 1}</span>
+                  <span className="text-xs font-black uppercase text-slate-400">Processo {i + 1}</span>
                   <div className="flex gap-1">
                     <button type="button" title="Duplicar (mesmo cliente e material)"
                       onClick={() => setForm(f => ({ ...f, processos: [...f.processos.slice(0, i + 1), { ...p, numeroProcesso: '', cacamba: '', pesoKg: '' }, ...f.processos.slice(i + 1)] }))}
@@ -506,7 +539,7 @@ export const MonteUmidade: React.FC<Props> = ({ tipo, usuario, perfil, galpaoPad
                     <div className="mt-1 flex flex-wrap gap-1">
                       {MATERIAIS_DESTAQUE.map(m => (
                         <button key={m} type="button" onClick={() => setProcesso(i, { material: m })}
-                          className={`${HOVER_BOTAO} rounded-md border px-1.5 py-0.5 text-[10px] font-bold ${normalizarMaterial(p.material) === m
+                          className={`${HOVER_BOTAO} rounded-md border px-1.5 py-0.5 text-xs font-bold ${normalizarMaterial(p.material) === m
                             ? 'border-cyan-400 bg-cyan-500/20 text-cyan-200'
                             : 'border-slate-700 bg-slate-950 text-slate-400 hover:border-cyan-400/60 hover:text-white'}`}>
                           {m}
@@ -540,7 +573,7 @@ export const MonteUmidade: React.FC<Props> = ({ tipo, usuario, perfil, galpaoPad
               </div>
             ))}
           </div>
-          <p className="mt-1 text-[11px] text-slate-500">
+          <p className="mt-1 text-xs text-slate-500">
             Não achou o cliente ou o material? Digite o nome: ao lançar, ele entra no cadastro e passa a aparecer para todos.
           </p>
         </div>
@@ -555,19 +588,58 @@ export const MonteUmidade: React.FC<Props> = ({ tipo, usuario, perfil, galpaoPad
             {editando ? (master ? 'Salvar alterações' : 'Enviar correção para o Master') : 'Lançar execução'}
           </button>
         </div>
-      </form>
+      </form>}
 
+      {modo === 'execucao' && (
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-base font-black text-white">{titulo} em execução ({abertasLista.length})</h3>
+            <button type="button" onClick={carregar} className={`${HOVER_BOTAO} inline-flex items-center gap-1.5 rounded-lg border border-slate-700 px-3 py-2 text-sm font-bold text-slate-300 hover:bg-slate-800 hover:text-white`}>
+              <RefreshCw className={`h-4 w-4 ${carregando ? 'animate-spin' : ''}`} /> Atualizar
+            </button>
+          </div>
+          {erroLista && <p className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-sm font-bold text-rose-200">{erroLista}</p>}
+          {carregando && !execucoes.length ? (
+            <Loader2 className="mx-auto h-5 w-5 animate-spin text-slate-400" />
+          ) : !abertasLista.length ? (
+            <ListaVazia texto={`Nenhuma equipe de ${titulo} em execução agora. Para começar, use Iniciar Processo → ${titulo}.`} />
+          ) : (
+            <GradeCartoes>
+              {abertasLista.map(e => {
+                const parada = paradaAberta(e);
+                return (
+                  <CartaoEmExecucao
+                    key={e.id}
+                    titulo={`${titulo} · ${diaBR(e.inicio)}`}
+                    subtitulo={`Início ${horaBR(e.inicio)}${e.galpao ? ` · ${e.galpao}` : ''}`}
+                    situacao={parada ? 'pausado' : 'execucao'}
+                    seloExtra={parada?.motivo}
+                    linhas={[
+                      e.operadores.length ? `Equipe: ${e.operadores.map(o => o.replace(/\s*\([^)]*\)\s*$/, '')).join(', ')}` : 'Sem equipe ainda',
+                      `${e.processos.length} processo(s) · ${qtdCacambas(e.processos)} caçamba(s) · ${kg(pesoExecucao(e))} kg`,
+                    ]}
+                    onClick={() => setCentroId(e.id)}
+                  />
+                );
+              })}
+            </GradeCartoes>
+          )}
+        </div>
+      )}
+
+      {modo === 'finalizados' && (
+        <>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <label className={rotulo}>Mês/ano</label>
           <input type="month" value={mes} onChange={e => e.target.value && setMes(e.target.value)} className={`${campo} w-40`} />
         </div>
-        <p className="flex-1 text-[11px] text-slate-500">
-          Execuções do mês (para completar, corrigir e ver fotos). Indicadores, resumos por dia, cliente, material e condição,
+        <p className="flex-1 text-xs text-slate-500">
+          Execuções finalizadas no mês. Indicadores, resumos por dia, cliente, material e condição,
           gráficos e Excel ficam no BI Executivo → {titulo}.
         </p>
         <div className="flex gap-2">
-          <button type="button" onClick={carregar} className={`${HOVER_BOTAO} inline-flex items-center gap-1.5 rounded-lg border border-slate-700 px-3 py-2 text-[11px] font-bold text-slate-300 hover:bg-slate-800`}>
+          <button type="button" onClick={carregar} className={`${HOVER_BOTAO} inline-flex items-center gap-1.5 rounded-lg border border-slate-700 px-3 py-2 text-xs font-bold text-slate-300 hover:bg-slate-800`}>
             <RefreshCw className={`h-3.5 w-3.5 ${carregando ? 'animate-spin' : ''}`} /> Atualizar
           </button>
         </div>
@@ -577,16 +649,16 @@ export const MonteUmidade: React.FC<Props> = ({ tipo, usuario, perfil, galpaoPad
 
       {/* Execuções */}
       <div className="overflow-x-auto rounded-xl border border-slate-800">
-        <table className="w-full min-w-[1000px] text-left text-[11px]">
-          <thead className="bg-slate-900 text-[10px] uppercase tracking-wide text-slate-400">
+        <table className="w-full min-w-[1000px] text-left text-xs">
+          <thead className="bg-slate-900 text-xs uppercase tracking-wide text-slate-400">
             <tr>{['', 'Data', 'Início', 'Fim', 'Equipe', 'Processos', 'Caçambas', 'Peso (kg)', 'Almoço', 'Tempo líquido', 'HH', 'kg/HH', ''].map((h, i) => <th key={i} className={th}>{h}</th>)}</tr>
           </thead>
           <tbody className="divide-y divide-slate-800">
             {carregando && !execucoes.length ? (
               <tr><td colSpan={13} className="px-2 py-6 text-center text-slate-400"><Loader2 className="mx-auto h-4 w-4 animate-spin" /></td></tr>
-            ) : !execucoes.length ? (
-              <tr><td colSpan={13} className="px-2 py-6 text-center text-slate-500">Nenhuma execução neste mês.</td></tr>
-            ) : execucoes.map(e => {
+            ) : !finalizadas.length ? (
+              <tr><td colSpan={13} className="px-2 py-6 text-center text-slate-500">Nenhuma execução finalizada neste mês.</td></tr>
+            ) : finalizadas.map(e => {
               const min = minutosLiquidos(e); const hh = horaHomem(e); const prod = kgPorHH(e); const aberta = abertas.has(e.id);
               return (
                 <React.Fragment key={e.id}>
@@ -616,7 +688,7 @@ export const MonteUmidade: React.FC<Props> = ({ tipo, usuario, perfil, galpaoPad
                       <div className="flex justify-end gap-1.5">
                         <button type="button" title="Abrir o Centro de Operação (Tirar Foto, Corrigir, Excluir, lápis e lixeira por colaborador e processo)"
                           onClick={() => setCentroId(e.id)}
-                          className={`${HOVER_BOTAO} inline-flex items-center gap-1 rounded-lg bg-cyan-600 px-2.5 py-1.5 text-[11px] font-black text-white hover:bg-cyan-500`}>
+                          className={`${HOVER_BOTAO} inline-flex items-center gap-1 rounded-lg bg-cyan-600 px-2.5 py-1.5 text-xs font-black text-white hover:bg-cyan-500`}>
                           <SquareArrowOutUpRight className="h-3.5 w-3.5" /> Abrir
                         </button>
                         <button type="button" title="Fotos e vídeos de evidência" onClick={() => alternar(e.id)}
@@ -642,8 +714,8 @@ export const MonteUmidade: React.FC<Props> = ({ tipo, usuario, perfil, galpaoPad
                     <tr className="bg-slate-900/50">
                       <td />
                       <td colSpan={12} className="px-2 py-2">
-                        <table className="w-full text-left text-[11px]">
-                          <thead className="text-[10px] uppercase text-slate-500">
+                        <table className="w-full text-left text-xs">
+                          <thead className="text-xs uppercase text-slate-500">
                             <tr>{['Cliente', 'Processo', 'Caçamba', 'Material', 'Peso (kg)', 'Rua', 'Condição'].map(h => <th key={h} className="px-2 py-1">{h}</th>)}</tr>
                           </thead>
                           <tbody>
@@ -657,7 +729,7 @@ export const MonteUmidade: React.FC<Props> = ({ tipo, usuario, perfil, galpaoPad
                             ))}
                           </tbody>
                         </table>
-                        {e.observacao && <p className="mt-1 px-2 text-[11px] text-slate-400">Obs.: {e.observacao}</p>}
+                        {e.observacao && <p className="mt-1 px-2 text-xs text-slate-400">Obs.: {e.observacao}</p>}
                         <div className="mt-3 rounded-lg border border-slate-800 bg-slate-950/50 p-3">
                           <MidiasEvidencia comFotos dono={{ processoId: null, rua: `MU-${e.id}` }} />
                         </div>
@@ -670,6 +742,9 @@ export const MonteUmidade: React.FC<Props> = ({ tipo, usuario, perfil, galpaoPad
           </tbody>
         </table>
       </div>
+
+        </>
+      )}
 
       {centro && (
         <CentroExecucaoMU

@@ -46,7 +46,7 @@ export const DadosProcessoChips: React.FC<{ dados: DadosProcesso; compacto?: boo
           key={c.rotulo}
           className={`rounded-xl border border-slate-600 bg-slate-950/80 ${compacto ? 'px-2.5 py-1' : 'px-3 py-1.5'} ${c.largo ? 'max-w-[22rem]' : ''}`}
         >
-          <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">{c.rotulo}</div>
+          <div className="text-xs font-bold uppercase tracking-wider text-slate-400">{c.rotulo}</div>
           <div className={`${compacto ? 'text-sm' : 'text-base'} font-black leading-tight ${c.cor} ${c.largo ? 'truncate' : ''}`} title={c.valor}>
             {c.valor}
           </div>

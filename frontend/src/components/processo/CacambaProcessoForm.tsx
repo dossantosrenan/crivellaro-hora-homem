@@ -209,13 +209,13 @@ export const CacambaProcessoForm: React.FC<CacambaProcessoFormProps> = ({
 
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div className="bg-white rounded-xl p-3 border border-emerald-100">
-              <div className="text-[11px] text-slate-500">Caçamba / Cliente</div>
+              <div className="text-xs text-slate-500">Caçamba / Cliente</div>
               <div className="text-sm font-bold text-[#0B3B2D]">
                 {resumo.cacamba} • {resumo.cliente}
               </div>
             </div>
             <div className="bg-white rounded-xl p-3 border border-emerald-100">
-              <div className="text-[11px] text-slate-500 flex items-center gap-1">
+              <div className="text-xs text-slate-500 flex items-center gap-1">
                 <Scale className="w-3 h-3" /> Peso / Material
               </div>
               <div className="text-sm font-bold text-[#0B3B2D]">
@@ -223,7 +223,7 @@ export const CacambaProcessoForm: React.FC<CacambaProcessoFormProps> = ({
               </div>
             </div>
             <div className="bg-white rounded-xl p-3 border border-emerald-100">
-              <div className="text-[11px] text-slate-500 flex items-center gap-1">
+              <div className="text-xs text-slate-500 flex items-center gap-1">
                 <Clock className="w-3 h-3" /> HH Total / Rendimento
               </div>
               <div className="text-sm font-bold text-[#059669]">
@@ -231,7 +231,7 @@ export const CacambaProcessoForm: React.FC<CacambaProcessoFormProps> = ({
               </div>
             </div>
             <div className="bg-white rounded-xl p-3 border border-emerald-100">
-              <div className="text-[11px] text-slate-500 flex items-center gap-1">
+              <div className="text-xs text-slate-500 flex items-center gap-1">
                 <Users className="w-3 h-3" /> Operadores (Rua {resumo.rua})
               </div>
               <div className="text-sm font-bold text-[#0B3B2D] truncate">

@@ -197,7 +197,7 @@ export const BIMonteUmidade: React.FC<{ tipo: TipoMonteUmidade }> = ({ tipo }) =
     <section className="mb-6 space-y-4 rounded-2xl border border-cyan-500/30 bg-slate-950/90 p-4 text-white shadow-xl sm:p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="flex items-center gap-2 text-base font-black"><Icone className="h-5 w-5 text-cyan-400" /> {titulo}</h2>
+          <h2 className="flex items-center gap-2 text-lg font-black"><Icone className="h-5 w-5 text-cyan-400" /> {titulo}</h2>
           <p className="text-xs text-slate-400">
             Só as execuções de {titulo.toLowerCase()}, com filtro próprio. O lançamento, a correção e as fotos continuam na aba {titulo} do Iniciar Processo.
           </p>
@@ -207,7 +207,7 @@ export const BIMonteUmidade: React.FC<{ tipo: TipoMonteUmidade }> = ({ tipo }) =
             <RefreshCw className={`h-4 w-4 ${carregando ? 'animate-spin' : ''}`} />
           </button>
           <button type="button" onClick={exportar} disabled={!execucoes.length}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 px-3 py-2 text-[11px] font-bold text-emerald-300 hover:bg-emerald-500/10 disabled:opacity-50">
+            className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 px-3 py-2 text-xs font-bold text-emerald-300 hover:bg-emerald-500/10 disabled:opacity-50">
             <Download className="h-3.5 w-3.5" /> Exportar para Excel
           </button>
         </div>
@@ -216,7 +216,7 @@ export const BIMonteUmidade: React.FC<{ tipo: TipoMonteUmidade }> = ({ tipo }) =
       {/* Filtro (só deste processo) */}
       <div className="space-y-2 rounded-xl border border-slate-800 bg-slate-900/60 p-3">
         <div className="flex flex-wrap items-end gap-2">
-          <label className="min-w-[180px] flex-1 text-[10px] font-bold uppercase text-cyan-300">Nº do processo (ID)
+          <label className="min-w-[180px] flex-1 text-xs font-bold uppercase text-cyan-300">Nº do processo (ID)
             <div className="relative mt-1">
               <Hash className="absolute left-2 top-2 h-3.5 w-3.5 text-slate-500" />
               <input className={`${campo} w-full pl-7 text-sm font-bold`} value={f.processo} onChange={e => set('processo', e.target.value)}
@@ -224,17 +224,17 @@ export const BIMonteUmidade: React.FC<{ tipo: TipoMonteUmidade }> = ({ tipo }) =
               <datalist id={`bi-${tipo}-processos`}>{opcoes.processos.slice(0, 300).map(p => <option key={p} value={p} />)}</datalist>
             </div>
           </label>
-          <label className={`text-[10px] font-bold uppercase text-slate-400 ${porID ? 'opacity-40' : ''}`}>De
+          <label className={`text-xs font-bold uppercase text-slate-400 ${porID ? 'opacity-40' : ''}`}>De
             <input type="date" disabled={porID} className={`${campo} mt-1 block`} value={f.de} max={f.ate || undefined} onChange={e => set('de', e.target.value)} />
           </label>
-          <label className={`text-[10px] font-bold uppercase text-slate-400 ${porID ? 'opacity-40' : ''}`}>Até
+          <label className={`text-xs font-bold uppercase text-slate-400 ${porID ? 'opacity-40' : ''}`}>Até
             <input type="date" disabled={porID} className={`${campo} mt-1 block`} value={f.ate} min={f.de || undefined} onChange={e => set('ate', e.target.value)} />
           </label>
           <div className={`flex flex-wrap gap-1 ${porID ? 'pointer-events-none opacity-40' : ''}`}>
             {([['Hoje', dataISO(0), dataISO(0)], ['Ontem', dataISO(1), dataISO(1)], ['7 dias', dataISO(6), dataISO(0)],
               ['30 dias', dataISO(29), dataISO(0)], ['Este mês', inicioMes(), dataISO(0)]] as const).map(([r, a, b]) => (
               <button key={r} type="button" onClick={() => setF(x => ({ ...x, de: a, ate: b }))}
-                className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-bold ${f.de === a && f.ate === b ? 'border-cyan-400 bg-cyan-500/20 text-cyan-100' : 'border-slate-700 text-slate-300 hover:bg-slate-800'}`}>{r}</button>
+                className={`rounded-lg border px-2.5 py-1.5 text-xs font-bold ${f.de === a && f.ate === b ? 'border-cyan-400 bg-cyan-500/20 text-cyan-100' : 'border-slate-700 text-slate-300 hover:bg-slate-800'}`}>{r}</button>
             ))}
           </div>
           <button type="button" onClick={() => setMaisFiltros(v => !v)} aria-expanded={maisFiltros}
@@ -248,27 +248,27 @@ export const BIMonteUmidade: React.FC<{ tipo: TipoMonteUmidade }> = ({ tipo }) =
             </button>
           )}
         </div>
-        {porID && <p className="text-[11px] text-cyan-300">Buscando pelo nº do processo em todas as datas.</p>}
+        {porID && <p className="text-xs text-cyan-300">Buscando pelo nº do processo em todas as datas.</p>}
         {maisFiltros && (
           <div className="grid grid-cols-2 gap-2 border-t border-slate-800 pt-2 sm:grid-cols-3 lg:grid-cols-7">
             <Sel rotulo="Cliente" valor={f.cliente} onChange={v => set('cliente', v)} todos="Todos" opcoes={opcoes.clientes} />
             <Sel rotulo="Material" valor={f.material} onChange={v => set('material', v)} todos="Todos" opcoes={opcoes.materiais} />
-            <label className="text-[10px] font-bold uppercase text-slate-400">Condição
+            <label className="text-xs font-bold uppercase text-slate-400">Condição
               <select className={`${campo} mt-1 block w-full`} value={f.condicao} onChange={e => set('condicao', e.target.value)}>
                 <option value="">Todas</option>
                 {CONDICOES.map(c => <option key={c.id} value={c.id}>{c.rotulo}</option>)}
               </select>
             </label>
-            <label className="text-[10px] font-bold uppercase text-slate-400">Colaborador
+            <label className="text-xs font-bold uppercase text-slate-400">Colaborador
               <input className={`${campo} mt-1 block w-full`} value={f.colaborador} onChange={e => set('colaborador', e.target.value)}
                 list={`bi-${tipo}-colab`} placeholder="Todos" />
               <datalist id={`bi-${tipo}-colab`}>{opcoes.colaboradores.map(c => <option key={c} value={c} />)}</datalist>
             </label>
-            <label className="text-[10px] font-bold uppercase text-slate-400">Caçamba
+            <label className="text-xs font-bold uppercase text-slate-400">Caçamba
               <input className={`${campo} mt-1 block w-full`} value={f.cacamba} onChange={e => set('cacamba', e.target.value)} placeholder="Todas" />
             </label>
             <Sel rotulo="Galpão" valor={f.galpao} onChange={v => set('galpao', v)} todos="Todos" opcoes={[...GALPOES]} />
-            <label className="text-[10px] font-bold uppercase text-slate-400">Situação
+            <label className="text-xs font-bold uppercase text-slate-400">Situação
               <select className={`${campo} mt-1 block w-full`} value={f.situacao} onChange={e => set('situacao', e.target.value as FiltrosMU['situacao'])}>
                 <option value="">Todas</option>
                 <option value="ABERTA">Em aberto</option>
@@ -284,9 +284,9 @@ export const BIMonteUmidade: React.FC<{ tipo: TipoMonteUmidade }> = ({ tipo }) =
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
         {cartoes.map(c => (
           <div key={c.titulo} className="rounded-xl border border-slate-800 bg-slate-900/70 p-3">
-            <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">{c.titulo}</p>
+            <p className="text-xs font-bold uppercase tracking-wide text-slate-400">{c.titulo}</p>
             <p className="text-lg font-black text-white">{c.valor}</p>
-            <p className="text-[11px] text-slate-500">{c.detalhe}</p>
+            <p className="text-xs text-slate-500">{c.detalhe}</p>
           </div>
         ))}
       </div>
@@ -295,8 +295,8 @@ export const BIMonteUmidade: React.FC<{ tipo: TipoMonteUmidade }> = ({ tipo }) =
       <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-3">
         <h3 className="mb-2 flex items-center gap-2 text-xs font-black text-cyan-200"><CalendarDays className="h-4 w-4" /> Resumo por dia</h3>
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[640px] text-left text-[11px]">
-            <thead className="text-[10px] uppercase tracking-wide text-slate-400">
+          <table className="w-full min-w-[640px] text-left text-xs">
+            <thead className="text-xs uppercase tracking-wide text-slate-400">
               <tr>{['Dia', 'Execuções', 'Processos', 'Caçambas', 'Peso (kg)', 'Horas', 'Hora-homem', 'kg/HH'].map(h => <th key={h} className={th}>{h}</th>)}</tr>
             </thead>
             <tbody className="divide-y divide-slate-800">
@@ -338,8 +338,8 @@ export const BIMonteUmidade: React.FC<{ tipo: TipoMonteUmidade }> = ({ tipo }) =
         ].map(bloco => (
           <div key={bloco.titulo} className="rounded-xl border border-slate-800 bg-slate-900/70 p-3">
             <h3 className="mb-2 flex items-center gap-2 text-xs font-black text-cyan-200"><Scale className="h-4 w-4" /> {bloco.titulo}</h3>
-            <table className="w-full text-left text-[11px]">
-              <thead className="text-[10px] uppercase tracking-wide text-slate-400">
+            <table className="w-full text-left text-xs">
+              <thead className="text-xs uppercase tracking-wide text-slate-400">
                 <tr><th className="py-1">{bloco.col}</th><th className="py-1 text-right">Processos</th><th className="py-1 text-right">Peso (kg)</th><th className="py-1 text-right">%</th></tr>
               </thead>
               <tbody className="divide-y divide-slate-800">
@@ -427,7 +427,7 @@ export const BIMonteUmidade: React.FC<{ tipo: TipoMonteUmidade }> = ({ tipo }) =
                 : <Vazio />}
             </Cartao>
           </div>
-          <p className="text-[11px] text-slate-500">
+          <p className="text-xs text-slate-500">
             Peso de cada colaborador = peso da execução dividido pela equipe. Com filtro de cliente, material, condição, caçamba ou processo,
             o peso é só dos processos filtrados e as horas são da execução inteira.
           </p>
@@ -436,8 +436,8 @@ export const BIMonteUmidade: React.FC<{ tipo: TipoMonteUmidade }> = ({ tipo }) =
 
       {verExecucoes && (
         <div className="overflow-x-auto rounded-xl border border-slate-800">
-          <table className="w-full min-w-[960px] text-left text-[11px]">
-            <thead className="bg-slate-900 text-[10px] uppercase tracking-wide text-slate-400">
+          <table className="w-full min-w-[960px] text-left text-xs">
+            <thead className="bg-slate-900 text-xs uppercase tracking-wide text-slate-400">
               <tr>{['', 'Data', 'Início', 'Fim', 'Equipe', 'Processos', 'Caçambas', 'Peso (kg)', 'Almoço', 'Tempo líquido', 'HH', 'kg/HH'].map((h, i) => <th key={i} className={th}>{h}</th>)}</tr>
             </thead>
             <tbody className="divide-y divide-slate-800">
@@ -467,8 +467,8 @@ export const BIMonteUmidade: React.FC<{ tipo: TipoMonteUmidade }> = ({ tipo }) =
                       <tr className="bg-slate-900/50">
                         <td />
                         <td colSpan={11} className="px-2 py-2">
-                          <table className="w-full text-left text-[11px]">
-                            <thead className="text-[10px] uppercase text-slate-500">
+                          <table className="w-full text-left text-xs">
+                            <thead className="text-xs uppercase text-slate-500">
                               <tr>{['Cliente', 'Processo', 'Caçamba', 'Material', 'Peso (kg)', 'Rua', 'Condição'].map(h => <th key={h} className="px-2 py-1">{h}</th>)}</tr>
                             </thead>
                             <tbody>
@@ -482,7 +482,7 @@ export const BIMonteUmidade: React.FC<{ tipo: TipoMonteUmidade }> = ({ tipo }) =
                               ))}
                             </tbody>
                           </table>
-                          {e.observacao && <p className="mt-1 px-2 text-[11px] text-slate-400">Obs.: {e.observacao}</p>}
+                          {e.observacao && <p className="mt-1 px-2 text-xs text-slate-400">Obs.: {e.observacao}</p>}
                         </td>
                       </tr>
                     )}
@@ -498,7 +498,7 @@ export const BIMonteUmidade: React.FC<{ tipo: TipoMonteUmidade }> = ({ tipo }) =
 };
 
 const Sel: React.FC<{ rotulo: string; valor: string; onChange: (v: string) => void; todos: string; opcoes: string[] }> = ({ rotulo, valor, onChange, todos, opcoes }) => (
-  <label className="text-[10px] font-bold uppercase text-slate-400">{rotulo}
+  <label className="text-xs font-bold uppercase text-slate-400">{rotulo}
     <select className={`${campo} mt-1 block w-full`} value={valor} onChange={e => onChange(e.target.value)}>
       <option value="">{todos}</option>
       {opcoes.map(o => <option key={o} value={o}>{o}</option>)}
@@ -508,7 +508,7 @@ const Sel: React.FC<{ rotulo: string; valor: string; onChange: (v: string) => vo
 
 const Cartao: React.FC<{ titulo: string; children: React.ReactNode }> = ({ titulo, children }) => (
   <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-3">
-    <h3 className="mb-2 text-[11px] font-black uppercase tracking-wide text-slate-300">{titulo}</h3>
+    <h3 className="mb-2 text-xs font-black uppercase tracking-wide text-slate-300">{titulo}</h3>
     {children}
   </div>
 );

@@ -131,7 +131,7 @@ const JanelaFinalizarRua: React.FC<{
         {/* Cabeçalho */}
         <div className="flex items-start justify-between gap-3 border-b border-slate-800 bg-gradient-to-r from-emerald-950 to-slate-950 px-5 py-4">
           <div>
-            <h2 className="flex items-center gap-2 text-base font-black">
+            <h2 className="flex items-center gap-2 text-lg font-black">
               <Flag className="h-5 w-5 text-emerald-400" /> Finalizar Rua {processo.rua}
             </h2>
             <p className="mt-0.5 text-xs text-emerald-300">
@@ -157,7 +157,7 @@ const JanelaFinalizarRua: React.FC<{
           {previa.colaboradores.length > 0 && (
             <div className="overflow-hidden rounded-xl border border-slate-800">
               <table className="w-full text-xs">
-                <thead className="bg-slate-900 text-[10px] uppercase tracking-wide text-slate-400">
+                <thead className="bg-slate-900 text-xs uppercase tracking-wide text-slate-400">
                   <tr>
                     <th className="px-3 py-2 text-left">Colaborador</th>
                     <th className="px-3 py-2 text-right">Horas líquidas</th>
@@ -170,7 +170,7 @@ const JanelaFinalizarRua: React.FC<{
                     <tr key={c.chave} className="border-t border-slate-800/70">
                       <td className="px-3 py-2">
                         <div className="font-bold">{c.nome}</div>
-                        <div className="text-[10px] text-slate-500">
+                        <div className="text-xs text-slate-500">
                           {c.funcao}
                           {c.sessoesAbertas > 0 && <span className="ml-1 text-emerald-400">• trabalhando agora</span>}
                         </div>
@@ -187,7 +187,7 @@ const JanelaFinalizarRua: React.FC<{
 
           {/* Peso final */}
           <label className="block">
-            <span className="mb-1 block text-[11px] font-black uppercase tracking-wide text-slate-400">
+            <span className="mb-1 block text-xs font-black uppercase tracking-wide text-slate-400">
               Peso final da caçamba (kg) *
             </span>
             <input
@@ -241,7 +241,7 @@ const JanelaFinalizarRua: React.FC<{
         {/* Rodapé */}
         <div className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-800 px-5 py-3">
           {!podeConfirmar && !enviando && (
-            <span className="mr-auto text-[11px] font-semibold text-amber-300">
+            <span className="mr-auto text-xs font-semibold text-amber-300">
               {!previa.podeFinalizar
                 ? 'Resolva os itens em vermelho para liberar.'
                 : temAlertas && !ciente
@@ -268,7 +268,7 @@ const JanelaFinalizarRua: React.FC<{
 
 const Indicador: React.FC<{ icone: React.ElementType; rotulo: string; valor: string }> = ({ icone: Icone, rotulo, valor }) => (
   <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-3">
-    <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wide text-slate-400">
+    <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-slate-400">
       <Icone className="h-3.5 w-3.5" /> {rotulo}
     </div>
     <div className="mt-1 text-lg font-black">{valor}</div>

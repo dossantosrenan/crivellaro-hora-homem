@@ -194,7 +194,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <div className="text-2xl font-extrabold text-[#153254] mt-2">
             {kpis?.totalHHRateado.toLocaleString('pt-BR') ?? '0'} h
           </div>
-          <div className="text-[11px] text-slate-400 mt-1">
+          <div className="text-xs text-slate-400 mt-1">
             Bruto: {kpis?.totalHHBruto.toLocaleString('pt-BR') ?? '0'} h •{' '}
             {kpis?.totalApontamentos ?? 0} processos
           </div>
@@ -208,7 +208,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <div className="text-2xl font-extrabold text-[#0F172A] mt-2">
             {kpis?.totalProducao.toLocaleString('pt-BR') ?? '0'}
           </div>
-          <div className="text-[11px] text-slate-400 mt-1">
+          <div className="text-xs text-slate-400 mt-1">
             Volume consolidado (kg / unid)
           </div>
         </div>
@@ -221,7 +221,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <div className="text-2xl font-extrabold text-[#0F172A] mt-2">
             {kpis?.rendimentoMedio.toLocaleString('pt-BR') ?? '0'}
           </div>
-          <div className="text-[11px] text-slate-400 mt-1">
+          <div className="text-xs text-slate-400 mt-1">
             Unidades ou kg por HH rateado
           </div>
         </div>
@@ -242,7 +242,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           >
             {kpis?.aderenciaSLAMedia ?? 0}%
           </div>
-          <div className="text-[11px] text-slate-400 mt-1">
+          <div className="text-xs text-slate-400 mt-1">
             Meta institucional: &ge; 100%
           </div>
         </div>
@@ -299,12 +299,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 }`}
               >
                 <div className="flex items-center gap-2.5">
-                  <span className="w-5 h-5 rounded-full bg-[#153254] text-white text-[10px] font-bold flex items-center justify-center">
+                  <span className="w-5 h-5 rounded-full bg-[#153254] text-white text-xs font-bold flex items-center justify-center">
                     {idx + 1}
                   </span>
                   <div>
                     <div className="font-bold text-[#0F172A]">{c.nome}</div>
-                    <div className="text-[11px] text-slate-400">
+                    <div className="text-xs text-slate-400">
                       {c.hhRateado}h • {c.apontamentos} apont.
                     </div>
                   </div>
@@ -334,12 +334,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 }`}
               >
                 <div className="flex items-center gap-2.5">
-                  <span className="w-5 h-5 rounded-full bg-slate-200 text-slate-700 text-[10px] font-bold flex items-center justify-center">
+                  <span className="w-5 h-5 rounded-full bg-slate-200 text-slate-700 text-xs font-bold flex items-center justify-center">
                     {idx + 1}
                   </span>
                   <div>
                     <div className="font-bold text-[#0F172A]">{c.nome}</div>
-                    <div className="text-[11px] text-slate-400">
+                    <div className="text-xs text-slate-400">
                       {c.hhRateado}h • {c.apontamentos} apont.
                     </div>
                   </div>
@@ -460,11 +460,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </div>
           <div className="pt-3 border-t border-white/15 grid grid-cols-2 gap-3">
             <div className="bg-white/10 rounded-xl p-3">
-              <div className="text-[11px] text-slate-300">HH Disponível</div>
+              <div className="text-xs text-slate-300">HH Disponível</div>
               <div className="text-xl font-extrabold text-white">{hhSimulado} h</div>
             </div>
             <div className="bg-white/10 rounded-xl p-3">
-              <div className="text-[11px] text-slate-300">Produção Projetada</div>
+              <div className="text-xs text-slate-300">Produção Projetada</div>
               <div className="text-xl font-extrabold text-[#10B981]">
                 {prodSimulada.toLocaleString('pt-BR')}
               </div>

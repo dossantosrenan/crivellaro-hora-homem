@@ -68,7 +68,7 @@ const CampoComOpcoes: React.FC<{
 );
 
 const css = 'w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-xs text-white';
-const rot = 'text-[10px] font-bold uppercase text-slate-400';
+const rot = 'text-xs font-bold uppercase text-slate-400';
 
 export const EditarProcessoMaster: React.FC<Props> = props => {
   const [abertoInterno, setAbertoInterno] = useState(false);
@@ -205,8 +205,8 @@ const Janela: React.FC<Props & { onFechar: () => void }> = ({ processo, alocacoe
       <div role="dialog" aria-modal="true" className="flex max-h-[94vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-violet-500/40 bg-slate-950 text-white shadow-2xl">
         <div className="flex items-start justify-between border-b border-slate-800 bg-slate-900 px-5 py-3">
           <div>
-            <h2 className="flex items-center gap-2 text-sm font-black"><Pencil className="h-5 w-5 text-violet-400" /> Corrigir processo #{processo.numero_processo}</h2>
-            <p className="text-[11px] text-slate-400">
+            <h2 className="flex items-center gap-2 text-lg font-black"><Pencil className="h-5 w-5 text-violet-400" /> Corrigir processo #{processo.numero_processo}</h2>
+            <p className="text-xs text-slate-400">
               {pedeAprovacao
                 ? 'Altere o que estiver errado. A correção vai para o Master aprovar e só vale depois da aprovação.'
                 : 'Altere qualquer informação do processo e da equipe. As horas são recalculadas automaticamente.'}
@@ -253,13 +253,13 @@ const Janela: React.FC<Props & { onFechar: () => void }> = ({ processo, alocacoe
             <div className="mb-2 flex items-center justify-between gap-2">
               <h3 className="text-xs font-black uppercase text-violet-300">Equipe — entradas, saídas e paradas</h3>
               <button type="button" onClick={adicionarPessoa}
-                className="inline-flex items-center gap-1 rounded-lg bg-emerald-700 px-2.5 py-1 text-[11px] font-black hover:bg-emerald-600">
+                className="inline-flex items-center gap-1 rounded-lg bg-emerald-700 px-2.5 py-1 text-xs font-black hover:bg-emerald-600">
                 <UserPlus className="h-3.5 w-3.5" /> Incluir pessoa
               </button>
             </div>
             <div className="overflow-x-auto rounded-xl border border-slate-800">
               <table className="w-full text-xs">
-                <thead className="bg-slate-900 text-[10px] uppercase text-slate-400">
+                <thead className="bg-slate-900 text-xs uppercase text-slate-400">
                   <tr>
                     <th className="px-2 py-2 text-left">Colaborador (função entre parênteses)</th><th className="px-2 py-2 text-left">Início</th>
                     <th className="px-2 py-2 text-left">Fim (vazio = trabalhando)</th><th className="px-2 py-2 text-left">Almoço (min)</th><th className="px-2 py-2 text-left">Motivo da parada</th><th className="px-2 py-2" />
@@ -277,18 +277,18 @@ const Janela: React.FC<Props & { onFechar: () => void }> = ({ processo, alocacoe
                             {FUNCOES.map(fn => <option key={fn} value={fn}>{fn}</option>)}
                           </select>
                         )}
-                        {l.outroProcesso && <span className="mt-0.5 block text-[10px] font-bold text-amber-300">Estava ligado a outro processo — salvar corrige</span>}
+                        {l.outroProcesso && <span className="mt-0.5 block text-xs font-bold text-amber-300">Estava ligado a outro processo — salvar corrige</span>}
                       </td>
                       <td className="px-2 py-1.5"><input type="datetime-local" step={1} className={css} value={l.inicio} disabled={l.excluir} onChange={e => setLinha(l.id, 'inicio', e.target.value)} /></td>
                       <td className="px-2 py-1.5 whitespace-nowrap">
                         <input type="datetime-local" step={1} className={css} value={l.fim} disabled={l.excluir} onChange={e => setLinha(l.id, 'fim', e.target.value)} />
-                        {l.fim && !l.excluir && <button type="button" onClick={() => setLinha(l.id, 'fim', '')} className="text-[10px] text-sky-300 underline">voltar a trabalhando</button>}
+                        {l.fim && !l.excluir && <button type="button" onClick={() => setLinha(l.id, 'fim', '')} className="text-xs text-sky-300 underline">voltar a trabalhando</button>}
                       </td>
                       <td className="px-2 py-1.5 w-24"><input type="number" min={0} max={600} className={css} value={l.almoco} disabled={l.excluir} onChange={e => setLinha(l.id, 'almoco', e.target.value)} /></td>
                       <td className="px-2 py-1.5 min-w-[140px]"><input className={css} value={l.motivo} disabled={l.excluir} placeholder="—" onChange={e => setLinha(l.id, 'motivo', e.target.value)} /></td>
                       <td className="px-2 py-1.5 text-right">
                         <button type="button" onClick={() => (l.nova ? setLinhas(ls => ls.filter(x => x.id !== l.id)) : setLinha(l.id, 'excluir', !l.excluir))} title={l.excluir ? 'Desfazer' : 'Excluir este registro'}
-                          className={`rounded-lg px-2 py-1 text-[11px] font-bold no-underline ${l.excluir ? 'bg-slate-700' : 'bg-rose-800 hover:bg-rose-700'}`}>
+                          className={`rounded-lg px-2 py-1 text-xs font-bold no-underline ${l.excluir ? 'bg-slate-700' : 'bg-rose-800 hover:bg-rose-700'}`}>
                           {l.excluir ? 'Desfazer' : <Trash2 className="h-3.5 w-3.5" />}
                         </button>
                       </td>
@@ -300,7 +300,7 @@ const Janela: React.FC<Props & { onFechar: () => void }> = ({ processo, alocacoe
             </div>
           </div>
           {pedeAprovacao && (
-            <label className="block text-[11px] font-bold text-amber-200">Motivo da correção (obrigatório — o Master vai ler)
+            <label className="block text-xs font-bold text-amber-200">Motivo da correção (obrigatório — o Master vai ler)
               <input value={motivo} onChange={e => setMotivo(e.target.value)} placeholder="Ex.: número do processo digitado errado"
                 className="mt-1 w-full rounded-lg border border-amber-500/40 bg-slate-900 px-2 py-1.5 text-xs font-normal text-white" />
             </label>

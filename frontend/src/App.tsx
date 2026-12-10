@@ -16,7 +16,8 @@ import { LancamentoManual } from './features/lancamento-manual/LancamentoManual'
 import { MonteUmidade } from './features/monte-umidade/MonteUmidade';
 import { AbasIniciarProcesso } from './features/processo-abas/AbasIniciarProcesso';
 import { CadastrosRapidos } from './features/cadastros-rapidos/CadastrosRapidos';
-import { HistoricoRuasFinalizadas } from './features/historico-ruas/HistoricoRuasFinalizadas';
+import { PaginaFinalizados } from './features/historico-ruas/PaginaFinalizados';
+import { PaginaEmExecucao } from './features/em-execucao/PaginaEmExecucao';
 import { useEmAndamentoAoVivo } from './features/operacao-ao-vivo/useEmAndamentoAoVivo';
 import { useAuthSession } from './hooks/useAuthSession';
 import { ColaboradoresSugestoes } from './features/colaboradores/ColaboradoresSugestoes';
@@ -72,9 +73,13 @@ export function App() {
               />
             )}
             {aba === 'patio' && <PatioView />}
+            {aba === 'em_execucao' && (
+              // O que está rodando, nos 4 tópicos; clicar abre o Centro de Operação.
+              <PaginaEmExecucao galpao={session.galpao} perfil={session.perfil} usuario={session.usuario} />
+            )}
             {aba === 'ruas_finalizadas' && (
-              // Uma lista só: o Master corrige/exclui dentro do próprio processo.
-              <HistoricoRuasFinalizadas isMaster={session.perfil === 'Master'} />
+              // O que já terminou, nos 4 tópicos (Rua, Manual, Monte, Umidade), sem misturar.
+              <PaginaFinalizados isMaster={session.perfil === 'Master'} galpao={session.galpao} perfil={session.perfil} usuario={session.usuario} />
             )}
             {aba === 'maquinas' && (
               <MaquinasEquipamentosView galpaoAtivo={session.galpao} />

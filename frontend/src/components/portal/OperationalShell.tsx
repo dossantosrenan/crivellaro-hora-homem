@@ -17,6 +17,7 @@ import {
   ArrowUpRight,
   Truck,
   Shield,
+  Activity,
 } from 'lucide-react';
 import { Logo02 } from './Logo02';
 import { useGalpoesAreas } from '../../hooks/useGalpoesAreas';
@@ -26,6 +27,7 @@ import { ehPerfilCampo, podeVerAba } from '../../features/acessos/permissoes';
 export type PortalTab =
   | 'inicio'
   | 'processo'
+  | 'em_execucao'
   | 'patio'
   | 'ruas_finalizadas'
   | 'maquinas'
@@ -50,9 +52,10 @@ interface OperationalShellProps {
 
 const MENU_ITEMS: { id: PortalTab; label: string; desc: string; icon: React.FC<{ className?: string }> }[] = [
   { id: 'inicio', label: 'Início / Central', desc: 'Visão modular e alertas de auditoria', icon: Home },
-  { id: 'processo', label: 'Iniciar Processo (Caçamba)', desc: 'Lançar caçamba, turnos e gerar processo', icon: Truck },
+  { id: 'processo', label: 'Iniciar Processo (Caçamba)', desc: 'Só lançar: Rua, Manual, Monte e Umidade', icon: Truck },
+  { id: 'em_execucao', label: 'Em Execução', desc: 'O que está rodando agora, nos 4 processos', icon: Activity },
   { id: 'patio', label: 'Apontamento Pátio', desc: 'Lançamento e controle em tempo real', icon: ClipboardList },
-  { id: 'ruas_finalizadas', label: 'Ruas Finalizadas', desc: 'Histórico auditado e produtividade por galpão', icon: CheckCircle2 },
+  { id: 'ruas_finalizadas', label: 'Ruas Finalizadas', desc: 'O que já terminou, nos 4 processos', icon: CheckCircle2 },
   { id: 'maquinas', label: 'Máquinas e Equipamentos', desc: 'Prensas, empilhadeiristas e tratoristas', icon: Settings2 },
   { id: 'importacao', label: 'Importar Planilha Excel', desc: 'Carga em lote com auditoria prévia', icon: FileSpreadsheet },
   { id: 'cadastros', label: 'Cadastros Mestres', desc: 'Ruas, máquinas, colaboradores e atividades', icon: Database },
@@ -98,7 +101,7 @@ export const OperationalShell: React.FC<OperationalShellProps> = ({
             </select>
             <div className="hidden text-right leading-tight sm:block">
               <div className="text-xs font-bold">{session.nome || session.usuario}</div>
-              <div className="text-[10px] text-emerald-300/80">{session.perfil === 'Supervisor' ? 'Líder' : session.perfil}</div>
+              <div className="text-xs text-emerald-300/80">{session.perfil === 'Supervisor' ? 'Líder' : session.perfil}</div>
             </div>
             <button
               onClick={onLogout}
@@ -109,7 +112,7 @@ export const OperationalShell: React.FC<OperationalShellProps> = ({
           </div>
         </header>
         {/* Duas abas para o campo: lançar e corrigir o que já foi finalizado (pedido para o Master). */}
-        <nav className="grid grid-cols-2 gap-1 bg-[#06261C] px-2 py-1.5 shadow">
+        <nav className="grid grid-cols-3 gap-1 bg-[#06261C] px-2 py-1.5 shadow">
           {abasDoPerfil.map((item) => {
             const Icon = item.icon;
             const ativa = activeTab === item.id;
@@ -157,7 +160,7 @@ export const OperationalShell: React.FC<OperationalShellProps> = ({
               Iniciar Processo de Caçamba
             </button>
             <div className="bg-white/10 border border-white/15 rounded-xl px-4 py-2.5">
-              <div className="text-[11px] uppercase tracking-wider text-emerald-200">Em Andamento</div>
+              <div className="text-xs uppercase tracking-wider text-emerald-200">Em Andamento</div>
               <div className="text-xl font-extrabold">{emAndamentoCount}</div>
             </div>
           </div>
@@ -197,7 +200,7 @@ export const OperationalShell: React.FC<OperationalShellProps> = ({
               <h3 className="font-bold text-[#0B3B2D] text-sm uppercase tracking-wider">
                 Avisos &amp; Alertas de Auditoria
               </h3>
-              <span className="px-2 py-0.5 text-[11px] font-bold rounded-full bg-amber-100 text-amber-800">
+              <span className="px-2 py-0.5 text-xs font-bold rounded-full bg-amber-100 text-amber-800">
                 2 Ativos
               </span>
             </div>
@@ -209,7 +212,7 @@ export const OperationalShell: React.FC<OperationalShellProps> = ({
                   <div className="text-xs font-bold text-amber-900">
                     Superlotação na Rua 2.02
                   </div>
-                  <p className="text-[11px] text-amber-800/80 mt-0.5">
+                  <p className="text-xs text-amber-800/80 mt-0.5">
                     Equipes acima de 4 operadores na Rua 2.02 geram alerta automático na importação.
                   </p>
                 </div>
@@ -221,7 +224,7 @@ export const OperationalShell: React.FC<OperationalShellProps> = ({
                   <div className="text-xs font-bold text-emerald-900">
                     Sweep-Line Engine Ativa
                   </div>
-                  <p className="text-[11px] text-emerald-800/80 mt-0.5">
+                  <p className="text-xs text-emerald-800/80 mt-0.5">
                     Rateio proporcional e dedução de almoço operando normalmente.
                   </p>
                 </div>
@@ -257,7 +260,7 @@ export const OperationalShell: React.FC<OperationalShellProps> = ({
       {/* Seletor de Galpão */}
       {!collapsed && (
         <div className="px-4 py-3 border-b border-white/10">
-          <label className="block text-[10px] font-bold uppercase tracking-widest text-emerald-300/80 mb-1.5">
+          <label className="block text-xs font-bold uppercase tracking-widest text-emerald-300/80 mb-1.5">
             Galpão Ativo
           </label>
           <select
@@ -280,7 +283,7 @@ export const OperationalShell: React.FC<OperationalShellProps> = ({
                 void addGalpaoArea(nova).then(salvo => { if (salvo) onChangeGalpao(salvo); });
               }
             }}
-            className="mt-1.5 w-full text-left text-[11px] font-bold text-emerald-300 hover:text-emerald-200 transition-colors"
+            className="mt-1.5 w-full text-left text-xs font-bold text-emerald-300 hover:text-emerald-200 transition-colors"
           >
             + Adicionar Galpão / Área
           </button>
@@ -309,7 +312,7 @@ export const OperationalShell: React.FC<OperationalShellProps> = ({
               <Icon className="w-4 h-4 shrink-0" />
               {!collapsed && <span className="truncate">{item.label}</span>}
               {!collapsed && item.id === 'patio' && emAndamentoCount > 0 && (
-                <span className="ml-auto px-1.5 py-0.5 text-[10px] rounded-full bg-white/20 text-white">
+                <span className="ml-auto px-1.5 py-0.5 text-xs rounded-full bg-white/20 text-white">
                   {emAndamentoCount}
                 </span>
               )}
@@ -323,7 +326,7 @@ export const OperationalShell: React.FC<OperationalShellProps> = ({
         {!collapsed && (
           <div className="px-2 py-1">
             <div className="text-xs font-bold text-white truncate">{session.usuario}</div>
-            <div className="text-[11px] text-emerald-300/80">{session.perfil}</div>
+            <div className="text-xs text-emerald-300/80">{session.perfil}</div>
           </div>
         )}
         <button

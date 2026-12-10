@@ -6,4 +6,61 @@
   body {
     font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   }
+
+  /*
+   * Padrão do site (pedido do Renan, dez/2026): tudo que é clicável mostra a mãozinha e
+   * muda de cor quando o mouse passa por cima, para ficar fácil de ver onde vai clicar.
+   */
+  button,
+  a[href],
+  summary,
+  select,
+  label:has(> input[type='checkbox']),
+  label:has(> input[type='radio']),
+  [role='tab'],
+  [role='button'],
+  input[type='checkbox'],
+  input[type='radio'],
+  input[type='month'],
+  input[type='date'],
+  input[type='time'] {
+    cursor: pointer;
+  }
+
+  button,
+  a[href],
+  summary,
+  select,
+  [role='tab'],
+  [role='button'] {
+    transition-property: color, background-color, border-color, box-shadow, transform, filter, opacity;
+    transition-duration: 150ms;
+  }
+
+  /* Muda de cor ao passar o mouse (vale também para botões que não tinham efeito). */
+  button:not(:disabled):hover,
+  a[href]:hover,
+  summary:hover,
+  select:hover,
+  [role='button']:hover {
+    filter: brightness(1.18) saturate(1.1);
+  }
+
+  /* Linhas de tabela: destaca a linha sob o mouse. */
+  tbody tr {
+    transition: background-color 120ms;
+  }
+
+  button:disabled {
+    cursor: not-allowed;
+  }
+
+  /* Contorno visível ao navegar pelo teclado. */
+  button:focus-visible,
+  a[href]:focus-visible,
+  select:focus-visible,
+  [role='tab']:focus-visible {
+    outline: 2px solid #34d399;
+    outline-offset: 2px;
+  }
 }

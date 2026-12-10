@@ -160,14 +160,14 @@ const TabelaMaster: React.FC<{ ent: Entidade }> = ({ ent }) => {
         <input value={busca} onChange={e => setBusca(e.target.value)} placeholder={`Buscar em ${ent.titulo.toLowerCase()}...`} className={`${campoCss} max-w-xs`} />
         <button type="submit" className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-black"><Search className="h-4 w-4" /> Buscar</button>
         <button type="button" onClick={() => void carregar()} className="inline-flex items-center gap-1 rounded-lg bg-slate-800 px-3 py-1.5 text-xs font-bold"><RefreshCw className={`h-4 w-4 ${carregando ? 'animate-spin' : ''}`} /> Atualizar</button>
-        <span className="self-center text-[11px] text-slate-400">{itens.length} registro(s){itens.length >= 300 ? ' (mostrando os 300 primeiros — use a busca)' : ''}</span>
+        <span className="self-center text-xs text-slate-400">{itens.length} registro(s){itens.length >= 300 ? ' (mostrando os 300 primeiros — use a busca)' : ''}</span>
       </form>
       {erro && <p className="flex items-center justify-between rounded-lg border border-rose-500/40 bg-rose-500/10 p-2 text-xs text-rose-200">{erro}<button type="button" onClick={() => setErro(null)}><X className="h-4 w-4" /></button></p>}
       {aviso && <p className="flex items-center justify-between rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-2 text-xs text-emerald-200"><span className="flex items-center gap-1"><CheckCircle2 className="h-4 w-4" />{aviso}</span><button type="button" onClick={() => setAviso(null)}><X className="h-4 w-4" /></button></p>}
 
       <div className="overflow-x-auto rounded-xl border border-slate-800">
         <table className="w-full text-xs">
-          <thead className="bg-slate-900 text-[10px] uppercase text-slate-400">
+          <thead className="bg-slate-900 text-xs uppercase text-slate-400">
             <tr>
               {ent.resumo && <th className="px-2 py-2 text-left">Registro</th>}
               {ent.campos.map(c => <th key={c.chave} className="px-2 py-2 text-left">{c.rotulo}</th>)}

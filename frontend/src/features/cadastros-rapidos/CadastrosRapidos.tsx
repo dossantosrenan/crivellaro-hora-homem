@@ -75,7 +75,7 @@ const Painel: React.FC<{
       <ul className="max-h-72 overflow-y-auto divide-y divide-slate-800 rounded-lg border border-slate-800">
         {filtrados.slice(0, 300).map(i => (
           <li key={i.chave} className="flex items-center justify-between gap-2 px-3 py-1.5 text-xs">
-            <span className="text-white">{i.nome}{i.detalhe && <span className="ml-2 text-[10px] text-slate-500">{i.detalhe}</span>}</span>
+            <span className="text-white">{i.nome}{i.detalhe && <span className="ml-2 text-xs text-slate-500">{i.detalhe}</span>}</span>
             {i.remover && (
               <button type="button" title="Remover" onClick={i.remover} className="rounded-md p-1 text-slate-500 hover:text-rose-300">
                 <Trash2 className="h-3.5 w-3.5" />
@@ -158,7 +158,7 @@ export const CadastrosRapidos: React.FC<{ perfil: string }> = ({ perfil }) => {
   return (
     <section className="rounded-2xl border border-violet-500/30 bg-slate-950/90 p-4 text-white shadow-xl sm:p-5 space-y-4">
       <div>
-        <h2 className="flex items-center gap-2 text-base font-black">
+        <h2 className="flex items-center gap-2 text-lg font-black">
           <Users className="h-5 w-5 text-violet-400" /> Cadastros: clientes, colaboradores e materiais
         </h2>
         <p className="text-xs text-slate-400">

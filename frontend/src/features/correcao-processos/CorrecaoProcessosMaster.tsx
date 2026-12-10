@@ -50,7 +50,7 @@ const dataHora = (iso: string | null) =>
   iso ? new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '—';
 
 const campo = 'w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-xs text-white outline-none focus:border-emerald-400';
-const rotulo = 'mb-1 block text-[10px] font-bold uppercase tracking-wide text-slate-400';
+const rotulo = 'mb-1 block text-xs font-bold uppercase tracking-wide text-slate-400';
 
 export const CorrecaoProcessosMaster: React.FC = () => {
   const [busca, setBusca] = useState('');
@@ -111,7 +111,7 @@ export const CorrecaoProcessosMaster: React.FC = () => {
     <section className="mb-6 rounded-2xl border border-rose-500/30 bg-slate-950/90 p-4 text-white shadow-xl sm:p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="flex items-center gap-2 text-base font-black">
+          <h2 className="flex items-center gap-2 text-lg font-black">
             <ShieldAlert className="h-5 w-5 text-rose-400" /> Correção de processos (somente Master)
           </h2>
           <p className="mt-0.5 text-xs text-slate-400">
@@ -161,7 +161,7 @@ export const CorrecaoProcessosMaster: React.FC = () => {
           </>
         )}
         {status === 'FINALIZADO' && (
-          <span className="w-full text-[11px] text-amber-300">Para incluir processos abertos ou pausados, troque o filtro para "Todos" e clique em Buscar.</span>
+          <span className="w-full text-xs text-amber-300">Para incluir processos abertos ou pausados, troque o filtro para "Todos" e clique em Buscar.</span>
         )}
       </div>
 
@@ -187,7 +187,7 @@ export const CorrecaoProcessosMaster: React.FC = () => {
 
       <div className="mt-4 overflow-x-auto rounded-xl border border-slate-800">
         <table className="w-full min-w-[820px] text-xs">
-          <thead className="bg-slate-900 text-[10px] uppercase tracking-wide text-slate-400">
+          <thead className="bg-slate-900 text-xs uppercase tracking-wide text-slate-400">
             <tr>
               <th className="w-8 px-3 py-2">
                 <input type="checkbox" className="h-4 w-4 accent-rose-500" checked={todosMarcados} onChange={alternarTodos} disabled={!lista.length} aria-label="Selecionar tudo" />
@@ -245,7 +245,7 @@ export const CorrecaoProcessosMaster: React.FC = () => {
                 {equipeAberta === p.id && aberto !== p.id && (
                   <tr>
                     <td colSpan={9} className="bg-slate-900/60 px-6 py-3">
-                      <h4 className="mb-2 text-[11px] font-black uppercase tracking-wide text-sky-300">
+                      <h4 className="mb-2 text-xs font-black uppercase tracking-wide text-sky-300">
                         Equipe do processo #{p.numero_processo} — Rua {p.rua}
                       </h4>
                       <EquipeDoProcesso
@@ -447,7 +447,7 @@ export const EditorProcesso: React.FC<{ processo: ProcessoAdmin; onSalvo: () => 
       </div>
 
       <div>
-        <h4 className="mb-2 text-[11px] font-black uppercase tracking-wide text-slate-300">
+        <h4 className="mb-2 text-xs font-black uppercase tracking-wide text-slate-300">
           Horas dos colaboradores ({processo.sessoes.length})
         </h4>
         {processo.sessoes.length === 0 ? (
@@ -460,7 +460,7 @@ export const EditorProcesso: React.FC<{ processo: ProcessoAdmin; onSalvo: () => 
           </div>
         )}
         <NovaSessaoMaster processoId={processo.id} padrao={processo.criado_em} motivo={motivo} motivoOk={motivoOk} onIncluido={onSalvo} />
-        <p className="mt-2 text-[11px] text-slate-500">As correções de horas também usam o motivo escrito acima.</p>
+        <p className="mt-2 text-xs text-slate-500">As correções de horas também usam o motivo escrito acima.</p>
       </div>
     </div>
   );
@@ -524,7 +524,7 @@ const LinhaSessao: React.FC<{ sessao: SessaoAdmin; motivo: string; motivoOk: boo
       ) : (
         <button type="button" onClick={() => setConfirmar(true)} className="rounded-lg border border-rose-500/50 px-3 py-1.5 text-xs font-bold text-rose-300">Excluir</button>
       )}
-      {estado && <span className="w-full text-[11px] text-slate-300">{estado}</span>}
+      {estado && <span className="w-full text-xs text-slate-300">{estado}</span>}
     </div>
   );
 };
@@ -576,7 +576,7 @@ const NovaSessaoMaster: React.FC<{ processoId: string; padrao: string; motivo: s
       <label className="w-24"><span className={rotulo}>Almoço (min)</span><input className={campo} inputMode="numeric" value={almoco} onChange={e => setAlmoco(e.target.value)} /></label>
       <button type="button" onClick={incluir} className="rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-bold hover:bg-emerald-600">Incluir</button>
       <button type="button" onClick={() => setAberto(false)} className="rounded-lg bg-slate-800 px-3 py-1.5 text-xs font-bold">Cancelar</button>
-      {estado && <span className="w-full text-[11px] text-slate-300">{estado}</span>}
+      {estado && <span className="w-full text-xs text-slate-300">{estado}</span>}
     </div>
   );
 };

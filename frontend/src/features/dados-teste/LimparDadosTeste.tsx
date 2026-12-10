@@ -77,7 +77,7 @@ export const LimparDadosTeste: React.FC = () => {
           </div>
 
           {servidor && servidor.lista.length > 0 && (
-            <p className="mt-2 text-[11px] text-slate-400">
+            <p className="mt-2 text-xs text-slate-400">
               {servidor.lista.map(p => `${p.numeroProcesso} (rua ${p.rua})`).join(' • ')}
             </p>
           )}
@@ -105,7 +105,7 @@ export const LimparDadosTeste: React.FC = () => {
           ) : (
             <p className="mt-3 text-xs text-emerald-300">Nenhum dado de teste encontrado.</p>
           )}
-          <p className="mt-3 text-[11px] text-slate-500">
+          <p className="mt-3 text-xs text-slate-500">
             Se você testou em outro computador ou tablet, abra esta tela nele também e clique em apagar,
             para limpar a cópia guardada naquele aparelho.
           </p>
@@ -118,7 +118,7 @@ export const LimparDadosTeste: React.FC = () => {
 
 const Caixa: React.FC<{ rotulo: string; valor: number | string }> = ({ rotulo, valor }) => (
   <div className="rounded-lg border border-slate-800 bg-slate-900/70 p-2">
-    <div className="text-[10px] uppercase tracking-wide text-slate-400">{rotulo}</div>
+    <div className="text-xs uppercase tracking-wide text-slate-400">{rotulo}</div>
     <div className="text-base font-black">{valor}</div>
   </div>
 );

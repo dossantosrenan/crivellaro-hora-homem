@@ -93,14 +93,14 @@ export const PainelOperacaoAoVivo: React.FC = () => {
       {/* Cabeçalho + filtros (uma linha, acima dos gráficos) */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="flex items-center gap-2 text-base font-black">
+          <h2 className="flex items-center gap-2 text-lg font-black">
             <span className="relative flex h-2.5 w-2.5">
               <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-60" />
               <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-emerald-400" />
             </span>
             Ruas em execução e ruas livres — ao vivo
           </h2>
-          <p className="text-[11px] text-slate-400">
+          <p className="text-xs text-slate-400">
             {new Date(agora).toLocaleString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' })}
             {atualizadoEm && ` • dados do banco central há ${Math.round((agora - atualizadoEm) / 1000)}s`}
           </p>
@@ -148,7 +148,7 @@ export const PainelOperacaoAoVivo: React.FC = () => {
           </div>
 
           <button type="button" onClick={() => setMaisIndicadores(v => !v)} aria-expanded={maisIndicadores}
-            className="text-[11px] font-bold text-slate-400 underline decoration-dotted underline-offset-2 hover:text-slate-200">
+            className="text-xs font-bold text-slate-400 underline decoration-dotted underline-offset-2 hover:text-slate-200">
             {maisIndicadores ? 'Esconder indicadores do período' : `Mais indicadores (${rotuloPeriodo}): HH, kg, kg/HH, tempo médio de rua, horas esquecidas`}
           </button>
 
@@ -160,8 +160,8 @@ export const PainelOperacaoAoVivo: React.FC = () => {
                 title={r.processo ? `#${r.processo.numero_processo} • ${r.processo.cliente_id} — clique para ver o processo` : 'Rua livre'}
                 className={`rounded-lg border px-2 py-1.5 text-left ${ESTADO[r.estado].classe} ${ruaAberta === r.rua ? 'ring-2 ring-sky-400' : ''} ${r.processo ? 'hover:brightness-125' : 'cursor-default'}`}>
                 <div className="text-xs font-black text-white">{r.rua}</div>
-                <div className="truncate text-[10px] font-bold">{r.processo ? `#${r.processo.numero_processo}` : 'Livre'}</div>
-                {r.processo && <div className="text-[10px]">{r.pessoasAtivas} pessoa(s)</div>}
+                <div className="truncate text-xs font-bold">{r.processo ? `#${r.processo.numero_processo}` : 'Livre'}</div>
+                {r.processo && <div className="text-xs">{r.pessoasAtivas} pessoa(s)</div>}
               </button>
             ))}
           </div>
@@ -170,7 +170,7 @@ export const PainelOperacaoAoVivo: React.FC = () => {
           {op.ruas.some(r => r.processo) && (
           <div className="overflow-x-auto rounded-xl border border-slate-800">
             <table className="w-full min-w-[760px] text-xs">
-              <thead className="bg-slate-900 text-[10px] uppercase tracking-wide text-slate-400">
+              <thead className="bg-slate-900 text-xs uppercase tracking-wide text-slate-400">
                 <tr>
                   <th className="px-3 py-2 text-left">Rua</th>
                   <th className="px-3 py-2 text-left">Estado</th>
@@ -225,11 +225,11 @@ const LinhaRua: React.FC<{ r: RuaAoVivo; aberta?: boolean; onClick?: () => void 
     className={`border-t border-slate-800/70 ${r.estado === 'LIVRE' ? 'text-slate-500' : ''} ${onClick ? 'cursor-pointer hover:bg-slate-800/60' : ''} ${aberta ? 'bg-slate-800/80' : ''}`}>
     <td className="px-3 py-2 font-black">{onClick && <span className="mr-1 text-sky-300">{aberta ? '▾' : '▸'}</span>}{r.rua}</td>
     <td className="px-3 py-2">
-      <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold ${ESTADO[r.estado].classe}`}>
+      <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-bold ${ESTADO[r.estado].classe}`}>
         {ESTADO[r.estado].rotulo}
       </span>
       {r.alertaHoraEsquecida && (
-        <span className="ml-1 inline-flex items-center gap-1 text-[10px] font-bold text-amber-300" title="Hora aberta há mais de 12h">
+        <span className="ml-1 inline-flex items-center gap-1 text-xs font-bold text-amber-300" title="Hora aberta há mais de 12h">
           <AlertTriangle className="h-3 w-3" /> +12h
         </span>
       )}
@@ -256,11 +256,11 @@ const Kpi: React.FC<{ icone: React.ElementType; rotulo: string; valor: string; d
   icone: Icone, rotulo, valor, detalhe, destaque, alerta,
 }) => (
   <div className={`rounded-xl border p-3 ${alerta ? 'border-amber-500/50 bg-amber-500/10' : destaque ? 'border-emerald-500/30 bg-emerald-950/40' : 'border-slate-800 bg-slate-900/70'}`}>
-    <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wide text-slate-400">
+    <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-slate-400">
       <Icone className="h-3.5 w-3.5" /> {rotulo}
     </div>
     <div className="mt-1 text-xl font-black tabular-nums">{valor}</div>
-    {detalhe && <div className="text-[10px] text-slate-400">{detalhe}</div>}
+    {detalhe && <div className="text-xs text-slate-400">{detalhe}</div>}
   </div>
 );
 
@@ -273,7 +273,7 @@ const Segmentado: React.FC<{ valor: string; opcoes: { v: string; r: string }[]; 
         key={o.v}
         type="button"
         onClick={() => onChange(o.v)}
-        className={`rounded-lg px-2.5 py-1 text-[11px] font-bold ${valor === o.v ? 'bg-emerald-600 text-white' : 'text-slate-300 hover:bg-slate-800'}`}
+        className={`rounded-lg px-2.5 py-1 text-xs font-bold ${valor === o.v ? 'bg-emerald-600 text-white' : 'text-slate-300 hover:bg-slate-800'}`}
       >
         {o.r}
       </button>
@@ -283,7 +283,7 @@ const Segmentado: React.FC<{ valor: string; opcoes: { v: string; r: string }[]; 
 
 export const Cartao: React.FC<{ titulo: string; vazio?: boolean; textoVazio?: string; children: React.ReactNode }> = ({ titulo, vazio, textoVazio, children }) => (
   <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-3">
-    <h3 className="mb-2 text-[11px] font-black uppercase tracking-wide text-slate-300">{titulo}</h3>
+    <h3 className="mb-2 text-xs font-black uppercase tracking-wide text-slate-300">{titulo}</h3>
     {vazio ? <p className="flex h-[220px] items-center justify-center px-4 text-center text-xs text-slate-500">{textoVazio ?? 'Sem dados no momento.'}</p> : children}
   </div>
 );

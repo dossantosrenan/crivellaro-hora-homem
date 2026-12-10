@@ -42,6 +42,7 @@ import { normalizarRua } from '../../features/ruas/ruas';
 import { OUTRO_CLIENTE, clientesConhecidos, resolverCliente } from '../../features/clientes/clientes';
 import { LISTA_COLABORADORES_ID } from '../../features/colaboradores/ColaboradoresSugestoes';
 import { useRuasStart } from '../../features/start-ruas/useRuasStart';
+import { ListaRuasEmExecucao } from '../../features/em-execucao/ListaRuasEmExecucao';
 import { horaCurta, inicioDaEntrada } from '../../features/start-ruas/inicioPeloStart';
 
 /** Tipos da "Parada em várias ruas" (pedido do Renan, dez/2026). O motivo é o mesmo da parada individual. */
@@ -85,7 +86,19 @@ interface OperationalReportExport {
   }>;
 }
 
-export const DynamicProcessManager: React.FC<{ galpao?: string; perfil?: string }> = ({ galpao, perfil }) => {
+export interface FiltroProcessos {
+  /** Só estes processos (ex.: os lançados à mão). */
+  somenteIds?: Set<string> | null;
+  /** Todos menos estes. */
+  excluirIds?: Set<string> | null;
+  titulo?: string;
+}
+
+/**
+ * modo "lancar" (padrão): formulário, Start/Parada em várias ruas e as 24 ruas — tela Iniciar Processo.
+ * modo "execucao": só a lista do que está rodando; clicar abre o Centro de Operação — tela Em Execução.
+ */
+export const DynamicProcessManager: React.FC<{ galpao?: string; perfil?: string; modo?: 'lancar' | 'execucao'; filtro?: FiltroProcessos }> = ({ galpao, perfil, modo = 'lancar', filtro }) => {
   const {
     processos,
     alocacoes,
@@ -430,6 +443,151 @@ export const DynamicProcessManager: React.FC<{ galpao?: string; perfil?: string 
     );
   }
 
+  // Ficha, relatório de fechamento e Centro de Operação: os mesmos no Lançar e no Em execução.
+  const modais = (
+    <>
+      {fichaProcesso && (
+        <FichaProcessoModal
+          processo={fichaProcesso}
+          alocacoes={fichaAlocacoes}
+          onFechar={() => setFichaProcessoId(null)}
+          onAbrirRua={() => {
+            const r = normalizarRua(fichaProcesso.rua);
+            setSelectedProcessId(fichaProcesso.id);
+            setFichaProcessoId(null);
+            setDrawerRua(r);
+          }}
+        />
+      )}
+
+      {/* Closing Report Modal */}
+      <ProcessClosingModal report={closingReport} onClose={() => setClosingReport(null)} />
+
+      {/* Rua Overview Drawer */}
+      <RuaOverviewDrawer
+        isOpen={Boolean(drawerRua)}
+        rua={drawerRua || '2.01/01'}
+        processo={drawerProcess}
+        alocacoes={drawerAlocacoes}
+        onClose={() => setDrawerRua(null)}
+        onPauseOperator={(id, motivo) => stopOperatorSession(id, motivo, 'PAUSADO')}
+        onPauseOperation={(motivo) => {
+          if (drawerProcess) pauseProcesso(drawerProcess.id, motivo);
+        }}
+        onResumeOperation={() => {
+          if (drawerProcess) resumeProcesso(drawerProcess.id);
+        }}
+        galpao={galpao}
+        onFinalizeProcess={(pesoKg) => {
+          if (!drawerProcess) return;
+          const report = finalizeProcesso(drawerProcess.id, pesoKg);
+          setDrawerRua(null);
+          if (report) setClosingReport(report);
+        }}
+        onResumeOperator={(operadorNome) => {
+          if (drawerProcess && drawerRua) {
+            resumeProcesso(drawerProcess.id, false);
+            addOperatorToProcess(drawerProcess.id, drawerRua, operadorNome, 0, true);
+          }
+        }}
+        onEditCollaborator={(oldName, newName) => {
+          if (!drawerProcess) return;
+          if (!ehMaster) {
+            const alvo = oldName.trim().toLowerCase();
+            const sessoes = drawerAlocacoes
+              .filter(a => a.operador_nome.trim().toLowerCase() === alvo)
+              .map(a => ({ id: a.id, patch: { operador_nome: newName.trim() } }));
+            pedirCorrecaoAoMaster(drawerProcess.id, { sessoes }, `Trocar o nome "${oldName}" por "${newName}"`);
+            return;
+          }
+          renameCollaborator(drawerProcess.id, oldName, newName);
+        }}
+        onRemoveCollaborator={(collaboratorName) => {
+          if (drawerProcess) removeCollaborator(drawerProcess.id, collaboratorName);
+        }}
+        onAddOperator={(operadorNome) => {
+          if (drawerProcess && drawerRua) {
+            addOperatorToProcess(drawerProcess.id, drawerRua, operadorNome, 0, true,
+              inicioParaEntrada(drawerProcess.id, operadorNome));
+          }
+        }}
+        acoesMaster={
+          // Todos corrigem; quem não é Master manda para aprovação (decisão do Renan, dez/2026).
+          drawerProcess ? (
+            <EditarProcessoMaster
+              aberto={editarTudoAberto}
+              onAbertoChange={setEditarTudoAberto}
+              processo={drawerProcess}
+              alocacoes={drawerAlocacoes}
+              ruasOcupadas={activeProcessos.filter(p => p.id !== drawerProcess.id).map(p => normalizarRua(p.rua))}
+              pedeAprovacao={perfil !== 'Master'}
+              onSalvar={(patchProc, sessoes, excluir, novas, motivo) => {
+                const id = drawerProcess.id;
+                if (perfil !== 'Master') {
+                  // Não muda nada agora: vira um pedido que o Master aprova (ou recusa).
+                  api.post('/operations/solicitacoes', {
+                    tipo: 'PROCESSO_CORRIGIR', alvoId: id, motivo, depois: { processo: patchProc, sessoes, excluir, novas },
+                  })
+                    .then(() => window.alert('Correção enviada para o Master aprovar. Ela só vale depois da aprovação.'))
+                    .catch(e => window.alert(`Não foi possível enviar a correção: ${e instanceof Error ? e.message : 'falha'}`));
+                  return;
+                }
+                const ruaFinal = normalizarRua(patchProc.rua ?? drawerProcess.rua);
+                if (Object.keys(patchProc).length) editarProcessoLocal(id, patchProc);
+                for (const s of sessoes) editarSessaoLocal(s.id, s.patch);
+                for (const sid of excluir) {
+                  removerSessaoLocal(sid);
+                  // Apaga também no servidor (deixa lápide para não voltar pela sincronização).
+                  api.del(`/processos-admin/sessoes/${encodeURIComponent(sid)}?motivo=${encodeURIComponent('Excluído pelo Master na edição do processo')}`).catch(() => undefined);
+                }
+                for (const n of novas) adicionarSessaoLocal(id, ruaFinal, n);
+                if (patchProc.rua) setDrawerRua(normalizarRua(patchProc.rua));
+              }}
+            />
+          ) : undefined
+        }
+        onAbrirEdicaoCompleta={drawerProcess ? () => setEditarTudoAberto(true) : undefined}
+        onEditarPeso={pesoKg => {
+          if (!drawerProcess) return;
+          if (!ehMaster) {
+            pedirCorrecaoAoMaster(drawerProcess.id, { processo: { peso_kg: pesoKg } }, `Peso do processo #${drawerProcess.numero_processo}: ${drawerProcess.peso_kg} → ${pesoKg} kg`);
+            return;
+          }
+          editarProcessoLocal(drawerProcess.id, { peso_kg: pesoKg });
+        }}
+        excluirPedeAprovacao={perfil !== 'Master'}
+        onProcessoExcluido={
+          drawerProcess
+            ? () => {
+                removerProcessoLocal(drawerProcess.id);
+                setDrawerRua(null);
+                setSelectedProcessId(null);
+              }
+            : undefined
+        }
+        onLancarAlmoco={ajustes => {
+          // Grava o desconto de almoço em cada sessão (campo que já existe).
+          for (const a of ajustes) updateSessionManual(a.alocacaoId, { desconto_almoco_min: a.descontoMin });
+        }}
+      />
+    </>
+  );
+
+  if (modo === 'execucao') {
+    return (
+      <ListaRuasEmExecucao
+        processos={activeProcessos.filter(p => (!filtro?.somenteIds || filtro.somenteIds.has(p.id)) && !filtro?.excluirIds?.has(p.id))}
+        alocacoes={alocacoes}
+        startsSemProcesso={filtro?.somenteIds ? [] : Object.values(startPorRua)}
+        titulo={filtro?.titulo}
+        syncStatus={syncStatus}
+        onAbrir={p => { setSelectedProcessId(p.id); setDrawerRua(normalizarRua(p.rua)); }}
+      >
+        {modais}
+      </ListaRuasEmExecucao>
+    );
+  }
+
   return (
     <div className="space-y-6">
       <div
@@ -517,7 +675,7 @@ export const DynamicProcessManager: React.FC<{ galpao?: string; perfil?: string 
         <div className="flex items-center justify-between border-b border-slate-800 pb-3">
           <div className="flex items-center gap-2">
             <Package className="w-5 h-5 text-emerald-400" />
-            <h2 className="text-base font-black text-white">Iniciar Processo (Caçamba)</h2>
+            <h2 className="text-lg font-black text-white">Iniciar Processo (Caçamba)</h2>
           </div>
           <span className="text-sm font-bold uppercase tracking-wider text-emerald-300">
             Sessões Dinâmicas por Operador
@@ -1240,130 +1398,7 @@ export const DynamicProcessManager: React.FC<{ galpao?: string; perfil?: string 
         </div>
       )}
 
-      {fichaProcesso && (
-        <FichaProcessoModal
-          processo={fichaProcesso}
-          alocacoes={fichaAlocacoes}
-          onFechar={() => setFichaProcessoId(null)}
-          onAbrirRua={() => {
-            const r = normalizarRua(fichaProcesso.rua);
-            setSelectedProcessId(fichaProcesso.id);
-            setFichaProcessoId(null);
-            setDrawerRua(r);
-          }}
-        />
-      )}
-
-      {/* Closing Report Modal */}
-      <ProcessClosingModal report={closingReport} onClose={() => setClosingReport(null)} />
-
-      {/* Rua Overview Drawer */}
-      <RuaOverviewDrawer
-        isOpen={Boolean(drawerRua)}
-        rua={drawerRua || '2.01/01'}
-        processo={drawerProcess}
-        alocacoes={drawerAlocacoes}
-        onClose={() => setDrawerRua(null)}
-        onPauseOperator={(id, motivo) => stopOperatorSession(id, motivo, 'PAUSADO')}
-        onPauseOperation={(motivo) => {
-          if (drawerProcess) pauseProcesso(drawerProcess.id, motivo);
-        }}
-        onResumeOperation={() => {
-          if (drawerProcess) resumeProcesso(drawerProcess.id);
-        }}
-        galpao={galpao}
-        onFinalizeProcess={(pesoKg) => {
-          if (!drawerProcess) return;
-          const report = finalizeProcesso(drawerProcess.id, pesoKg);
-          setDrawerRua(null);
-          if (report) setClosingReport(report);
-        }}
-        onResumeOperator={(operadorNome) => {
-          if (drawerProcess && drawerRua) {
-            resumeProcesso(drawerProcess.id, false);
-            addOperatorToProcess(drawerProcess.id, drawerRua, operadorNome, 0, true);
-          }
-        }}
-        onEditCollaborator={(oldName, newName) => {
-          if (!drawerProcess) return;
-          if (!ehMaster) {
-            const alvo = oldName.trim().toLowerCase();
-            const sessoes = drawerAlocacoes
-              .filter(a => a.operador_nome.trim().toLowerCase() === alvo)
-              .map(a => ({ id: a.id, patch: { operador_nome: newName.trim() } }));
-            pedirCorrecaoAoMaster(drawerProcess.id, { sessoes }, `Trocar o nome "${oldName}" por "${newName}"`);
-            return;
-          }
-          renameCollaborator(drawerProcess.id, oldName, newName);
-        }}
-        onRemoveCollaborator={(collaboratorName) => {
-          if (drawerProcess) removeCollaborator(drawerProcess.id, collaboratorName);
-        }}
-        onAddOperator={(operadorNome) => {
-          if (drawerProcess && drawerRua) {
-            addOperatorToProcess(drawerProcess.id, drawerRua, operadorNome, 0, true,
-              inicioParaEntrada(drawerProcess.id, operadorNome));
-          }
-        }}
-        acoesMaster={
-          // Todos corrigem; quem não é Master manda para aprovação (decisão do Renan, dez/2026).
-          drawerProcess ? (
-            <EditarProcessoMaster
-              aberto={editarTudoAberto}
-              onAbertoChange={setEditarTudoAberto}
-              processo={drawerProcess}
-              alocacoes={drawerAlocacoes}
-              ruasOcupadas={activeProcessos.filter(p => p.id !== drawerProcess.id).map(p => normalizarRua(p.rua))}
-              pedeAprovacao={perfil !== 'Master'}
-              onSalvar={(patchProc, sessoes, excluir, novas, motivo) => {
-                const id = drawerProcess.id;
-                if (perfil !== 'Master') {
-                  // Não muda nada agora: vira um pedido que o Master aprova (ou recusa).
-                  api.post('/operations/solicitacoes', {
-                    tipo: 'PROCESSO_CORRIGIR', alvoId: id, motivo, depois: { processo: patchProc, sessoes, excluir, novas },
-                  })
-                    .then(() => window.alert('Correção enviada para o Master aprovar. Ela só vale depois da aprovação.'))
-                    .catch(e => window.alert(`Não foi possível enviar a correção: ${e instanceof Error ? e.message : 'falha'}`));
-                  return;
-                }
-                const ruaFinal = normalizarRua(patchProc.rua ?? drawerProcess.rua);
-                if (Object.keys(patchProc).length) editarProcessoLocal(id, patchProc);
-                for (const s of sessoes) editarSessaoLocal(s.id, s.patch);
-                for (const sid of excluir) {
-                  removerSessaoLocal(sid);
-                  // Apaga também no servidor (deixa lápide para não voltar pela sincronização).
-                  api.del(`/processos-admin/sessoes/${encodeURIComponent(sid)}?motivo=${encodeURIComponent('Excluído pelo Master na edição do processo')}`).catch(() => undefined);
-                }
-                for (const n of novas) adicionarSessaoLocal(id, ruaFinal, n);
-                if (patchProc.rua) setDrawerRua(normalizarRua(patchProc.rua));
-              }}
-            />
-          ) : undefined
-        }
-        onAbrirEdicaoCompleta={drawerProcess ? () => setEditarTudoAberto(true) : undefined}
-        onEditarPeso={pesoKg => {
-          if (!drawerProcess) return;
-          if (!ehMaster) {
-            pedirCorrecaoAoMaster(drawerProcess.id, { processo: { peso_kg: pesoKg } }, `Peso do processo #${drawerProcess.numero_processo}: ${drawerProcess.peso_kg} → ${pesoKg} kg`);
-            return;
-          }
-          editarProcessoLocal(drawerProcess.id, { peso_kg: pesoKg });
-        }}
-        excluirPedeAprovacao={perfil !== 'Master'}
-        onProcessoExcluido={
-          drawerProcess
-            ? () => {
-                removerProcessoLocal(drawerProcess.id);
-                setDrawerRua(null);
-                setSelectedProcessId(null);
-              }
-            : undefined
-        }
-        onLancarAlmoco={ajustes => {
-          // Grava o desconto de almoço em cada sessão (campo que já existe).
-          for (const a of ajustes) updateSessionManual(a.alocacaoId, { desconto_almoco_min: a.descontoMin });
-        }}
-      />
+      {modais}
     </div>
   );
 };
