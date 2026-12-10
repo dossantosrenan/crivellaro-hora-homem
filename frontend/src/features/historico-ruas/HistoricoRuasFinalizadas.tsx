@@ -9,7 +9,7 @@
  * O Master também vê processos ainda abertos e pode excluir em lote.
  */
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { CheckCircle2, ChevronDown, ChevronUp, Clock, Download, Gauge, Loader2, Pencil, RefreshCw, Scale, Search, Timer, Trash2 } from 'lucide-react';
+import { CheckCircle2, ChevronDown, ChevronUp, Clock, Download, Gauge, Loader2, MapPin, Pencil, RefreshCw, Scale, Search, Timer, Trash2 } from 'lucide-react';
 import { api } from '../../api/client';
 import type { AlocacaoOperador, ProcessoCacamba } from '../../services/sessionAllocationEngine';
 import { GALPOES } from '../funcoes/funcoesOperacionais';
@@ -17,8 +17,7 @@ import { formatarMinutos } from '../finalizar-rua/fechamentoRuaEngine';
 import { comecouAntes, historicoParaCSV, montarHistorico } from './historicoRuasEngine';
 import { DetalheProcessoAvancado } from '../detalhe-processo/DetalheProcessoAvancado';
 import { EditorProcesso, type ProcessoAdmin } from '../correcao-processos/CorrecaoProcessosMaster';
-import { EditarProcessoMaster } from '../editar-processo/EditarProcessoMaster';
-import { ExcluirProcessoButton } from '../excluir-processo/ExcluirProcessoButton';
+import { CentroProcessoFinalizado } from './CentroProcessoFinalizado';
 import { normalizarRua } from '../ruas/ruas';
 
 export interface Snapshot { processos: ProcessoCacamba[]; alocacoes: AlocacaoOperador[] }
@@ -221,20 +220,10 @@ export const ListaProcessos: React.FC<{
     () => (dados?.processos ?? []).filter(p => p.status !== 'FINALIZADO').map(p => ({ id: p.id, rua: normalizarRua(p.rua) })),
     [dados]
   );
-  /**
-   * Quem não é Master (inclusive Operador/Líder) corrige aqui também, mas vira PEDIDO:
-   * só vale depois que o Master aprova (antes x depois). Regra do Renan, dez/2026.
-   */
-  const pedirCorrecao = async (processoId: string, depois: unknown, motivo?: string) => {
-    setErro(null);
-    setAviso(null);
-    try {
-      await api.post('/operations/solicitacoes', { tipo: 'PROCESSO_CORRIGIR', alvoId: processoId, motivo, depois });
-      setAviso('Correção enviada para o Master aprovar. Ela só vale (e aparece aqui) depois da aprovação.');
-    } catch (e) {
-      setErro(`Não foi possível enviar a correção: ${e instanceof Error ? e.message : 'falha'}`);
-    }
-  };
+  /** Processo aberto na tela do Centro de Operação (igual à da rua, com todos os botões). */
+  const [centro, setCentro] = useState<string | null>(null);
+  const processoCentro = centro ? dados?.processos.find(x => x.id === centro) ?? null : null;
+
   const colunas = isMaster ? 12 : 11;
 
   const exportar = () => {
@@ -363,10 +352,10 @@ export const ListaProcessos: React.FC<{
                         </td>
                         <td className="px-3 py-2 font-black">{p.rua}<span className="ml-1 text-[10px] font-normal text-slate-500">{p.galpao ?? 'G2'}</span></td>
                         <td className="px-3 py-2">
-                          <button type="button" onClick={() => abrir(p.id)} title="Ver todos os dados deste processo"
+                          <button type="button" onClick={() => setCentro(p.id)} title="Abrir no Centro de Operação (ver, corrigir e excluir)"
                             className="inline-flex items-center gap-1 font-bold text-sky-300 underline decoration-dotted underline-offset-2 hover:text-sky-200">
                             #{p.numero_processo}
-                            {exp ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+                            <MapPin className="h-3.5 w-3.5" />
                           </button>
                           <span className="ml-1 font-normal text-slate-500">cç {p.cacamba}</span>
                         </td>
@@ -393,22 +382,16 @@ export const ListaProcessos: React.FC<{
                               alocacoes={(dados?.alocacoes ?? []).filter(a => a.processo_id === p.id)}
                               entradasRecolhidas={compacto}
                             />
-                            {!isMaster && (
-                              <div className="flex flex-wrap items-center gap-3 rounded-xl border border-violet-500/30 bg-slate-950/70 p-3">
-                                <EditarProcessoMaster
-                                  processo={p}
-                                  alocacoes={(dados?.alocacoes ?? []).filter(a => a.processo_id === p.id)}
-                                  ruasOcupadas={ruasOcupadas.filter(r => r.id !== p.id).map(r => r.rua)}
-                                  pedeAprovacao
-                                  onSalvar={(processo, sessoes, excluir, novas, motivo) =>
-                                    pedirCorrecao(p.id, { processo, sessoes, excluir, novas }, motivo)}
-                                />
-                                <ExcluirProcessoButton processoId={p.id} numeroProcesso={p.numero_processo} rua={p.rua} pedirAprovacao onExcluido={() => undefined} />
-                                <span className="text-[11px] text-slate-400">
-                                  Algo errado (nº do processo, caçamba, peso, pessoas, horários) ou processo duplicado? Corrija ou exclua aqui. Vai para o Master aprovar.
-                                </span>
-                              </div>
-                            )}
+                            <div className="flex flex-wrap items-center gap-3 rounded-xl border border-emerald-500/30 bg-slate-950/70 p-3">
+                              <button type="button" onClick={() => setCentro(p.id)}
+                                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-black hover:bg-emerald-500">
+                                <MapPin className="h-4 w-4" /> Abrir no Centro de Operação
+                              </button>
+                              <span className="text-[11px] text-slate-400">
+                                Mesma tela da rua: foto, almoço, peso, colaboradores, corrigir e excluir o processo.
+                                {!isMaster && ' As mudanças vão para o Master aprovar.'}
+                              </span>
+                            </div>
                             {isMaster && (
                               <div className="rounded-xl border border-rose-500/30 bg-slate-950/70 p-3">
                                 <button type="button" onClick={() => setCorrigindo(c => (c === p.id ? null : p.id))}
@@ -441,6 +424,17 @@ export const ListaProcessos: React.FC<{
             </table>
           </div>
         </>
+      )}
+      {processoCentro && dados && (
+        <CentroProcessoFinalizado
+          key={processoCentro.id}
+          processo={processoCentro}
+          alocacoes={dados.alocacoes.filter(a => a.processo_id === processoCentro.id)}
+          isMaster={isMaster}
+          ruasOcupadas={ruasOcupadas.filter(r => r.id !== processoCentro.id).map(r => r.rua)}
+          onFechar={() => setCentro(null)}
+          recarregar={carregar}
+        />
       )}
     </div>
   );
