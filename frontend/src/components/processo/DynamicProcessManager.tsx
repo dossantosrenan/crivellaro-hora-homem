@@ -481,9 +481,10 @@ export const DynamicProcessManager: React.FC<{ galpao?: string; perfil?: string;
           if (drawerProcess) resumeProcesso(drawerProcess.id);
         }}
         galpao={galpao}
-        onFinalizeProcess={(pesoKg) => {
+        master={ehMaster}
+        onFinalizeProcess={(pesoKg, fimIso) => {
           if (!drawerProcess) return;
-          const report = finalizeProcesso(drawerProcess.id, pesoKg);
+          const report = finalizeProcesso(drawerProcess.id, pesoKg, fimIso);
           setDrawerRua(null);
           if (report) setClosingReport(report);
         }}
@@ -1199,8 +1200,9 @@ export const DynamicProcessManager: React.FC<{ galpao?: string; perfil?: string;
                 processo={selectedProcesso}
                 alocacoes={processAlocacoes}
                 galpao={galpao}
-                onConfirm={pesoKg => {
-                  finalizeProcesso(selectedProcesso.id, pesoKg);
+                master={ehMaster}
+                onConfirm={(pesoKg, fimIso) => {
+                  finalizeProcesso(selectedProcesso.id, pesoKg, fimIso);
                   setVisibleRuaPanel(null);
                   setSelectedProcessId(null);
                 }}

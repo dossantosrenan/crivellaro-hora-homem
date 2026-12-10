@@ -300,7 +300,7 @@ export const CentroExecucaoMU: React.FC<Props> = ({
 
   // ---- Operação do dia (livre enquanto aberta) ----
   const operacao = async (
-    corpo: { acao: 'finalizar' } | { acao: 'retomar' } | { acao: 'almoco'; almocoMin: number } | { acao: 'pausar'; motivo: string }, feito: string,
+    corpo: { acao: 'finalizar'; fim?: string } | { acao: 'retomar' } | { acao: 'almoco'; almocoMin: number } | { acao: 'pausar'; motivo: string }, feito: string,
   ) => {
     setEnviando(true); setErro(null);
     try {
@@ -337,12 +337,22 @@ export const CentroExecucaoMU: React.FC<Props> = ({
     window.setTimeout(() => midiasRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 50);
   };
 
+  /** Master escolhe a hora de fim (ex.: apontador esqueceu de finalizar). Demais perfis finalizam agora. */
+  const [fimMaster, setFimMaster] = useState(agoraCampo);
   const finalizar = async () => {
     if (exigeEvidencia) {
       try {
         const midias = await api.get<unknown[]>(`/operations/evidence?${new URLSearchParams({ midia: 'todas', rua: `MU-${e.id}` })}`);
         if (!midias.length) { avisarFaltaEvidencia(); return; }
       } catch { /* sem conexão: o servidor confere ao finalizar */ }
+    }
+    if (master) {
+      if (!fimMaster) { setErro('Informe a hora de fim.'); return; }
+      const quando = new Date(fimMaster);
+      if (!window.confirm(`Finalizar esta execução com a hora de fim ${quando.toLocaleString('pt-BR')}?`)) return;
+      setFaltaEvidencia(false);
+      await operacao({ acao: 'finalizar', fim: quando.toISOString() }, 'Execução finalizada.');
+      return;
     }
     if (!window.confirm('Finalizar esta execução agora? A hora de fim fica gravada como agora.')) return;
     setFaltaEvidencia(false);
@@ -547,6 +557,14 @@ export const CentroExecucaoMU: React.FC<Props> = ({
               <PauseCircle className="h-4 w-4" /> Pausar Operação
             </BotaoBarra>
           ))}
+          {!e.fim && master && (
+            <label className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/40 bg-slate-900 px-2 py-1 text-xs font-bold text-emerald-200" title="Hora de fim (só Master): use quando o apontador esqueceu de finalizar">
+              Fim em
+              <input type="datetime-local" step={1} value={fimMaster} onChange={ev => setFimMaster(ev.target.value)}
+                onFocus={() => { if (!fimMaster) setFimMaster(agoraCampo()); }}
+                className="rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-white" />
+            </label>
+          )}
           {!e.fim && (
             <BotaoBarra cor="bg-emerald-700 hover:bg-emerald-600" onClick={() => void finalizar()} disabled={enviando}
               title={exigeEvidencia ? 'Precisa de pelo menos 1 foto ou vídeo para finalizar' : undefined}>

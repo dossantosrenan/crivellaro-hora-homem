@@ -17,8 +17,10 @@ interface FinalizarRuaButtonProps {
   processo: ProcessoCacamba | null;
   alocacoes: AlocacaoOperador[];
   galpao?: string;
-  /** Liga ao finalizeProcesso(processo.id, pesoKg) existente. */
-  onConfirm: (pesoKg: number) => void;
+  /** Liga ao finalizeProcesso(processo.id, pesoKg, fimIso) existente. fimIso só vem do Master. */
+  onConfirm: (pesoKg: number, fimIso?: string) => void;
+  /** Master escolhe a hora do fim (processo que o apontador esqueceu aberto). */
+  master?: boolean;
   className?: string;
 }
 
@@ -27,6 +29,7 @@ export const FinalizarRuaButton: React.FC<FinalizarRuaButtonProps> = ({
   alocacoes,
   galpao,
   onConfirm,
+  master = false,
   className = '',
 }) => {
   const [aberto, setAberto] = useState(false);
@@ -49,6 +52,7 @@ export const FinalizarRuaButton: React.FC<FinalizarRuaButtonProps> = ({
           alocacoes={alocacoes}
           galpao={galpao}
           onConfirm={onConfirm}
+          master={master}
           onFechar={() => setAberto(false)}
         />
       )}
@@ -60,15 +64,24 @@ const JanelaFinalizarRua: React.FC<{
   processo: ProcessoCacamba;
   alocacoes: AlocacaoOperador[];
   galpao?: string;
-  onConfirm: (pesoKg: number) => void;
+  onConfirm: (pesoKg: number, fimIso?: string) => void;
+  master: boolean;
   onFechar: () => void;
-}> = ({ processo, alocacoes, galpao, onConfirm, onFechar }) => {
+}> = ({ processo, alocacoes, galpao, onConfirm, master, onFechar }) => {
   const [peso, setPeso] = useState(processo.peso_kg > 0 ? String(processo.peso_kg) : '');
   const [ciente, setCiente] = useState(false);
   const [confirmado, setConfirmado] = useState(false);
   const [enviando, setEnviando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const [agora, setAgora] = useState(Date.now());
+  // Master: hora do fim (vazio = agora). Vale para quem ainda está trabalhando e para o processo.
+  const [fimMaster, setFimMaster] = useState('');
+  const fimEscolhidoMs = master && fimMaster ? new Date(fimMaster).getTime() : NaN;
+  const usaFimEscolhido = Number.isFinite(fimEscolhidoMs);
+  const erroFim = !usaFimEscolhido ? null
+    : fimEscolhidoMs > Date.now() + 60_000 ? 'A hora do fim não pode ser no futuro.'
+    : fimEscolhidoMs <= new Date(processo.criado_em).getTime() ? 'A hora do fim precisa ser depois da abertura do processo.'
+    : null;
 
   // Relógio da prévia (atualiza a cada 30 s enquanto a janela estiver aberta)
   useEffect(() => {
@@ -79,13 +92,13 @@ const JanelaFinalizarRua: React.FC<{
   }, [enviando, onFechar]);
 
   const previa = useMemo(
-    () => calcularPreviaFechamento(processo, alocacoes, Number(peso.replace(',', '.')), agora),
-    [processo, alocacoes, peso, agora]
+    () => calcularPreviaFechamento(processo, alocacoes, Number(peso.replace(',', '.')), usaFimEscolhido ? fimEscolhidoMs : agora),
+    [processo, alocacoes, peso, agora, usaFimEscolhido, fimEscolhidoMs]
   );
 
   const temAlertas = previa.alertas.length > 0;
   const podeConfirmar =
-    previa.podeFinalizar && (!temAlertas || ciente) && confirmado && !enviando;
+    previa.podeFinalizar && (!temAlertas || ciente) && confirmado && !enviando && !erroFim;
 
   const confirmar = () => {
     if (!podeConfirmar) return;
@@ -93,7 +106,7 @@ const JanelaFinalizarRua: React.FC<{
     setErro(null);
     try {
       // 1) Fecha o processo pelo fluxo que já existe (para as horas + sincroniza).
-      onConfirm(previa.pesoKg);
+      onConfirm(previa.pesoKg, usaFimEscolhido ? new Date(fimEscolhidoMs).toISOString() : undefined);
       // 2) Registra o fechamento na aba "Ruas Finalizadas".
       ruaFinalizacaoService.finalizarELimparRua({
         processoId: processo.numero_processo,
@@ -201,6 +214,23 @@ const JanelaFinalizarRua: React.FC<{
             />
           </label>
 
+          {master && (
+            <label className="block">
+              <span className="mb-1 block text-xs font-black uppercase tracking-wide text-slate-400">
+                Hora do fim (só Master) — deixe vazio para agora
+              </span>
+              <input
+                type="datetime-local"
+                step={1}
+                value={fimMaster}
+                onChange={e => setFimMaster(e.target.value)}
+                className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2.5 text-sm outline-none focus:border-emerald-400"
+              />
+              <span className="mt-1 block text-xs text-slate-500">Use quando o apontador esqueceu o processo aberto: a hora de quem ainda está trabalhando para nesse horário.</span>
+              {erroFim && <span className="mt-1 block text-xs font-bold text-rose-300">{erroFim}</span>}
+            </label>
+          )}
+
           {previa.bloqueios.length > 0 && (
             <Aviso cor="vermelho" icone={Ban} titulo="Falta resolver antes de finalizar">
               {previa.bloqueios.map(b => <li key={b}>{b}</li>)}
@@ -219,7 +249,7 @@ const JanelaFinalizarRua: React.FC<{
 
           {previa.podeFinalizar && (
             <Aviso cor="verde" icone={ShieldCheck} titulo="Ao confirmar, o sistema vai:">
-              <li>Parar a hora de todos que ainda estão trabalhando, no mesmo instante;</li>
+              <li>Parar a hora de todos que ainda estão trabalhando, {usaFimEscolhido ? <>em <b>{new Date(fimEscolhidoMs).toLocaleString('pt-BR')}</b></> : 'no mesmo instante'};</li>
               <li>Encerrar o processo #{processo.numero_processo} com o peso informado;</li>
               <li>Salvar o fechamento na aba <b>Ruas Finalizadas</b>;</li>
               <li>Deixar a rua <b>{processo.rua}</b> <b>Livre</b> para um novo processo.</li>

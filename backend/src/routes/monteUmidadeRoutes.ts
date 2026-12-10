@@ -233,7 +233,8 @@ export async function editarExecucao(req: Request, res: Response) {
 router.put('/execucoes/:id', seguro(editarExecucao));
 
 const operacaoSchema = z.discriminatedUnion('acao', [
-  z.object({ acao: z.literal('finalizar') }),
+  // fim: só o Master escolhe a hora (processo esquecido aberto); demais finalizam agora.
+  z.object({ acao: z.literal('finalizar'), fim: z.string().datetime().optional() }),
   z.object({ acao: z.literal('almoco'), almocoMin: z.number().int().min(0).max(24 * 60) }),
   z.object({ acao: z.literal('pausar'), motivo: z.string().trim().min(2).max(80) }),
   z.object({ acao: z.literal('retomar') }),
@@ -270,7 +271,10 @@ router.post('/execucoes/:id/operacao', seguro(async (req, res) => {
     const qtd = await prisma.monteUmidade.count({ where: { execucaoId: id } });
     if (!qtd) { res.status(400).json({ error: 'Adicione pelo menos um processo (caçamba) antes de finalizar.' }); return; }
     if (await semEvidencia(atual.tipo, id)) { res.status(400).json({ error: MSG_SEM_EVIDENCIA }); return; }
-    data.fim = new Date();
+    if (op.fim && req.authUser?.perfil !== 'Master') { res.status(403).json({ error: 'Só o Master escolhe a hora de fim.' }); return; }
+    data.fim = op.fim ? new Date(op.fim) : new Date();
+    if (data.fim.getTime() > Date.now() + 60_000) { res.status(400).json({ error: 'A hora de fim não pode ser no futuro.' }); return; }
+    if (data.fim <= atual.inicio) { res.status(400).json({ error: 'A hora de fim precisa ser depois do início da execução.' }); return; }
     if (paradas.some(p => !p.fim)) novasParadas = fecharParadas(paradas, data.fim);
     if ((atual.almocoMin ?? 0) * 60_000 >= data.fim.getTime() - atual.inicio.getTime()) {
       res.status(400).json({ error: 'O almoço é maior que o tempo da execução. Ajuste o almoço antes de finalizar.' }); return;
