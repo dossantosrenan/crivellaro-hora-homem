@@ -44,6 +44,13 @@ import { LISTA_COLABORADORES_ID } from '../../features/colaboradores/Colaborador
 import { useRuasStart } from '../../features/start-ruas/useRuasStart';
 import { horaCurta, inicioDaEntrada } from '../../features/start-ruas/inicioPeloStart';
 
+/** Tipos da "Parada em várias ruas" (pedido do Renan, dez/2026). O motivo é o mesmo da parada individual. */
+const PARADAS_LOTE = [
+  { motivo: 'Almoço', rotulo: 'Parada para almoço' },
+  { motivo: 'Fim de expediente', rotulo: 'Fim de expediente' },
+  { motivo: 'Parada Técnica', rotulo: 'Parada técnica' },
+] as const;
+
 interface OperationalReportExport {
   resumo: {
     processos: number;
@@ -117,7 +124,10 @@ export const DynamicProcessManager: React.FC<{ galpao?: string; perfil?: string 
     for (const st of ruasStart.starts) if (st.status === 'USADO' && st.processo_id) m[st.processo_id] = st.iniciado_em;
     return m;
   }, [ruasStart.starts]);
-  const [modoStart, setModoStart] = useState(false);
+  // Seleção de várias ruas: 'start' (ruas livres) ou 'parada' (ruas em execução).
+  const [modoLote, setModoLote] = useState<null | 'start' | 'parada'>(null);
+  const modoStart = modoLote !== null;
+  const [motivoLote, setMotivoLote] = useState<string>(PARADAS_LOTE[0].motivo);
   const [ruasMarcadas, setRuasMarcadas] = useState<string[]>([]);
   const [startEnviando, setStartEnviando] = useState(false);
   const [contarDesdeStart, setContarDesdeStart] = useState(true);
@@ -424,7 +434,7 @@ export const DynamicProcessManager: React.FC<{ galpao?: string; perfil?: string 
     <div className="space-y-6">
       <div
         role="status"
-        className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-2 text-xs font-semibold ${
+        className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-2 text-sm font-semibold ${
           syncStatus === 'sincronizado'
             ? 'border-emerald-500/25 bg-emerald-950/30 text-emerald-200'
             : syncStatus === 'sincronizando'
@@ -443,20 +453,20 @@ export const DynamicProcessManager: React.FC<{ galpao?: string; perfil?: string 
           type="button"
           disabled={reportLoading || syncStatus !== 'sincronizado'}
           onClick={exportOperationalReport}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-sky-400/30 bg-sky-500/10 px-3 py-1.5 text-xs font-bold text-sky-100 hover:bg-sky-500/20 disabled:cursor-not-allowed disabled:opacity-40"
+          className="transition-all duration-150 hover:-translate-y-0.5 hover:shadow-lg active:translate-y-0 active:scale-[0.98] disabled:hover:translate-y-0 disabled:hover:shadow-none inline-flex items-center gap-1.5 rounded-lg border border-sky-400/30 bg-sky-500/10 px-3 py-1.5 text-sm font-bold text-sky-100 hover:bg-sky-500/20 disabled:cursor-not-allowed disabled:opacity-40"
         >
           <Download className="h-4 w-4" />
           {reportLoading ? 'Gerando...' : 'Baixar relatório completo'}
         </button>
       </div>
-      {reportError && <p className="text-xs text-rose-300">{reportError}</p>}
+      {reportError && <p className="text-sm text-rose-300">{reportError}</p>}
       {avisoConflito && (
         <div role="alert" className="flex items-start justify-between gap-3 rounded-xl border border-amber-500/40 bg-amber-950/40 px-4 py-3 text-sm font-semibold text-amber-100">
           <span>{avisoConflito}</span>
           <button
             type="button"
             onClick={limparAvisoConflito}
-            className="shrink-0 rounded-lg border border-amber-400/40 px-3 py-1 text-xs font-bold text-amber-100 hover:bg-amber-500/20"
+            className="transition-all duration-150 hover:-translate-y-0.5 hover:shadow-lg active:translate-y-0 active:scale-[0.98] disabled:hover:translate-y-0 disabled:hover:shadow-none shrink-0 rounded-lg border border-amber-400/40 px-3 py-1 text-sm font-bold text-amber-100 hover:bg-amber-500/20"
           >
             Entendi
           </button>
@@ -474,7 +484,7 @@ export const DynamicProcessManager: React.FC<{ galpao?: string; perfil?: string 
         <div className="bg-amber-500/15 border border-amber-400/50 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0" />
-            <p className="text-xs sm:text-sm text-amber-100 font-semibold">
+            <p className="text-sm sm:text-sm text-amber-100 font-semibold">
               Operador <strong>{transferPrompt.operador}</strong> está ativo na{' '}
               <strong>Rua {transferPrompt.currentRua}</strong> (Processo #{transferPrompt.currentProcNum}).
               Deseja transferi-lo agora para a <strong>Rua {transferPrompt.targetRua}</strong>?
@@ -484,14 +494,14 @@ export const DynamicProcessManager: React.FC<{ galpao?: string; perfil?: string 
             <button
               type="button"
               onClick={confirmTransfer}
-              className="px-3.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black"
+              className="transition-all duration-150 hover:-translate-y-0.5 hover:shadow-lg active:translate-y-0 active:scale-[0.98] disabled:hover:translate-y-0 disabled:hover:shadow-none px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-sm font-black"
             >
               Confirmar Transferência
             </button>
             <button
               type="button"
               onClick={() => setTransferPrompt(null)}
-              className="px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-slate-300 text-xs font-bold"
+              className="transition-all duration-150 hover:-translate-y-0.5 hover:shadow-lg active:translate-y-0 active:scale-[0.98] disabled:hover:translate-y-0 disabled:hover:shadow-none px-4 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-slate-300 text-sm font-bold hover:bg-slate-800 hover:text-white"
             >
               Cancelar
             </button>
@@ -509,14 +519,14 @@ export const DynamicProcessManager: React.FC<{ galpao?: string; perfil?: string 
             <Package className="w-5 h-5 text-emerald-400" />
             <h2 className="text-base font-black text-white">Iniciar Processo (Caçamba)</h2>
           </div>
-          <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-300">
+          <span className="text-sm font-bold uppercase tracking-wider text-emerald-300">
             Sessões Dinâmicas por Operador
           </span>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
           <div>
-            <label className="block text-[11px] font-bold uppercase text-slate-400 mb-1">
+            <label className="block text-sm font-bold uppercase text-slate-400 mb-1">
               Nº Processo
             </label>
             <input
@@ -524,15 +534,15 @@ export const DynamicProcessManager: React.FC<{ galpao?: string; perfil?: string 
               value={numeroProcesso}
               onChange={e => setNumeroProcesso(e.target.value)}
               placeholder="Ex: 215318"
-              className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white focus:outline-none focus:border-emerald-400"
+              className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-sm text-white focus:outline-none focus:border-emerald-400"
             />
             {((tentouCriar && errosForm.numeroProcesso) || numeroRepetido) && (
-              <p className="mt-1 text-[11px] font-semibold text-rose-300">{(tentouCriar && errosForm.numeroProcesso) || numeroRepetido}</p>
+              <p className="mt-1 text-sm font-semibold text-rose-300">{(tentouCriar && errosForm.numeroProcesso) || numeroRepetido}</p>
             )}
           </div>
 
           <div>
-            <label className="block text-[11px] font-bold uppercase text-slate-400 mb-1">
+            <label className="block text-sm font-bold uppercase text-slate-400 mb-1">
               Caçamba
             </label>
             <input
@@ -540,13 +550,13 @@ export const DynamicProcessManager: React.FC<{ galpao?: string; perfil?: string 
               value={cacamba}
               onChange={e => setCacamba(e.target.value)}
               placeholder="Ex: 327"
-              className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white focus:outline-none focus:border-emerald-400"
+              className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-sm text-white focus:outline-none focus:border-emerald-400"
             />
-            {tentouCriar && errosForm.cacamba && <p className="mt-1 text-[11px] font-semibold text-rose-300">{errosForm.cacamba}</p>}
+            {tentouCriar && errosForm.cacamba && <p className="mt-1 text-sm font-semibold text-rose-300">{errosForm.cacamba}</p>}
           </div>
 
           <div>
-            <label className="block text-[11px] font-bold uppercase text-slate-400 mb-1">
+            <label className="block text-sm font-bold uppercase text-slate-400 mb-1">
               Peso (kg)
             </label>
             <input
@@ -554,13 +564,13 @@ export const DynamicProcessManager: React.FC<{ galpao?: string; perfil?: string 
               value={pesoKg}
               onChange={e => setPesoKg(e.target.value)}
               placeholder="Ex: 4500"
-              className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white focus:outline-none focus:border-emerald-400"
+              className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-sm text-white focus:outline-none focus:border-emerald-400"
             />
-            {tentouCriar && errosForm.pesoKg && <p className="mt-1 text-[11px] font-semibold text-rose-300">{errosForm.pesoKg}</p>}
+            {tentouCriar && errosForm.pesoKg && <p className="mt-1 text-sm font-semibold text-rose-300">{errosForm.pesoKg}</p>}
           </div>
 
           <div>
-            <label className="block text-[11px] font-bold uppercase text-slate-400 mb-1">
+            <label className="block text-sm font-bold uppercase text-slate-400 mb-1">
               Condição do material
             </label>
             <div className="grid grid-cols-2 gap-2">
@@ -569,12 +579,12 @@ export const DynamicProcessManager: React.FC<{ galpao?: string; perfil?: string 
                   key={c}
                   type="button"
                   onClick={() => setCondicao(c)}
-                  className={`py-2 px-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition-all ${
+                  className={`transition-all duration-150 hover:-translate-y-0.5 hover:shadow-lg active:translate-y-0 active:scale-[0.98] disabled:hover:translate-y-0 disabled:hover:shadow-none py-2 px-3 rounded-xl border text-sm font-bold flex items-center justify-center gap-1.5 ${
                     condicao === c
                       ? c === 'MOLHADO'
                         ? 'bg-sky-500/20 border-sky-400 text-sky-200'
                         : 'bg-emerald-500/20 border-emerald-400 text-emerald-200'
-                      : 'bg-slate-950 border-slate-800 text-slate-300'
+                      : 'bg-slate-950 border-slate-800 text-slate-300 hover:border-emerald-400/60 hover:bg-slate-900 hover:text-white'
                   }`}
                 >
                   <Droplets className="w-4 h-4" />
@@ -582,15 +592,15 @@ export const DynamicProcessManager: React.FC<{ galpao?: string; perfil?: string 
                 </button>
               ))}
             </div>
-            {tentouCriar && errosForm.condicao && <p className="mt-1 text-[11px] font-semibold text-rose-300">{errosForm.condicao}</p>}
+            {tentouCriar && errosForm.condicao && <p className="mt-1 text-sm font-semibold text-rose-300">{errosForm.condicao}</p>}
           </div>
         </div>
 
         {/* Cliente Searchable Dropdown */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>
-            <label className="block text-[11px] font-bold uppercase text-slate-400 mb-1">
-              <Building2 className="w-3.5 h-3.5 inline mr-1 text-emerald-400" />
+            <label className="block text-sm font-bold uppercase text-slate-400 mb-1">
+              <Building2 className="w-4 h-4 inline mr-1 text-emerald-400" />
               Cliente ({CLIENTES_OFICIAIS.length} oficiais{listaClientes.extras.length ? ` + ${listaClientes.extras.length} outros` : ''})
             </label>
             <div className="flex gap-2">
@@ -599,12 +609,12 @@ export const DynamicProcessManager: React.FC<{ galpao?: string; perfil?: string 
                 value={clienteSearch}
                 onChange={e => setClienteSearch(e.target.value)}
                 placeholder="Buscar cliente..."
-                className="w-1/3 px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white focus:outline-none focus:border-emerald-400"
+                className="w-1/3 px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-sm text-white focus:outline-none focus:border-emerald-400"
               />
               <select
                 value={clienteId}
                 onChange={e => setClienteId(e.target.value)}
-                className="w-2/3 px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white focus:outline-none focus:border-emerald-400"
+                className="w-2/3 px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-sm text-white focus:outline-none focus:border-emerald-400"
               >
                 <option value="">Selecione o cliente...</option>
                 <optgroup label="Clientes oficiais">
@@ -634,15 +644,15 @@ export const DynamicProcessManager: React.FC<{ galpao?: string; perfil?: string 
                 onChange={e => setClienteOutro(e.target.value)}
                 placeholder="Digite o nome do cliente"
                 maxLength={80}
-                className="mt-2 w-full px-3 py-2 rounded-xl bg-slate-950 border border-amber-500/50 text-xs text-white uppercase focus:outline-none focus:border-amber-400"
+                className="mt-2 w-full px-3 py-2 rounded-xl bg-slate-950 border border-amber-500/50 text-sm text-white uppercase focus:outline-none focus:border-amber-400"
               />
             )}
-            {tentouCriar && errosForm.cliente && <p className="mt-1 text-[11px] font-semibold text-rose-300">{errosForm.cliente}</p>}
+            {tentouCriar && errosForm.cliente && <p className="mt-1 text-sm font-semibold text-rose-300">{errosForm.cliente}</p>}
           </div>
 
           {/* Material Quick Pills */}
           <div>
-            <label className="block text-[11px] font-bold uppercase text-slate-400 mb-1">
+            <label className="block text-sm font-bold uppercase text-slate-400 mb-1">
               Material
             </label>
             <div className="flex flex-wrap items-center gap-2">
@@ -654,7 +664,7 @@ export const DynamicProcessManager: React.FC<{ galpao?: string; perfil?: string 
                     setMaterial(m);
                     setShowCustomMaterial(false);
                   }}
-                  className={`px-3.5 py-2 rounded-xl text-xs font-bold border transition-all ${
+                  className={`transition-all duration-150 hover:-translate-y-0.5 hover:shadow-lg active:translate-y-0 active:scale-[0.98] disabled:hover:translate-y-0 disabled:hover:shadow-none px-3.5 py-2 rounded-xl text-sm font-bold border ${
                     !showCustomMaterial && material === m
                       ? 'bg-emerald-500/25 border-emerald-400 text-emerald-200'
                       : 'bg-slate-950 border-slate-800 text-slate-300 hover:border-emerald-500/40'
@@ -666,10 +676,10 @@ export const DynamicProcessManager: React.FC<{ galpao?: string; perfil?: string 
               <button
                 type="button"
                 onClick={() => setShowCustomMaterial(v => !v)}
-                className={`px-3 py-2 rounded-xl text-xs font-bold border transition-all ${
+                className={`transition-all duration-150 hover:-translate-y-0.5 hover:shadow-lg active:translate-y-0 active:scale-[0.98] disabled:hover:translate-y-0 disabled:hover:shadow-none px-3 py-2 rounded-xl text-sm font-bold border ${
                   showCustomMaterial
                     ? 'bg-amber-500/25 border-amber-400 text-amber-200'
-                    : 'bg-slate-950 border-slate-800 text-slate-300'
+                    : 'bg-slate-950 border-slate-800 text-slate-300 hover:border-emerald-400/60 hover:bg-slate-900 hover:text-white'
                 }`}
               >
                 + Outro material
@@ -680,24 +690,24 @@ export const DynamicProcessManager: React.FC<{ galpao?: string; perfil?: string 
                   value={customMaterial}
                   onChange={e => setCustomMaterial(e.target.value)}
                   placeholder="Digite o material..."
-                  className="px-3 py-2 rounded-xl bg-slate-950 border border-amber-500/40 text-xs text-white focus:outline-none"
+                  className="px-3 py-2 rounded-xl bg-slate-950 border border-amber-500/40 text-sm text-white focus:outline-none"
                 />
               )}
             </div>
-            {tentouCriar && errosForm.material && <p className="mt-1 text-[11px] font-semibold text-rose-300">{errosForm.material}</p>}
+            {tentouCriar && errosForm.material && <p className="mt-1 text-sm font-semibold text-rose-300">{errosForm.material}</p>}
           </div>
         </div>
 
         {/* Galpão do processo */}
         <div>
-          <label className="block text-[11px] font-bold uppercase text-slate-400 mb-2">Galpão</label>
+          <label className="block text-sm font-bold uppercase text-slate-400 mb-2">Galpão</label>
           <div className="flex flex-wrap gap-2">
             {GALPOES.map(g => (
               <button
                 key={g}
                 type="button"
                 onClick={() => setGalpaoProcesso(g)}
-                className={`px-4 py-2 rounded-xl text-xs font-black border transition-all ${
+                className={`transition-all duration-150 hover:-translate-y-0.5 hover:shadow-lg active:translate-y-0 active:scale-[0.98] disabled:hover:translate-y-0 disabled:hover:shadow-none px-4 py-2 rounded-xl text-sm font-black border ${
                   galpaoProcesso === g
                     ? 'bg-emerald-500/25 border-emerald-400 text-emerald-200'
                     : 'bg-slate-950 border-slate-800 text-slate-300 hover:border-emerald-500/40'
@@ -707,29 +717,102 @@ export const DynamicProcessManager: React.FC<{ galpao?: string; perfil?: string 
               </button>
             ))}
           </div>
-          {tentouCriar && errosForm.galpao && <p className="mt-1 text-[11px] font-semibold text-rose-300">{errosForm.galpao}</p>}
+          {tentouCriar && errosForm.galpao && <p className="mt-1 text-sm font-semibold text-rose-300">{errosForm.galpao}</p>}
         </div>
 
         {/* 12 Ruas Selector with Active Operator Badges */}
         <div>
-          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-            <label className="block text-[11px] font-bold uppercase text-slate-400">
-              <MapPin className="w-3.5 h-3.5 inline mr-1 text-emerald-400" />
+          <div className="mb-3">
+            <label className="block text-sm font-bold uppercase text-slate-400">
+              <MapPin className="w-4 h-4 inline mr-1 text-emerald-400" />
               Rua de Produção (2.01 a 2.12 — cada rua com duas posições: /01 e /02)
             </label>
-            {!modoStart && (
+          </div>
+          {!modoStart && (
+            <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
               <button
                 type="button"
-                onClick={() => { setModoStart(true); setRuasMarcadas([]); }}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-sky-400/60 bg-sky-500/15 px-3.5 py-2 text-xs font-black text-sky-100 hover:bg-sky-500/25"
+                onClick={() => { setModoLote('start'); setRuasMarcadas([]); }}
+                className="group flex items-center gap-4 rounded-2xl border-2 border-sky-400/60 bg-sky-500/10 px-5 py-4 text-left shadow-lg transition-all duration-150 hover:-translate-y-0.5 hover:border-sky-300 hover:bg-sky-500/25 hover:shadow-sky-500/30 active:translate-y-0 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300"
               >
-                <Play className="w-4 h-4" />
-                Start em várias ruas
+                <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-sky-400 text-slate-950 transition-transform duration-150 group-hover:scale-110">
+                  <Play className="h-6 w-6" />
+                </span>
+                <span>
+                  <span className="block text-lg font-black text-white">Start em várias ruas</span>
+                  <span className="block text-sm font-semibold text-sky-200 group-hover:text-sky-100">Marque as ruas que vão começar agora</span>
+                </span>
               </button>
-            )}
-          </div>
-          {modoStart && (
-            <div className="mb-3 rounded-xl border border-sky-400/50 bg-sky-950/40 p-3 text-xs text-sky-100">
+              <button
+                type="button"
+                onClick={() => { setModoLote('parada'); setRuasMarcadas([]); setMotivoLote(PARADAS_LOTE[0].motivo); }}
+                className="group flex items-center gap-4 rounded-2xl border-2 border-amber-400/60 bg-amber-500/10 px-5 py-4 text-left shadow-lg transition-all duration-150 hover:-translate-y-0.5 hover:border-amber-300 hover:bg-amber-500/25 hover:shadow-amber-500/30 active:translate-y-0 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
+              >
+                <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-amber-400 text-slate-950 transition-transform duration-150 group-hover:scale-110">
+                  <Pause className="h-6 w-6" />
+                </span>
+                <span>
+                  <span className="block text-lg font-black text-white">Parada em várias ruas</span>
+                  <span className="block text-sm font-semibold text-amber-200 group-hover:text-amber-100">Almoço, fim de expediente ou parada técnica</span>
+                </span>
+              </button>
+            </div>
+          )}
+          {modoLote === 'parada' && (
+            <div className="mb-3 rounded-xl border border-amber-400/50 bg-amber-950/40 p-3 text-sm text-amber-100">
+              <p className="font-bold">
+                Escolha o tipo de parada, toque nas ruas em execução que vão parar (uma por uma) e depois em <strong>Parar</strong>.
+                A hora de todos os colaboradores dessas ruas para agora, com o motivo escolhido. Para voltar, use Retomar em cada rua.
+              </p>
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                {PARADAS_LOTE.map(t => (
+                  <button
+                    key={t.motivo}
+                    type="button"
+                    onClick={() => setMotivoLote(t.motivo)}
+                    className={`transition-all duration-150 hover:-translate-y-0.5 hover:shadow-lg active:translate-y-0 active:scale-[0.98] disabled:hover:translate-y-0 disabled:hover:shadow-none rounded-xl border px-4 py-2.5 font-black ${
+                      motivoLote === t.motivo ? 'border-amber-300 bg-amber-400 text-slate-950' : 'border-amber-400/40 text-amber-100 hover:bg-amber-500/20'
+                    }`}
+                  >
+                    {t.rotulo}
+                  </button>
+                ))}
+              </div>
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setRuasMarcadas([])}
+                  className="transition-all duration-150 hover:-translate-y-0.5 hover:shadow-lg active:translate-y-0 active:scale-[0.98] disabled:hover:translate-y-0 disabled:hover:shadow-none rounded-lg border border-slate-600 px-4 py-2.5 font-bold text-slate-200 hover:bg-slate-800"
+                >
+                  Desmarcar
+                </button>
+                <span className="ml-auto font-black">{ruasMarcadas.length} {ruasMarcadas.length === 1 ? 'rua marcada' : 'ruas marcadas'}</span>
+                <button
+                  type="button"
+                  disabled={ruasMarcadas.length === 0}
+                  onClick={() => {
+                    const alvos = activeProcessos.filter(p => p.status === 'EM_ANDAMENTO' && ruasMarcadas.includes(normalizarRua(p.rua)));
+                    for (const p of alvos) pauseProcesso(p.id, motivoLote);
+                    setModoLote(null);
+                    setRuasMarcadas([]);
+                  }}
+                  className="transition-all duration-150 hover:-translate-y-0.5 hover:shadow-lg active:translate-y-0 active:scale-[0.98] disabled:hover:translate-y-0 disabled:hover:shadow-none inline-flex items-center gap-1.5 rounded-xl bg-amber-400 px-5 py-2.5 font-black text-slate-950 hover:bg-amber-300 disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  <Pause className="w-4 h-4" />
+                  {`Parar (${ruasMarcadas.length}) — ${PARADAS_LOTE.find(t => t.motivo === motivoLote)?.rotulo ?? motivoLote}`}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setModoLote(null); setRuasMarcadas([]); }}
+                  className="transition-all duration-150 hover:-translate-y-0.5 hover:shadow-lg active:translate-y-0 active:scale-[0.98] disabled:hover:translate-y-0 disabled:hover:shadow-none rounded-lg border border-slate-600 px-4 py-2.5 font-bold text-slate-200 hover:bg-slate-800"
+                >
+                  Fechar
+                </button>
+              </div>
+            </div>
+          )}
+          {modoLote === 'start' && (
+            <div className="mb-3 rounded-xl border border-sky-400/50 bg-sky-950/40 p-3 text-sm text-sky-100">
               <p className="font-bold">
                 Toque só nas ruas que vão começar agora (uma por uma) e depois em <strong>Dar Start</strong>. As outras ficam como estão. Depois é só abrir o processo e
                 cadastrar a equipe com calma: as horas de cada colaborador contam a partir do horário do start.
@@ -738,7 +821,7 @@ export const DynamicProcessManager: React.FC<{ galpao?: string; perfil?: string 
                 <button
                   type="button"
                   onClick={() => setRuasMarcadas([])}
-                  className="rounded-lg border border-slate-600 px-3 py-1.5 font-bold text-slate-200 hover:bg-slate-800"
+                  className="transition-all duration-150 hover:-translate-y-0.5 hover:shadow-lg active:translate-y-0 active:scale-[0.98] disabled:hover:translate-y-0 disabled:hover:shadow-none rounded-lg border border-slate-600 px-4 py-2.5 font-bold text-slate-200 hover:bg-slate-800"
                 >
                   Desmarcar
                 </button>
@@ -751,28 +834,28 @@ export const DynamicProcessManager: React.FC<{ galpao?: string; perfil?: string 
                     ruasStart.iniciar(ruasMarcadas, galpaoProcesso)
                       .then(r => {
                         if (r.ignoradas.length) window.alert(`Estas ruas já estavam iniciadas ou com processo e ficaram como estavam: ${r.ignoradas.join(', ')}`);
-                        setModoStart(false);
+                        setModoLote(null);
                         setRuasMarcadas([]);
                       })
                       .catch(e => window.alert(`Não foi possível dar o start: ${e instanceof Error ? e.message : 'falha'}`))
                       .finally(() => setStartEnviando(false));
                   }}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-sky-500 px-4 py-2 font-black text-slate-950 hover:bg-sky-400 disabled:cursor-not-allowed disabled:opacity-40"
+                  className="transition-all duration-150 hover:-translate-y-0.5 hover:shadow-lg active:translate-y-0 active:scale-[0.98] disabled:hover:translate-y-0 disabled:hover:shadow-none inline-flex items-center gap-1.5 rounded-xl bg-sky-500 px-5 py-2.5 font-black text-slate-950 hover:bg-sky-400 disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   <Play className="w-4 h-4" />
                   {startEnviando ? 'Iniciando...' : `Dar Start (${ruasMarcadas.length})`}
                 </button>
                 <button
                   type="button"
-                  onClick={() => { setModoStart(false); setRuasMarcadas([]); }}
-                  className="rounded-lg border border-slate-600 px-3 py-1.5 font-bold text-slate-200 hover:bg-slate-800"
+                  onClick={() => { setModoLote(null); setRuasMarcadas([]); }}
+                  className="transition-all duration-150 hover:-translate-y-0.5 hover:shadow-lg active:translate-y-0 active:scale-[0.98] disabled:hover:translate-y-0 disabled:hover:shadow-none rounded-lg border border-slate-600 px-4 py-2.5 font-bold text-slate-200 hover:bg-slate-800"
                 >
                   Fechar
                 </button>
               </div>
             </div>
           )}
-          {ruasStart.erro && <p className="mb-2 text-xs font-semibold text-amber-300">{ruasStart.erro}</p>}
+          {ruasStart.erro && <p className="mb-2 text-sm font-semibold text-amber-300">{ruasStart.erro}</p>}
           <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-6 gap-3">
             {RUAS_PRODUCAO.map(r => {
               const activeCount = activeOpsByRua[r]?.length ?? 0;
@@ -780,7 +863,7 @@ export const DynamicProcessManager: React.FC<{ galpao?: string; perfil?: string 
               const isSelected = rua === r;
               const pausada = procNaRua?.status === 'PAUSADO';
               const startDaRua = procNaRua ? undefined : startPorRua[r];
-              const marcavel = modoStart && !procNaRua && !startDaRua;
+              const marcavel = modoLote === 'start' ? !procNaRua && !startDaRua : modoLote === 'parada' ? !!procNaRua && !pausada : false;
               const marcada = marcavel && ruasMarcadas.includes(r);
               return (
                 <div key={r} className="flex flex-col gap-1.5">
@@ -805,8 +888,10 @@ export const DynamicProcessManager: React.FC<{ galpao?: string; perfil?: string 
                       // Rua com processo: mostra a ficha com todos os dados (somente leitura).
                       if (procNaRua) setFichaProcessoId(procNaRua.id);
                     }}
-                    className={`relative min-h-[112px] px-2 py-3 rounded-2xl text-sm font-black transition-all flex flex-col items-center justify-center gap-1 disabled:opacity-40 ${
-                      marcada
+                    className={`transition-all duration-150 hover:-translate-y-0.5 hover:shadow-lg active:translate-y-0 active:scale-[0.98] disabled:hover:translate-y-0 disabled:hover:shadow-none relative min-h-[112px] px-2 py-3 rounded-2xl text-sm font-black flex flex-col items-center justify-center gap-1 disabled:opacity-40 ${
+                      marcada && modoLote === 'parada'
+                        ? 'border-2 bg-amber-900/60 border-amber-300 text-white ring-2 ring-amber-300/50'
+                        : marcada
                         ? 'border-2 bg-sky-900/70 border-sky-300 text-white ring-2 ring-sky-300/50'
                         : startDaRua && !(isSelected && !modoStart)
                         ? 'border-2 border-dashed bg-slate-900 border-sky-400 text-white'
@@ -827,18 +912,23 @@ export const DynamicProcessManager: React.FC<{ galpao?: string; perfil?: string 
                     )}
                     {procNaRua ? (
                       <>
-                        <span className={`mt-1 rounded-full px-2.5 py-0.5 text-[11px] font-black uppercase tracking-wide ${pausada ? 'bg-amber-300 text-slate-950' : 'bg-emerald-300 text-slate-950'}`}>
+                        <span className={`mt-1 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-black uppercase tracking-wide ${pausada ? 'bg-amber-300 text-slate-950' : 'bg-emerald-300 text-slate-950'}`}>
                           {pausada ? '⏸ Pausada' : '● Em execução'}
                         </span>
                         <span className="text-sm font-bold text-slate-100 truncate max-w-full">
                           #{procNaRua.numero_processo}{procNaRua.galpao ? ` · ${procNaRua.galpao}` : ''}
                         </span>
                         {procNaRua.cacamba && (
-                          <span className="rounded-md bg-amber-300/15 px-2 py-0.5 text-xs font-black text-amber-200 truncate max-w-full">
+                          <span className="rounded-md bg-amber-300/15 px-2 py-0.5 text-sm font-black text-amber-200 truncate max-w-full">
                             Caçamba {procNaRua.cacamba}
                           </span>
                         )}
                         <span className="text-sm font-bold text-slate-200">{activeCount} {activeCount === 1 ? 'pessoa' : 'pessoas'}</span>
+                        {modoLote === 'parada' && marcavel && (
+                          <span className={`text-sm ${marcada ? 'font-black text-amber-200' : 'font-semibold text-slate-400'}`}>
+                            {marcada ? '☑ Marcada' : '☐ Marcar'}
+                          </span>
+                        )}
                       </>
                     ) : modoStart && marcavel ? (
                       <span className={`mt-1 text-sm ${marcada ? 'font-black text-sky-200' : 'font-semibold text-slate-400'}`}>
@@ -846,10 +936,10 @@ export const DynamicProcessManager: React.FC<{ galpao?: string; perfil?: string 
                       </span>
                     ) : startDaRua ? (
                       <>
-                        <span className="mt-1 rounded-full bg-sky-300 px-2.5 py-0.5 text-[11px] font-black uppercase tracking-wide text-slate-950">
+                        <span className="mt-1 whitespace-nowrap rounded-full bg-sky-300 px-2.5 py-0.5 text-xs font-black uppercase tracking-wide text-slate-950">
                           ▶ Start {horaCurta(startDaRua.iniciado_em)}
                         </span>
-                        <span className={`text-xs ${isSelected ? 'font-black text-sky-200' : 'font-semibold text-slate-300'}`}>
+                        <span className={`text-sm ${isSelected ? 'font-black text-sky-200' : 'font-semibold text-slate-300'}`}>
                           {isSelected ? '✓ Selecionada' : 'Falta abrir o processo'}
                         </span>
                       </>
@@ -866,7 +956,7 @@ export const DynamicProcessManager: React.FC<{ galpao?: string; perfil?: string 
                       if (procNaRua) setSelectedProcessId(procNaRua.id);
                       setDrawerRua(r);
                     }}
-                    className="rounded-xl border border-slate-600 bg-slate-800 py-2 text-sm font-bold text-white hover:bg-slate-700"
+                    className="transition-all duration-150 hover:-translate-y-0.5 hover:shadow-lg active:translate-y-0 active:scale-[0.98] disabled:hover:translate-y-0 disabled:hover:shadow-none rounded-xl border border-slate-600 bg-slate-800 py-2 text-sm font-bold text-white hover:bg-slate-700"
                   >
                     Abrir Rua
                   </button>
@@ -877,7 +967,7 @@ export const DynamicProcessManager: React.FC<{ galpao?: string; perfil?: string 
                         if (!window.confirm(`Cancelar o start da rua ${r} (${horaCurta(startDaRua.iniciado_em)})?`)) return;
                         ruasStart.cancelar(startDaRua.id).catch(e => window.alert(e instanceof Error ? e.message : 'Falha ao cancelar.'));
                       }}
-                      className="rounded-lg py-1 text-[11px] font-bold text-slate-400 underline hover:text-rose-300"
+                      className="rounded-lg py-1 text-sm font-bold text-slate-400 underline hover:text-rose-300"
                     >
                       Cancelar start
                     </button>
@@ -893,19 +983,19 @@ export const DynamicProcessManager: React.FC<{ galpao?: string; perfil?: string 
             <p className="text-xs font-bold text-rose-300">{numeroRepetido}</p>
           )}
           {tentouCriar && temErros(errosForm) && !procNaRuaForm && (
-            <p className="text-xs font-bold text-rose-300">
+            <p className="text-sm font-bold text-rose-300">
               Preencha todos os campos destacados para abrir o processo.
             </p>
           )}
           {procNaRuaForm ? (
-            <div className="px-4 py-2 rounded-xl bg-amber-500/15 border border-amber-500/40 text-amber-200 text-xs font-bold">
+            <div className="px-4 py-2 rounded-xl bg-amber-500/15 border border-amber-500/40 text-amber-200 text-sm font-bold">
               Rua {rua} já possui Processo #{procNaRuaForm.numero_processo} ativo (travado contra duplicidade)
             </div>
           ) : (
             <button
               type="submit"
               disabled={conferindoNumero}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black shadow-lg"
+              className="transition-all duration-150 hover:-translate-y-0.5 hover:shadow-lg active:translate-y-0 active:scale-[0.98] disabled:hover:translate-y-0 disabled:hover:shadow-none inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-black shadow-lg"
             >
               <Plus className="w-4 h-4" />
               <span>
@@ -930,17 +1020,17 @@ export const DynamicProcessManager: React.FC<{ galpao?: string; perfil?: string 
                 </span>
               </h3>
               {!selectedProcesso.galpao && selectedProcesso.status !== 'FINALIZADO' && (
-                <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px] font-bold text-amber-300">
+                <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-sm font-bold text-amber-300">
                   <span>Processo sem galpão — escolha:</span>
                   {GALPOES.map(g => (
                     <button key={g} type="button" onClick={() => definirGalpao(selectedProcesso.id, g)}
-                      className="rounded-lg border border-amber-400/50 bg-amber-500/10 px-2.5 py-1 text-amber-100 hover:bg-amber-500/25">
+                      className="transition-all duration-150 hover:-translate-y-0.5 hover:shadow-lg active:translate-y-0 active:scale-[0.98] disabled:hover:translate-y-0 disabled:hover:shadow-none rounded-xl border border-amber-400/50 bg-amber-500/10 px-3.5 py-2 text-amber-100 hover:bg-amber-500/25">
                       {g}
                     </button>
                   ))}
                 </div>
               )}
-              <p className="text-xs text-slate-400 mt-0.5">
+              <p className="text-sm text-slate-400 mt-0.5">
                 Caçamba {selectedProcesso.cacamba} • {selectedProcesso.material} •{' '}
                 {selectedProcesso.peso_kg} kg
               </p>
@@ -963,7 +1053,7 @@ export const DynamicProcessManager: React.FC<{ galpao?: string; perfil?: string 
                   const rep = finalizeProcesso(selectedProcesso.id);
                   if (rep) setClosingReport(rep);
                 }}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black"
+                className="transition-all duration-150 hover:-translate-y-0.5 hover:shadow-lg active:translate-y-0 active:scale-[0.98] disabled:hover:translate-y-0 disabled:hover:shadow-none inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-sm font-black"
               >
                 <CheckCircle2 className="w-4 h-4" />
                 <span>Finalizar Processo & Gerar Rateio HH/kg</span>
@@ -972,7 +1062,7 @@ export const DynamicProcessManager: React.FC<{ galpao?: string; perfil?: string 
           </div>
 
           {startPorProcesso[selectedProcesso.id] && selectedProcesso.status !== 'FINALIZADO' && (
-            <label className="flex flex-wrap items-center gap-2 rounded-xl border border-sky-400/40 bg-sky-950/30 px-3 py-2 text-xs font-semibold text-sky-100">
+            <label className="flex flex-wrap items-center gap-2 rounded-xl border border-sky-400/40 bg-sky-950/30 px-3 py-2 text-sm font-semibold text-sky-100">
               <input
                 type="checkbox"
                 checked={contarDesdeStart}
@@ -996,7 +1086,7 @@ export const DynamicProcessManager: React.FC<{ galpao?: string; perfil?: string 
               placeholder="Nome do operador..."
               list={LISTA_COLABORADORES_ID}
               autoComplete="off"
-              className="flex-1 min-w-[200px] px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white focus:outline-none focus:border-emerald-400"
+              className="flex-1 min-w-[200px] px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-sm text-white focus:outline-none focus:border-emerald-400"
             />
             <input
               type="number"
@@ -1004,12 +1094,12 @@ export const DynamicProcessManager: React.FC<{ galpao?: string; perfil?: string 
               onChange={e => setAlmocoMin(Number(e.target.value) || 0)}
               placeholder="Almoço (min)"
               title="Desconto de almoço (min)"
-              className="w-28 px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white focus:outline-none focus:border-emerald-400"
+              className="w-28 px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-sm text-white focus:outline-none focus:border-emerald-400"
             />
             <button
               type="button"
               onClick={handleAddOperator}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold"
+              className="transition-all duration-150 hover:-translate-y-0.5 hover:shadow-lg active:translate-y-0 active:scale-[0.98] disabled:hover:translate-y-0 disabled:hover:shadow-none inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-bold"
             >
               <UserPlus className="w-4 h-4" />
               <span>+ Adicionar Operador</span>
@@ -1019,7 +1109,7 @@ export const DynamicProcessManager: React.FC<{ galpao?: string; perfil?: string 
           {/* Operator Sessions List */}
           <div className="space-y-2">
             {processAlocacoes.length === 0 ? (
-              <p className="text-xs text-slate-400 py-4 text-center">
+              <p className="text-sm text-slate-400 py-4 text-center">
                 Nenhum operador alocado neste processo ainda. Adicione acima.
               </p>
             ) : (
@@ -1032,9 +1122,9 @@ export const DynamicProcessManager: React.FC<{ galpao?: string; perfil?: string 
                   >
                     <div>
                       <div className="flex items-center gap-2">
-                        <span className="text-xs font-black text-white">{aloc.operador_nome}</span>
+                        <span className="text-sm font-black text-white">{aloc.operador_nome}</span>
                         <span
-                          className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${
+                          className={`text-xs px-2 py-0.5 rounded-full font-bold ${
                             aloc.status === 'ATIVO'
                               ? 'bg-emerald-500/20 text-emerald-300'
                               : aloc.status === 'TRANSFERIDO'
@@ -1044,11 +1134,11 @@ export const DynamicProcessManager: React.FC<{ galpao?: string; perfil?: string 
                         >
                           {aloc.status}
                         </span>
-                        <span className="text-[11px] font-bold text-emerald-400">
+                        <span className="text-sm font-bold text-emerald-400">
                           {formatMinutesToHHMM(netMin)}
                         </span>
                       </div>
-                      <div className="text-[11px] text-slate-400 mt-1 flex flex-wrap gap-3">
+                      <div className="text-sm text-slate-400 mt-1 flex flex-wrap gap-3">
                         <span>
                           Início: {new Date(aloc.data_hora_inicio).toLocaleTimeString('pt-BR')}
                         </span>
@@ -1071,7 +1161,7 @@ export const DynamicProcessManager: React.FC<{ galpao?: string; perfil?: string 
                             <select
                               value={motivoSelecionado}
                               onChange={e => setMotivoSelecionado(e.target.value)}
-                              className="px-2 py-1 rounded-lg bg-slate-900 border border-slate-700 text-[11px] text-white"
+                              className="px-2 py-1 rounded-lg bg-slate-900 border border-slate-700 text-sm text-white"
                             >
                               {MOTIVOS_PARADA.map(m => (
                                 <option key={m} value={m}>
@@ -1085,7 +1175,7 @@ export const DynamicProcessManager: React.FC<{ galpao?: string; perfil?: string 
                                 stopOperatorSession(aloc.id, motivoSelecionado, 'PAUSADO');
                                 setStoppingAlocId(null);
                               }}
-                              className="px-2.5 py-1 rounded-lg bg-amber-500 text-slate-950 text-[11px] font-bold"
+                              className="transition-all duration-150 hover:-translate-y-0.5 hover:shadow-lg active:translate-y-0 active:scale-[0.98] disabled:hover:translate-y-0 disabled:hover:shadow-none px-3.5 py-2 rounded-xl bg-amber-500 text-slate-950 text-sm font-bold hover:bg-amber-400"
                             >
                               Confirmar
                             </button>
@@ -1094,9 +1184,9 @@ export const DynamicProcessManager: React.FC<{ galpao?: string; perfil?: string 
                           <button
                             type="button"
                             onClick={() => setStoppingAlocId(aloc.id)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-500/20 border border-amber-500/40 text-amber-300 text-[11px] font-bold"
+                            className="transition-all duration-150 hover:-translate-y-0.5 hover:shadow-lg active:translate-y-0 active:scale-[0.98] disabled:hover:translate-y-0 disabled:hover:shadow-none inline-flex items-center gap-1 px-3.5 py-2 rounded-xl bg-amber-500/20 border border-amber-500/40 text-amber-300 text-sm font-bold hover:bg-amber-500/35 hover:text-amber-100"
                           >
-                            <Pause className="w-3 h-3" />
+                            <Pause className="w-4 h-4" />
                             <span>Pausar / Parar Hora</span>
                           </button>
                         )
@@ -1112,9 +1202,9 @@ export const DynamicProcessManager: React.FC<{ galpao?: string; perfil?: string 
                               true
                             )
                           }
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-[11px] font-bold"
+                          className="transition-all duration-150 hover:-translate-y-0.5 hover:shadow-lg active:translate-y-0 active:scale-[0.98] disabled:hover:translate-y-0 disabled:hover:shadow-none inline-flex items-center gap-1 px-3.5 py-2 rounded-xl bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-sm font-bold hover:bg-emerald-500/35 hover:text-emerald-100"
                         >
-                          <Play className="w-3 h-3" />
+                          <Play className="w-4 h-4" />
                           <span>Retomar / Reentrar</span>
                         </button>
                       )}
@@ -1137,7 +1227,7 @@ export const DynamicProcessManager: React.FC<{ galpao?: string; perfil?: string 
                             });
                           }
                         }}
-                        className="px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300 hover:text-white text-[11px] font-bold"
+                        className="transition-all duration-150 hover:-translate-y-0.5 hover:shadow-lg active:translate-y-0 active:scale-[0.98] disabled:hover:translate-y-0 disabled:hover:shadow-none px-3.5 py-2 rounded-xl bg-slate-800 text-slate-300 hover:bg-slate-700 hover:text-white text-sm font-bold"
                       >
                         Editar Almoço
                       </button>
