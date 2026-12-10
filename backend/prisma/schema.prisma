@@ -300,3 +300,22 @@ model SolicitacaoCorrecao {
   @@index([status, createdAt])
   @@index([solicitadoPor, createdAt])
 }
+
+/// Start em lote das ruas (dez/2026): o apontador escolhe as ruas que vão rodar e dá
+/// "Start" de uma vez. O processo aberto depois nessa rua, e a 1ª entrada de cada
+/// colaborador nele, começam no horário do start (não na hora do cadastro).
+model RuaStart {
+  id          String   @id @default(cuid())
+  rua         String
+  galpao      String?
+  iniciadoEm  DateTime
+  /// ABERTO (aguardando processo) | USADO (processo aberto) | CANCELADO
+  status      String   @default("ABERTO")
+  processoId  String?
+  iniciadoPor String   @default("SISTEMA")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([status, rua])
+  @@index([processoId])
+}

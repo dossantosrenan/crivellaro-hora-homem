@@ -17,6 +17,7 @@ import lancamentoManualRoutes from './routes/lancamentoManualRoutes.js';
 import monteUmidadeRoutes from './routes/monteUmidadeRoutes.js';
 import solicitacoesRoutes from './routes/solicitacoesRoutes.js';
 import cadastrosRapidosRoutes from './routes/cadastrosRapidosRoutes.js';
+import ruasStartRoutes from './routes/ruasStartRoutes.js';
 import { requireAuth } from './middleware/auth.js';
 import { limitarPerfilCampo } from './middleware/perfilOperacional.js';
 import { ensureInitialAdministrator } from './lib/bootstrap.js';
@@ -50,6 +51,7 @@ app.use('/api/operations/lancamento-manual', requireAuth, limitarPerfilCampo, la
 app.use('/api/operations/monte-umidade', requireAuth, limitarPerfilCampo, monteUmidadeRoutes);
 app.use('/api/operations/cadastros-rapidos', requireAuth, limitarPerfilCampo, cadastrosRapidosRoutes);
 app.use('/api/operations/solicitacoes', requireAuth, limitarPerfilCampo, solicitacoesRoutes);
+app.use('/api/operations/ruas-start', requireAuth, limitarPerfilCampo, ruasStartRoutes);
 app.use('/api', requireAuth, limitarPerfilCampo, routes);
 app.use('/api/avancado', requireAuth, limitarPerfilCampo, gestaoAvancadaRoutes);
 

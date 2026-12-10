@@ -236,9 +236,11 @@ export function useProcessSessions() {
       input: Omit<
         ProcessoCacamba,
         'id' | 'status' | 'criado_em' | 'finalizado_em' | 'tempo_execucao_ms' | 'execucao_iniciada_em' | 'pausado_em'
-      >
+      >,
+      /** Rua com Start em lote: o processo começa no horário do start. */
+      inicioIso?: string
     ) => {
-      const now = new Date().toISOString();
+      const now = inicioIso ?? new Date().toISOString();
       const novo: ProcessoCacamba = {
         ...input,
         id: `proc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -275,7 +277,9 @@ export function useProcessSessions() {
       rua: string,
       operadorNome: string,
       descontoAlmocoMin: number = 0,
-      transferIfActive: boolean = false
+      transferIfActive: boolean = false,
+      /** Rua com Start em lote: a 1ª entrada conta desde o start (ver inicioPeloStart). */
+      inicioIso?: string
     ) => {
       const now = new Date().toISOString();
       setAlocacoes(prev => {
@@ -284,7 +288,7 @@ export function useProcessSessions() {
           processo_id: processoId,
           rua,
           operador_nome: operadorNome.trim(),
-          data_hora_inicio: now,
+          data_hora_inicio: inicioIso ?? now,
           data_hora_fim: null,
           desconto_almoco_min: descontoAlmocoMin,
           status: 'ATIVO',
