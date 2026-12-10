@@ -18,6 +18,7 @@ import { AbasIniciarProcesso } from './features/processo-abas/AbasIniciarProcess
 import { CadastrosRapidos } from './features/cadastros-rapidos/CadastrosRapidos';
 import { PaginaFinalizados } from './features/historico-ruas/PaginaFinalizados';
 import { PaginaEmExecucao } from './features/em-execucao/PaginaEmExecucao';
+import { PaginaProcessoMaster } from './features/processo-master/PaginaProcessoMaster';
 import { useEmAndamentoAoVivo } from './features/operacao-ao-vivo/useEmAndamentoAoVivo';
 import { useAuthSession } from './hooks/useAuthSession';
 import { ColaboradoresSugestoes } from './features/colaboradores/ColaboradoresSugestoes';
@@ -73,6 +74,10 @@ export function App() {
               />
             )}
             {aba === 'patio' && <PatioView />}
+            {(aba === 'rua' || aba === 'manual' || aba === 'monte' || aba === 'umidade') && (
+              // Master: uma aba por assunto, cada uma com Livres, Em execução e Finalizados.
+              <PaginaProcessoMaster key={aba} tipo={aba === 'rua' ? 'ruas' : aba} galpao={session.galpao} perfil={session.perfil} usuario={session.usuario} />
+            )}
             {aba === 'em_execucao' && (
               // O que está rodando, nos 4 tópicos; clicar abre o Centro de Operação.
               <PaginaEmExecucao galpao={session.galpao} perfil={session.perfil} usuario={session.usuario} />
@@ -90,7 +95,13 @@ export function App() {
                 onImportSuccess={() => setActiveTab('dashboard')}
               />
             )}
-            {aba === 'cadastros' && <CadastrosView />}
+            {aba === 'cadastros' && (
+              <div className="space-y-6">
+                {/* Cadastros rápidos (clientes, colaboradores e materiais novos) — antes ficavam no Iniciar Processo. */}
+                {session.perfil === 'Master' && <CadastrosRapidos perfil={session.perfil} />}
+                <CadastrosView />
+              </div>
+            )}
             {aba === 'gestao' && <GestaoAvancadaView />}
             {aba === 'finalizar_processos' && session.perfil === 'Master' && <FinalizarProcessosMaster />}
             {aba === 'acessos' && session.perfil === 'Master' && (

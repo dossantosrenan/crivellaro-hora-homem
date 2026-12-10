@@ -363,7 +363,7 @@ export const MonteUmidade: React.FC<Props> = ({ tipo, usuario, perfil, galpaoPad
             ? 'Equipes trabalhando agora. Toque numa para abrir o Centro de Operação (equipe, caçambas, almoço, parada, fotos e finalizar).'
             : modo === 'finalizados'
             ? 'Execuções já finalizadas no mês. Abra para ver tudo, corrigir (vai para o Master aprovar) ou ver fotos.'
-            : 'Lance uma execução por equipe: quem trabalhou, o horário e todos os processos (caçambas) feitos nesse período. O tempo líquido desconta o almoço; a hora-homem é o tempo líquido vezes o número de pessoas da equipe.'}
+            : 'Lance uma execução por equipe: quem trabalhou, o horário e os processos (caçambas). Hora-homem = tempo líquido (sem almoço e paradas) × pessoas.'}
         </p>
         {modo === 'lancar' && (
           <p className="mt-1 text-sm font-semibold text-cyan-200/90">
@@ -641,8 +641,7 @@ export const MonteUmidade: React.FC<Props> = ({ tipo, usuario, perfil, galpaoPad
           <input type="month" value={mes} onChange={e => e.target.value && setMes(e.target.value)} className={`${campo} w-40`} />
         </div>
         <p className="flex-1 text-xs text-slate-500">
-          Execuções finalizadas no mês. Indicadores, resumos por dia, cliente, material e condição,
-          gráficos e Excel ficam no BI Executivo → {titulo}.
+          Indicadores, gráficos e Excel: BI Executivo → {titulo}.
         </p>
         <div className="flex gap-2">
           <button type="button" onClick={carregar} className={`${HOVER_BOTAO} inline-flex items-center gap-1.5 rounded-lg border border-slate-700 px-3 py-2 text-xs font-bold text-slate-300 hover:bg-slate-800`}>

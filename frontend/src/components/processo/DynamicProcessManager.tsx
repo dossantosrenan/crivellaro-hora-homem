@@ -680,9 +680,6 @@ export const DynamicProcessManager: React.FC<{ galpao?: string; perfil?: string;
             <Package className="w-5 h-5 text-emerald-400" />
             <h2 className="text-lg font-black text-white">Iniciar Processo (Caçamba)</h2>
           </div>
-          <span className="text-sm font-bold uppercase tracking-wider text-emerald-300">
-            Sessões Dinâmicas por Operador
-          </span>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-4 gap-4">

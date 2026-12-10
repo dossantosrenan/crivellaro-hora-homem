@@ -185,10 +185,7 @@ export const LancamentoManual: React.FC<{ galpaoPadrao?: string; modo?: 'lancar'
             <p className="text-sm text-slate-400">Posições do Manual que estão sendo preenchidas agora. Toque numa para continuar (equipe, paradas, fotos e lançar).</p>
           ) : (
           <p className="text-sm text-slate-400">
-            Para processos que não deu para apontar no app na hora. Preencha os dados da caçamba e, para cada colaborador,
-            o dia e a hora de entrada, as paradas (almoço, parada técnica…) e a saída. A rua pode levar vários dias: quem volta
-            em outro dia ganha outra linha (botão do calendário). Quem ainda está trabalhando fica sem saída e o processo
-            continua aberto na rua.
+            Para processos que não deu para apontar na hora. Toque numa posição livre, preencha a caçamba e a equipe (entrada, paradas e saída). Sem saída, o processo fica aberto na rua.
           </p>
           )}
         </div>

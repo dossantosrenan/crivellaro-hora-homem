@@ -10,7 +10,6 @@ import {
   ChevronLeft,
   ChevronRight,
   LogOut,
-  AlertTriangle,
   CheckCircle2,
   Menu,
   X,
@@ -18,6 +17,9 @@ import {
   Truck,
   Shield,
   Activity,
+  ClipboardEdit,
+  Mountain,
+  Droplets,
 } from 'lucide-react';
 import { Logo02 } from './Logo02';
 import { useGalpoesAreas } from '../../hooks/useGalpoesAreas';
@@ -27,6 +29,10 @@ import { ehPerfilCampo, podeVerAba } from '../../features/acessos/permissoes';
 export type PortalTab =
   | 'inicio'
   | 'processo'
+  | 'rua'
+  | 'manual'
+  | 'monte'
+  | 'umidade'
   | 'em_execucao'
   | 'patio'
   | 'ruas_finalizadas'
@@ -53,6 +59,11 @@ interface OperationalShellProps {
 const MENU_ITEMS: { id: PortalTab; label: string; desc: string; icon: React.FC<{ className?: string }> }[] = [
   { id: 'inicio', label: 'Início / Central', desc: 'Visão modular e alertas de auditoria', icon: Home },
   { id: 'processo', label: 'Iniciar Processo (Caçamba)', desc: 'Só lançar: Rua, Manual, Monte e Umidade', icon: Truck },
+  // As 4 abas do Master: cada uma com Livres, Em execução e Finalizados.
+  { id: 'rua', label: 'Rua', desc: 'Ruas livres, em execução e finalizadas', icon: Truck },
+  { id: 'manual', label: 'Manual', desc: 'Manual livre, em execução e finalizado', icon: ClipboardEdit },
+  { id: 'monte', label: 'Monte', desc: 'Monte livre, em execução e finalizado', icon: Mountain },
+  { id: 'umidade', label: 'Umidade', desc: 'Umidade livre, em execução e finalizada', icon: Droplets },
   { id: 'em_execucao', label: 'Em Execução', desc: 'O que está rodando agora, nos 4 processos', icon: Activity },
   { id: 'patio', label: 'Apontamento Pátio', desc: 'Lançamento e controle em tempo real', icon: ClipboardList },
   { id: 'ruas_finalizadas', label: 'Ruas Finalizadas', desc: 'O que já terminou, nos 4 processos', icon: CheckCircle2 },
@@ -153,7 +164,7 @@ export const OperationalShell: React.FC<OperationalShellProps> = ({
           <div className="flex items-center gap-3">
             <button
               type="button"
-              onClick={() => onSelectTab('processo')}
+              onClick={() => onSelectTab(podeVerAba(session.perfil, 'rua') ? 'rua' : 'processo')}
               className="inline-flex items-center gap-2 px-4 py-3 rounded-xl bg-[#10B981] hover:bg-[#059669] text-white text-sm font-bold shadow-lg transition-all"
             >
               <Truck className="w-4 h-4" />
@@ -169,7 +180,7 @@ export const OperationalShell: React.FC<OperationalShellProps> = ({
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Cards Modulares de Acesso Rápido */}
-        <div className="lg:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div className="lg:col-span-3 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
           {abasDoPerfil.filter((m) => m.id !== 'inicio').map((item) => {
             const Icon = item.icon;
             return (
@@ -193,52 +204,6 @@ export const OperationalShell: React.FC<OperationalShellProps> = ({
           })}
         </div>
 
-        {/* Painel de Avisos e Alertas de Auditoria */}
-        <div className="bg-white rounded-2xl border border-slate-200 p-5 flex flex-col justify-between">
-          <div>
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="font-bold text-[#0B3B2D] text-sm uppercase tracking-wider">
-                Avisos &amp; Alertas de Auditoria
-              </h3>
-              <span className="px-2 py-0.5 text-xs font-bold rounded-full bg-amber-100 text-amber-800">
-                2 Ativos
-              </span>
-            </div>
-
-            <div className="space-y-3">
-              <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 flex items-start gap-3">
-                <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-                <div>
-                  <div className="text-xs font-bold text-amber-900">
-                    Superlotação na Rua 2.02
-                  </div>
-                  <p className="text-xs text-amber-800/80 mt-0.5">
-                    Equipes acima de 4 operadores na Rua 2.02 geram alerta automático na importação.
-                  </p>
-                </div>
-              </div>
-
-              <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 flex items-start gap-3">
-                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                <div>
-                  <div className="text-xs font-bold text-emerald-900">
-                    Sweep-Line Engine Ativa
-                  </div>
-                  <p className="text-xs text-emerald-800/80 mt-0.5">
-                    Rateio proporcional e dedução de almoço operando normalmente.
-                  </p>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <button
-            onClick={() => onSelectTab('importacao')}
-            className="mt-5 w-full py-2.5 px-4 rounded-xl bg-[#064E3B] hover:bg-[#0B3B2D] text-white text-xs font-semibold transition-colors"
-          >
-            Abrir Importação de Planilha Excel
-          </button>
-        </div>
       </div>
     </div>
   );
