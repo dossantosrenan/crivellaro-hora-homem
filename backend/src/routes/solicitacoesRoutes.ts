@@ -178,11 +178,31 @@ function executarMU(handler: (req: Request, res: Response) => Promise<void>, id:
   });
 }
 
-type ProcMU = { id?: string; cliente: string; numeroProcesso: string; cacamba: string; material: string; pesoKg: number; rua?: string; condicao?: string };
-const chaveProc = (p: ProcMU) => JSON.stringify([p.cliente, p.numeroProcesso, p.cacamba, p.material, Number(p.pesoKg) || 0, p.rua ?? '', p.condicao ?? 'SECO']);
-const semId = (p: ProcMU) => ({ cliente: p.cliente, numeroProcesso: p.numeroProcesso, cacamba: p.cacamba, material: p.material, pesoKg: Number(p.pesoKg) || 0, rua: p.rua ?? '', condicao: p.condicao ?? 'SECO' });
+type ProcMU = {
+  id?: string; cliente: string; numeroProcesso: string; cacamba: string; material: string; pesoKg: number; rua?: string; condicao?: string;
+  inicio?: string | null; fim?: string | null;
+};
 const igual = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 const isoOuNull = (v: unknown) => (v ? new Date(String(v)).toISOString() : null);
+/**
+ * Horário próprio do processo (caçamba): só quando é diferente do da execução. No banco o
+ * processo guarda sempre um horário (copiado da execução); no pedido vem só quando é próprio.
+ */
+const horarioProprio = (p: ProcMU, exec: Record<string, unknown>) => {
+  const ini = isoOuNull(p.inicio);
+  if (!ini) return null;
+  const fim = isoOuNull(p.fim);
+  return ini === isoOuNull(exec.inicio) && fim === isoOuNull(exec.fim) ? null : { inicio: ini, fim };
+};
+/** Processo sem id, com o horário só se for próprio (relativo à execução `exec`). */
+const normProc = (exec: Record<string, unknown>) => (p: ProcMU) => {
+  const h = horarioProprio(p, exec);
+  return {
+    cliente: p.cliente, numeroProcesso: p.numeroProcesso, cacamba: p.cacamba, material: p.material, pesoKg: Number(p.pesoKg) || 0,
+    rua: p.rua ?? '', condicao: p.condicao ?? 'SECO', ...(h ? h : {}),
+  };
+};
+const chaveDe = (exec: Record<string, unknown>) => (p: ProcMU) => JSON.stringify(normProc(exec)(p));
 
 /**
  * Pedido MU_EDITAR traz a execução inteira. Se houver outro pedido aprovado antes (ex.: um
@@ -220,24 +240,30 @@ async function mesclarPedidoMU(alvoId: string, antesTxt: string, depois: Record<
   const pAntes = ((antes.processos as ProcMU[]) ?? []).slice().sort((a, b) => ((a as { ordem?: number }).ordem ?? 0) - ((b as { ordem?: number }).ordem ?? 0));
   const pDepois = (depois.processos as ProcMU[]) ?? [];
   const pAtual = (atualJ.processos as ProcMU[]) ?? [];
+  const kA = chaveDe(antes), kD = chaveDe(depois);
+  // O processo que fica como está no banco: horário próprio relativo à execução que vai ser gravada.
+  const daqui = (p: ProcMU) => {
+    const h = horarioProprio(p, atualJ);
+    return { ...normProc(atualJ)(p), ...(h ? h : {}) };
+  };
   if (pAntes.length === pDepois.length) {
     // Mesmos processos: só troca os que este pedido mudou (achados pelo id no banco).
-    const iguais = pDepois.every((p, i) => chaveProc(p) === chaveProc(pAntes[i]));
-    if (iguais) r.processos = pAtual.map(semId);
+    const iguais = pDepois.every((p, i) => kD(p) === kA(pAntes[i]));
+    if (iguais) r.processos = pAtual.map(daqui);
     else {
       const mudados = new Map<string, ProcMU>();
-      pDepois.forEach((p, i) => { if (chaveProc(p) !== chaveProc(pAntes[i]) && pAntes[i].id) mudados.set(pAntes[i].id!, p); });
-      r.processos = pAtual.map(p => semId(mudados.get(p.id ?? '') ?? p));
+      pDepois.forEach((p, i) => { if (kD(p) !== kA(pAntes[i]) && pAntes[i].id) mudados.set(pAntes[i].id!, p); });
+      r.processos = pAtual.map(p => (mudados.has(p.id ?? '') ? normProc(depois)(mudados.get(p.id ?? '')!) : daqui(p)));
     }
   } else if (pDepois.length < pAntes.length) {
     // Exclusão de processo: tira do estado atual só os que este pedido tirou.
-    const restam = new Set(pDepois.map(chaveProc));
-    const tirados = new Set(pAntes.filter(p => !restam.has(chaveProc(p))).map(p => p.id));
-    r.processos = pAtual.filter(p => !tirados.has(p.id)).map(semId);
+    const restam = new Set(pDepois.map(kD));
+    const tirados = new Set(pAntes.filter(p => !restam.has(kA(p))).map(p => p.id));
+    r.processos = pAtual.filter(p => !tirados.has(p.id)).map(daqui);
   } else {
     // Inclusão: estado atual + os novos deste pedido.
-    const tinha = new Set(pAntes.map(chaveProc));
-    r.processos = [...pAtual.map(semId), ...pDepois.filter(p => !tinha.has(chaveProc(p))).map(semId)];
+    const tinha = new Set(pAntes.map(kA));
+    r.processos = [...pAtual.map(daqui), ...pDepois.filter(p => !tinha.has(kD(p))).map(normProc(depois))];
   }
   return r;
 }

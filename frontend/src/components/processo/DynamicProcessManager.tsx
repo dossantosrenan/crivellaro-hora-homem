@@ -210,7 +210,10 @@ export const DynamicProcessManager: React.FC<{ galpao?: string; perfil?: string;
   const selectedProcesso: ProcessoCacamba | null = useMemo(() => {
     if (!visibleRuaPanel) return null;
     if (selectedProcessId) {
-      return processos.find(p => p.id === selectedProcessId) ?? activeProcessos.find(p => normalizarRua(p.rua) === visibleRuaPanel) ?? null;
+      // Iniciar Processo é só para lançar: processo finalizado não fica aparecendo embaixo (ele está em Ruas Finalizadas).
+      const escolhido = processos.find(p => p.id === selectedProcessId);
+      if (escolhido && escolhido.status !== 'FINALIZADO') return escolhido;
+      return activeProcessos.find(p => normalizarRua(p.rua) === visibleRuaPanel) ?? null;
     }
     return activeProcessos.find(p => normalizarRua(p.rua) === visibleRuaPanel) ?? null;
   }, [processos, activeProcessos, selectedProcessId, visibleRuaPanel]);
