@@ -714,17 +714,10 @@ export const DynamicProcessManager: React.FC<{ galpao?: string; perfil?: string 
           {modoStart && (
             <div className="mb-3 rounded-xl border border-sky-400/50 bg-sky-950/40 p-3 text-xs text-sky-100">
               <p className="font-bold">
-                Toque nas ruas que vão começar agora e depois em <strong>Dar Start</strong>. Depois é só abrir o processo e
+                Toque só nas ruas que vão começar agora (uma por uma) e depois em <strong>Dar Start</strong>. As outras ficam como estão. Depois é só abrir o processo e
                 cadastrar a equipe com calma: as horas de cada colaborador contam a partir do horário do start.
               </p>
               <div className="mt-2 flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setRuasMarcadas(RUAS_PRODUCAO.filter(r => !startPorRua[r] && !activeProcessos.some(p => normalizarRua(p.rua) === r)))}
-                  className="rounded-lg border border-sky-400/40 px-3 py-1.5 font-bold hover:bg-sky-500/20"
-                >
-                  Marcar todas as livres
-                </button>
                 <button
                   type="button"
                   onClick={() => setRuasMarcadas([])}
