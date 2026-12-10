@@ -178,8 +178,72 @@ function executarMU(handler: (req: Request, res: Response) => Promise<void>, id:
   });
 }
 
+type ProcMU = { id?: string; cliente: string; numeroProcesso: string; cacamba: string; material: string; pesoKg: number; rua?: string; condicao?: string };
+const chaveProc = (p: ProcMU) => JSON.stringify([p.cliente, p.numeroProcesso, p.cacamba, p.material, Number(p.pesoKg) || 0, p.rua ?? '', p.condicao ?? 'SECO']);
+const semId = (p: ProcMU) => ({ cliente: p.cliente, numeroProcesso: p.numeroProcesso, cacamba: p.cacamba, material: p.material, pesoKg: Number(p.pesoKg) || 0, rua: p.rua ?? '', condicao: p.condicao ?? 'SECO' });
+const igual = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+const isoOuNull = (v: unknown) => (v ? new Date(String(v)).toISOString() : null);
+
+/**
+ * Pedido MU_EDITAR traz a execução inteira. Se houver outro pedido aprovado antes (ex.: um
+ * corrigiu a caçamba e outro tirou alguém da equipe), aplicar o corpo inteiro desfaria o
+ * primeiro. Por isso só vale o que ESTE pedido mudou em relação ao "antes" dele; o resto
+ * fica como está agora no banco.
+ */
+async function mesclarPedidoMU(alvoId: string, antesTxt: string, depois: Record<string, unknown>) {
+  let antes: Record<string, unknown> | null = null;
+  try { antes = JSON.parse(antesTxt); } catch { antes = null; }
+  const atual = await prisma.execucaoMonteUmidade.findUnique({ where: { id: alvoId }, include: { processos: { orderBy: { ordem: 'asc' } } } });
+  if (!antes || !atual) return depois;
+  const atualJ = JSON.parse(JSON.stringify(atual)) as Record<string, unknown>;
+  const r: Record<string, unknown> = { ...depois };
+  for (const k of ['tipo', 'almocoMin', 'galpao', 'observacao'] as const) {
+    if (igual(depois[k], antes[k])) r[k] = atualJ[k];
+  }
+  // Equipe: aplica sobre a equipe atual só quem este pedido tirou, trocou ou incluiu.
+  const oAntes = (antes.operadores as string[]) ?? [];
+  const oDepois = (depois.operadores as string[]) ?? [];
+  const oAtual = (atualJ.operadores as string[]) ?? [];
+  if (igual(oDepois, oAntes)) r.operadores = oAtual;
+  else if (oDepois.length === oAntes.length) {
+    const troca = new Map<string, string>();
+    oAntes.forEach((o, i) => { if (o !== oDepois[i]) troca.set(o, oDepois[i]); });
+    r.operadores = oAtual.map(o => troca.get(o) ?? o);
+  } else {
+    const tirados = new Set(oAntes.filter(o => !oDepois.includes(o)));
+    const novos = oDepois.filter(o => !oAntes.includes(o) && !oAtual.includes(o));
+    r.operadores = [...oAtual.filter(o => !tirados.has(o)), ...novos];
+  }
+  for (const k of ['inicio', 'fim'] as const) {
+    if (isoOuNull(depois[k]) === isoOuNull(antes[k])) r[k] = isoOuNull(atualJ[k]);
+  }
+  const pAntes = ((antes.processos as ProcMU[]) ?? []).slice().sort((a, b) => ((a as { ordem?: number }).ordem ?? 0) - ((b as { ordem?: number }).ordem ?? 0));
+  const pDepois = (depois.processos as ProcMU[]) ?? [];
+  const pAtual = (atualJ.processos as ProcMU[]) ?? [];
+  if (pAntes.length === pDepois.length) {
+    // Mesmos processos: só troca os que este pedido mudou (achados pelo id no banco).
+    const iguais = pDepois.every((p, i) => chaveProc(p) === chaveProc(pAntes[i]));
+    if (iguais) r.processos = pAtual.map(semId);
+    else {
+      const mudados = new Map<string, ProcMU>();
+      pDepois.forEach((p, i) => { if (chaveProc(p) !== chaveProc(pAntes[i]) && pAntes[i].id) mudados.set(pAntes[i].id!, p); });
+      r.processos = pAtual.map(p => semId(mudados.get(p.id ?? '') ?? p));
+    }
+  } else if (pDepois.length < pAntes.length) {
+    // Exclusão de processo: tira do estado atual só os que este pedido tirou.
+    const restam = new Set(pDepois.map(chaveProc));
+    const tirados = new Set(pAntes.filter(p => !restam.has(chaveProc(p))).map(p => p.id));
+    r.processos = pAtual.filter(p => !tirados.has(p.id)).map(semId);
+  } else {
+    // Inclusão: estado atual + os novos deste pedido.
+    const tinha = new Set(pAntes.map(chaveProc));
+    r.processos = [...pAtual.map(semId), ...pDepois.filter(p => !tinha.has(chaveProc(p))).map(semId)];
+  }
+  return r;
+}
+
 /** Aplica um pedido (mesmas funções da correção do Master) e marca como APROVADA (ou ERRO). */
-async function aplicarPedido(s: { id: string; tipo: string; alvoId: string; depois: string; motivo: string; solicitadoPor: string }, decisor: string) {
+async function aplicarPedido(s: { id: string; tipo: string; alvoId: string; antes?: string; depois: string; motivo: string; solicitadoPor: string }, decisor: string) {
   const proprio = decisor === s.solicitadoPor;
   const autor = proprio ? decisor : `${decisor} (pedido de ${s.solicitadoPor})`;
   const motivo = (proprio ? s.motivo : `${s.motivo} — pedido de ${s.solicitadoPor}, aprovado por ${decisor}`).slice(0, 300);
@@ -191,7 +255,7 @@ async function aplicarPedido(s: { id: string; tipo: string; alvoId: string; depo
       const r = s.tipo === 'PROCESSO_EXCLUIR'
         ? await executarCorrecao('excluirProcesso', { params: { id: s.alvoId }, query: { motivo }, autor })
         : s.tipo === 'MU_EDITAR'
-          ? await executarMU(editarExecucao, s.alvoId, JSON.parse(s.depois), autor)
+          ? await executarMU(editarExecucao, s.alvoId, await mesclarPedidoMU(s.alvoId, s.antes ?? 'null', JSON.parse(s.depois)), autor)
           : await executarMU(excluirExecucao, s.alvoId, {}, autor);
       if (r.status >= 400) erros.push((r.corpo as { error?: string } | null)?.error ?? `HTTP ${r.status}`);
     }
