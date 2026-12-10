@@ -189,7 +189,9 @@ export const ListaProcessos: React.FC<{
   compacto?: boolean;
   /** Banco inteiro (quando `dados` vem filtrado): as ruas ocupadas contam todos os processos. */
   todos?: Snapshot | null;
-}> = ({ dados, recarregar: carregar, isMaster, filtros: { galpao, de, ate, busca, situacao }, compacto = false, todos }) => {
+  /** Sem os indicadores do topo (o BI já mostra na visão geral, logo acima). */
+  semIndicadores?: boolean;
+}> = ({ dados, recarregar: carregar, isMaster, filtros: { galpao, de, ate, busca, situacao }, compacto = false, todos, semIndicadores = false }) => {
   const [aberto, setAberto] = useState<string | null>(null);
   const [corrigindo, setCorrigindo] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
@@ -263,19 +265,19 @@ export const ListaProcessos: React.FC<{
         <>
           <div className="flex justify-end">
             <button type="button" disabled={historico.itens.length === 0} onClick={exportar}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-bold hover:bg-emerald-500 disabled:opacity-40">
+              className="inline-flex items-center gap-1.5 rounded-lg bg-green-500 px-3 py-2 text-xs font-black text-slate-950 hover:bg-green-400 disabled:opacity-40">
               <Download className="h-4 w-4" /> Exportar processos para Excel
             </button>
           </div>
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
+          {!semIndicadores && <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
             <Kpi icone={CheckCircle2} rotulo="Ruas finalizadas" valor={String(historico.resumo.ruas)} />
             <Kpi icone={Scale} rotulo="Total kg" valor={historico.resumo.totalKg.toLocaleString('pt-BR')} />
             <Kpi icone={Timer} rotulo="Total HH" valor={formatarMinutos(historico.resumo.totalMinutosHH)} />
             <Kpi icone={Gauge} rotulo="Kg por HH" valor={historico.resumo.kgPorHH.toLocaleString('pt-BR')} />
             <Kpi icone={Clock} rotulo="Tempo médio de rua" valor={formatarMinutos(historico.resumo.duracaoMediaMin)} />
-          </div>
+          </div>}
 
-          {historico.resumo.abertos > 0 && (
+          {!semIndicadores && historico.resumo.abertos > 0 && (
             <p className="text-xs text-amber-300">
               {historico.resumo.abertos} processo(s) ainda aberto(s) na lista. Os números acima contam só as ruas finalizadas.
             </p>

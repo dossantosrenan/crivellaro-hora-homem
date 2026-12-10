@@ -9,8 +9,8 @@
  * Indicadores, colaboradores e gráficos não somem: ficam em "Ver análises",
  * que usa exatamente o mesmo filtro (não tem filtro próprio).
  */
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { BarChart3, CalendarDays, ChevronDown, ChevronUp, ClipboardList, Hash, RefreshCw, SlidersHorizontal, Users, X } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { BarChart3, CalendarDays, ChevronDown, ChevronUp, ClipboardList, Hash, ListChecks, RefreshCw, SlidersHorizontal, Users, X } from 'lucide-react';
 import { api } from '../../api/client';
 import { leituraPeriodica, lerOperacoes } from '../../lib/leituraOperacoes';
 import { GALPOES, funcaoDoNome } from '../funcoes/funcoesOperacionais';
@@ -20,7 +20,10 @@ import { ListaColaboradores } from '../hh-colaborador/RelatorioHHColaboradores';
 import { nomeBase as nomeBaseColaborador } from '../hh-colaborador/hhColaboradorEngine';
 import { FiltrosAvancados, filtrosIniciais, PainelBIAvancado, type Filtros } from '../bi-avancado/PainelBIAvancado';
 import { useColaboradoresCadastrados } from '../colaboradores/ColaboradoresSugestoes';
-import { diaDoProcesso } from '../historico-ruas/historicoRuasEngine';
+import { diaDoProcesso, montarHistorico } from '../historico-ruas/historicoRuasEngine';
+import { VisaoGeralProcessos } from '../bi-executivo/VisaoGeralProcessos';
+import { CLS_ESCOLHIDO } from '../bi-executivo/GraficosVisaoGeral';
+import type { DimensaoHH } from '../bi-executivo/visaoGeralEngine';
 import { MAQUINAS } from '../bi-avancado/biAvancadoEngine';
 
 const campo = 'rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-xs text-white outline-none focus:border-emerald-400';
@@ -54,6 +57,9 @@ export const QuadroProcessosColaboradores: React.FC<{
   const [maisFiltros, setMaisFiltros] = useState(false);
   const [analise, setAnalise] = useState(false);
   const [entradas, setEntradas] = useState(false);
+  // Lista de processos: só aparece quando pedida (clique num dia, num gráfico, no nº do processo ou no botão).
+  const [verProcessos, setVerProcessos] = useState(false);
+  const refLista = useRef<HTMLDivElement>(null);
   const cadastro = useColaboradoresCadastrados();
 
   const aplicar = (d: Snapshot) => { setDados(d); setAgora(Date.now()); setErro(null); };
@@ -96,6 +102,27 @@ export const QuadroProcessosColaboradores: React.FC<{
     });
     return { ...dados, processos };
   }, [dados, f]);
+
+  const situacao = situacaoDe(f.status);
+  /** Os mesmos processos da lista: a visão geral e a lista sempre batem. */
+  const historico = useMemo(
+    () => (dadosFiltrados ? montarHistorico(dadosFiltrados.processos, dadosFiltrados.alocacoes, { galpao: f.galpao, de, ate, busca: '', situacao, agoraMs: agora }) : null),
+    [dadosFiltrados, f.galpao, de, ate, situacao, agora],
+  );
+  const mostrarLista = verProcessos || porID;
+  const abrirLista = () => {
+    setVerProcessos(true);
+    setTimeout(() => refLista.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
+  };
+  /** Clique num gráfico: filtra por aquilo (clicar de novo tira) e mostra os processos. */
+  const filtrarPor = (dim: DimensaoHH, valor: string) => {
+    setF(x => ({ ...x, [dim]: x[dim] === valor ? '' : valor }));
+    abrirLista();
+  };
+  const verDia = (d: string) => { setF(x => ({ ...x, processo: '', de: d, ate: d })); abrirLista(); };
+  const br = (d: string) => d.split('-').reverse().join('/');
+  const periodo = porID ? `processo ${f.processo.trim()}` : de && ate ? (de === ate ? br(de) : `${br(de).slice(0, 5)} a ${br(ate)}`)
+    : de ? `desde ${br(de)}` : ate ? `até ${br(ate)}` : 'todas as datas';
 
   const opcoes = useMemo(() => {
     const ps = dados?.processos ?? [];
@@ -159,8 +186,8 @@ export const QuadroProcessosColaboradores: React.FC<{
           const ativo = diaAtivo === d;
           return (
             <button key={d} type="button" role="tab" aria-selected={ativo}
-              onClick={() => setF(x => ({ ...x, processo: '', de: d, ate: d }))}
-              className={`shrink-0 rounded-lg border px-3 py-1.5 text-left ${ativo ? 'border-emerald-400 bg-emerald-500/20 text-emerald-50' : 'border-slate-700 text-slate-300 hover:bg-slate-800'}`}>
+              onClick={() => verDia(d)}
+              className={`shrink-0 rounded-lg border px-3 py-1.5 text-left transition-colors ${ativo ? CLS_ESCOLHIDO : 'border-slate-600 text-slate-200 hover:border-green-400 hover:bg-slate-800'}`}>
               <div className="text-xs font-black">{r.data}</div>
               <div className="text-xs font-bold opacity-80">{r.sem} • {n} processo(s)</div>
             </button>
@@ -201,10 +228,10 @@ export const QuadroProcessosColaboradores: React.FC<{
           <div className={`flex flex-wrap gap-1 ${porID ? 'pointer-events-none opacity-40' : ''}`}>
             {([['Hoje', 0, 0], ['Ontem', 1, 1], ['7 dias', 6, 0], ['30 dias', 29, 0]] as const).map(([r, a, b]) => (
               <button key={r} type="button" onClick={() => setF(x => ({ ...x, de: dataISO(a), ate: dataISO(b) }))}
-                className={`rounded-lg border px-2.5 py-1.5 text-xs font-bold ${f.de === dataISO(a) && f.ate === dataISO(b) ? 'border-emerald-400 bg-emerald-500/20 text-emerald-100' : 'border-slate-700 text-slate-300 hover:bg-slate-800'}`}>{r}</button>
+                className={`rounded-lg border px-2.5 py-1.5 text-xs font-bold ${f.de === dataISO(a) && f.ate === dataISO(b) ? CLS_ESCOLHIDO : 'border-slate-700 text-slate-300 hover:bg-slate-800'}`}>{r}</button>
             ))}
             <button type="button" onClick={() => setF(x => ({ ...x, de: '', ate: '' }))} title="Mostrar todas as datas"
-              className={`rounded-lg border px-2.5 py-1.5 text-xs font-bold ${!f.de && !f.ate ? 'border-emerald-400 bg-emerald-500/20 text-emerald-100' : 'border-slate-700 text-slate-300 hover:bg-slate-800'}`}>Tudo</button>
+              className={`rounded-lg border px-2.5 py-1.5 text-xs font-bold ${!f.de && !f.ate ? CLS_ESCOLHIDO : 'border-slate-700 text-slate-300 hover:bg-slate-800'}`}>Tudo</button>
           </div>
           <button type="button" onClick={() => setMaisFiltros(v => !v)} aria-expanded={maisFiltros}
             className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold ${maisFiltros || extras ? 'bg-violet-600 text-white' : 'border border-violet-500/50 text-violet-200 hover:bg-violet-500/10'}`}>
@@ -228,11 +255,21 @@ export const QuadroProcessosColaboradores: React.FC<{
 
       {erro && <p className="rounded-lg bg-rose-500/10 p-2 text-xs text-rose-300">{erro}</p>}
 
-      {/* Análises sob demanda — usam o MESMO filtro de cima. */}
-      <div className="flex flex-wrap gap-2">
+      {/* Visão geral do filtro: indicadores + gráficos (Pareto, pizzas, dias). */}
+      <VisaoGeralProcessos historico={historico} agora={agora} periodo={periodo} diaAtivo={diaAtivo}
+        rotuloFinalizados={somenteIds ? 'Processos finalizados' : 'Ruas finalizadas'}
+        selecionado={{ cliente: f.cliente, material: f.material, rua: f.rua, colaborador: f.colaborador, processo: f.processo, funcao: f.funcao }}
+        onFiltrar={filtrarPor} onDia={verDia} />
+
+      {/* Detalhes: só quando pedidos (usam o MESMO filtro de cima). */}
+      <div className="flex flex-wrap gap-2 border-t border-slate-800 pt-4">
+        <button type="button" onClick={() => (mostrarLista && !porID ? setVerProcessos(false) : abrirLista())} aria-expanded={mostrarLista}
+          className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-sm font-black ${mostrarLista ? CLS_ESCOLHIDO : 'border-green-500/60 text-green-300 hover:bg-green-500/10'}`}>
+          <ListChecks className="h-4 w-4" /> {mostrarLista && !porID ? 'Esconder processos' : `Ver os processos (${historico?.itens.length ?? 0})`}
+        </button>
         <button type="button" onClick={() => setAnalise(v => !v)} aria-expanded={analise}
           className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-bold ${analise ? 'bg-violet-600 text-white' : 'border border-violet-500/50 text-violet-200 hover:bg-violet-500/10'}`}>
-          <BarChart3 className="h-4 w-4" /> {analise ? 'Esconder análises' : 'Ver análises (indicadores, colaboradores e gráficos)'}
+          <BarChart3 className="h-4 w-4" /> {analise ? 'Esconder análise detalhada' : 'Análise detalhada (colaboradores e todos os gráficos)'}
         </button>
         <button type="button" onClick={() => setEntradas(v => !v)} aria-expanded={entradas}
           className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-bold ${entradas ? 'bg-slate-700 text-white' : 'border border-slate-700 text-slate-200 hover:bg-slate-800'}`}>
@@ -248,8 +285,17 @@ export const QuadroProcessosColaboradores: React.FC<{
         </div>
       )}
 
-      <ListaProcessos dados={dadosFiltrados} recarregar={recarregar} isMaster={isMaster} compacto
-        filtros={{ galpao: f.galpao, de, ate, busca: '', situacao: situacaoDe(f.status) }} />
+      <div ref={refLista} className="scroll-mt-4">
+        {mostrarLista && (
+          <>
+            <h3 className="mb-2 flex items-center gap-2 text-sm font-black text-white">
+              <ListChecks className="h-4 w-4 text-green-400" /> Processos — {periodo}
+            </h3>
+            <ListaProcessos dados={dadosFiltrados} recarregar={recarregar} isMaster={isMaster} compacto semIndicadores
+              filtros={{ galpao: f.galpao, de, ate, busca: '', situacao }} />
+          </>
+        )}
+      </div>
     </section>
   );
 };

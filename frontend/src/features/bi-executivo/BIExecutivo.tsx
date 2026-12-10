@@ -3,11 +3,13 @@
  * Cada botão abre o painel SÓ daquele processo, com filtros e gráficos próprios.
  * Só o painel escolhido é montado (e lê o banco): a tela fica leve.
  *
- * - Ruas em execução: o BI das ruas de antes, sem mudança (processos + 24 ruas).
+ * - Rua: filtro + visão geral (indicadores, Pareto, pizzas, horas por dia); processos só ao clicar;
+ *   as 24 ruas ao vivo ficam num botão.
  * - Manual: o mesmo BI, só com os processos lançados à mão.
  * - Monte / Umidade: o resumo que ficava no fim da aba Monte & Umidade, com filtros e gráficos.
  */
 import React, { useState } from 'react';
+import { ChevronDown, ChevronUp, Radio } from 'lucide-react';
 import { BotoesAbas, type AbaDef } from '../processo-abas/AbasProcessos';
 import { useIdsManuais } from '../em-execucao/useIdsManuais';
 import { QuadroProcessosColaboradores } from '../processos-colaboradores/QuadroProcessosColaboradores';
@@ -27,6 +29,7 @@ const BOTOES: AbaDef[] = [
 export const BIExecutivo: React.FC<{ isMaster: boolean }> = ({ isMaster }) => {
   const [escolha, setEscolha] = useState<ProcessoBI | null>(null);
   const manual = useIdsManuais(escolha === 'manual');
+  const [aoVivo, setAoVivo] = useState(false);
 
   return (
     <div className="space-y-4">
@@ -43,7 +46,13 @@ export const BIExecutivo: React.FC<{ isMaster: boolean }> = ({ isMaster }) => {
         <>
           {/* O BI das ruas, igual era antes. */}
           <QuadroProcessosColaboradores isMaster={isMaster} />
-          <PainelOperacaoAoVivo />
+          {/* As 24 ruas ao vivo continuam aqui, mas fechadas: a tela abre leve. */}
+          <button type="button" onClick={() => setAoVivo(v => !v)} aria-expanded={aoVivo}
+            className="flex w-full items-center justify-between gap-2 rounded-2xl border border-slate-700 bg-slate-950/90 px-4 py-3 text-left text-sm font-black text-white hover:border-green-400 hover:bg-slate-900">
+            <span className="flex items-center gap-2"><Radio className="h-4 w-4 text-green-400" /> Ruas agora (ao vivo) — as 24 ruas, quem está trabalhando e quem está parado</span>
+            {aoVivo ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+          </button>
+          {aoVivo && <PainelOperacaoAoVivo />}
         </>
       )}
       {escolha === 'manual' && (
