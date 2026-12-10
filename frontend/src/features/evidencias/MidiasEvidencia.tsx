@@ -75,9 +75,11 @@ interface Props {
   onAdicionado?: (m: MidiaEvidencia) => void;
   onExcluido?: (id: string) => void;
   titulo?: string;
+  /** Muda o número (1, 2, 3...) para abrir a câmera por um botão de fora (ex.: "Tirar Foto" do Monte & Umidade). */
+  abrirCamera?: number;
 }
 
-export const MidiasEvidencia: React.FC<Props> = ({ dono, comFotos = false, videos, onAdicionado, onExcluido, titulo }) => {
+export const MidiasEvidencia: React.FC<Props> = ({ dono, comFotos = false, videos, onAdicionado, onExcluido, titulo, abrirCamera }) => {
   const controlado = videos !== undefined;
   const [lista, setLista] = useState<MidiaEvidencia[]>([]);
   const [carregando, setCarregando] = useState(!controlado);
@@ -89,6 +91,8 @@ export const MidiasEvidencia: React.FC<Props> = ({ dono, comFotos = false, video
   const [confirmaId, setConfirmaId] = useState<string | null>(null);
   const [vendoFoto, setVendoFoto] = useState<MidiaEvidencia | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => { if (comFotos && abrirCamera) setCamera(true); }, [comFotos, abrirCamera]);
 
   const carregar = useCallback(async () => {
     if (controlado) return;

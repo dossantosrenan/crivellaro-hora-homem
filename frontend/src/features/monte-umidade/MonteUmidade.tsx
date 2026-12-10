@@ -8,13 +8,17 @@
  *
  * Cliente, material e nome do colaborador aceitam texto livre; cliente e material
  * novos são cadastrados automaticamente ao lançar (aparecem para todos depois).
- * O Master edita e exclui qualquer execução; os demais editam só as que lançaram.
+ * O Master edita e exclui qualquer execução na hora; os demais mandam o pedido para o Master aprovar.
+ *
+ * Botões inteligentes (dez/2026, iguais aos da Rua e do Manual): cada execução abre o
+ * "Centro de Operação" (<CentroExecucaoMU />) com Tirar Foto, Corrigir execução, Excluir
+ * Execução e lápis/lixeira por colaborador e por processo.
  */
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import * as XLSX from 'xlsx';
 import {
   CalendarDays, ChevronDown, ChevronRight, Copy, Download, Droplets, Loader2, Mountain, PackagePlus, Pencil, RefreshCw, Save, Scale,
-  Trash2, UserPlus, Video, X,
+  SquareArrowOutUpRight, Trash2, UserPlus, Video, X,
 } from 'lucide-react';
 import { api } from '../../api/client';
 import { MidiasEvidencia } from '../evidencias/MidiasEvidencia';
@@ -29,6 +33,8 @@ import {
   qtdCacambas, qtdPessoas, resumirPor, resumoPorDia, rotuloCondicao, totais,
 } from './monteUmidadeEngine';
 import { normalizarMaterial, recarregarMateriais, useTodosMateriais } from './useMateriais';
+import { CentroExecucaoMU, HOVER_BOTAO } from './CentroExecucaoMU';
+import { MATERIAIS_DESTAQUE } from '../../services/sessionAllocationEngine';
 
 const API = '/operations/monte-umidade/execucoes';
 const API_CADASTROS = '/operations/cadastros-rapidos';
@@ -155,6 +161,8 @@ export const MonteUmidade: React.FC<Props> = ({ tipo, usuario, perfil, galpaoPad
   const [erro, setErro] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
   const [abertas, setAbertas] = useState<Set<string>>(new Set());
+  const [centroId, setCentroId] = useState<string | null>(null);
+  const centro = centroId ? execucoes.find(x => x.id === centroId) ?? null : null;
 
   const carregar = useCallback(async () => {
     setCarregando(true);
@@ -176,12 +184,13 @@ export const MonteUmidade: React.FC<Props> = ({ tipo, usuario, perfil, galpaoPad
   const setProcesso = (i: number, p: Partial<ProcessoForm>) => setForm(f => ({ ...f, processos: f.processos.map((x, j) => (j === i ? { ...x, ...p } : x)) }));
   // Qualquer perfil corrige ou exclui qualquer execução; quem não é Master manda para aprovação (decisão do Renan, dez/2026).
   const podeEditar = (_e: ExecucaoMU) => true;
-  const pedirAoMaster = async (tipo: 'MU_EDITAR' | 'MU_EXCLUIR', alvoId: string, depois?: unknown) => {
+  /** Pedido ao Master. Devolve null (cancelado), 'PENDENTE' (aguarda aprovação) ou o status já aplicado. */
+  const pedirAoMaster = async (tipo: 'MU_EDITAR' | 'MU_EXCLUIR', alvoId: string, depois?: unknown): Promise<string | null> => {
     const motivo = window.prompt(tipo === 'MU_EDITAR' ? 'Motivo da correção (o Master vai ler antes de aprovar):' : 'Motivo da exclusão (o Master vai ler antes de aprovar):', '');
-    if (motivo === null) return false;
-    if (motivo.trim().length < 5) { window.alert('Motivo muito curto (mín. 5 letras). Nada foi enviado.'); return false; }
-    await api.post('/operations/solicitacoes', { tipo, alvoId, motivo: motivo.trim(), depois });
-    return true;
+    if (motivo === null) return null;
+    if (motivo.trim().length < 5) { window.alert('Motivo muito curto (mín. 5 letras). Nada foi enviado.'); return null; }
+    const r = await api.post<{ status: string }>('/operations/solicitacoes', { tipo, alvoId, motivo: motivo.trim(), depois });
+    return r?.status ?? 'PENDENTE';
   };
 
   const cancelar = () => { setEditando(null); setForm(vazio(tipo, galpaoPadrao)); setErro(null); };
@@ -205,10 +214,12 @@ export const MonteUmidade: React.FC<Props> = ({ tipo, usuario, perfil, galpaoPad
     setSalvando(true); setErro(null);
     try {
       if (editando && !master) {
-        if (!(await pedirAoMaster('MU_EDITAR', editando, corpo))) return;
-        setAviso('Correção enviada para o Master aprovar. Ela só vale depois da aprovação.');
+        const st = await pedirAoMaster('MU_EDITAR', editando, corpo);
+        if (!st) return;
+        setAviso(st === 'PENDENTE' ? 'Correção enviada para o Master aprovar. Ela só vale depois da aprovação.' : 'Execução atualizada.');
         window.setTimeout(() => setAviso(null), 6000);
         cancelar();
+        if (st !== 'PENDENTE') await carregar();
         return;
       }
       if (editando) await api.put(`${API}/${editando}`, corpo);
@@ -228,6 +239,7 @@ export const MonteUmidade: React.FC<Props> = ({ tipo, usuario, perfil, galpaoPad
   };
 
   const editar = (e: ExecucaoMU) => {
+    setCentroId(null);
     setEditando(e.id); setForm(paraFormulario(e)); setErro(null);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -236,9 +248,14 @@ export const MonteUmidade: React.FC<Props> = ({ tipo, usuario, perfil, galpaoPad
     if (!master) {
       if (!window.confirm(`Pedir ao Master a exclusão da execução de ${diaBR(e.inicio)} ${horaBR(e.inicio)}? Ela só é apagada se o Master aprovar.`)) return;
       try {
-        if (await pedirAoMaster('MU_EXCLUIR', e.id)) {
+        const st = await pedirAoMaster('MU_EXCLUIR', e.id);
+        if (st === 'PENDENTE') {
           setAviso('Pedido de exclusão enviado para o Master aprovar.');
           window.setTimeout(() => setAviso(null), 6000);
+          if (centroId === e.id) window.alert('Pedido de exclusão enviado para o Master aprovar. A execução só some depois da aprovação.');
+        } else if (st) {
+          if (centroId === e.id) setCentroId(null);
+          await carregar();
         }
       } catch (err) {
         setErro(err instanceof Error ? err.message : 'Não foi possível enviar o pedido.');
@@ -249,6 +266,7 @@ export const MonteUmidade: React.FC<Props> = ({ tipo, usuario, perfil, galpaoPad
     try {
       await api.del(`${API}/${e.id}`);
       if (editando === e.id) cancelar();
+      if (centroId === e.id) setCentroId(null);
       await carregar();
     } catch (err) {
       setErroLista(err instanceof Error ? err.message : 'Não foi possível excluir.');
@@ -296,7 +314,7 @@ export const MonteUmidade: React.FC<Props> = ({ tipo, usuario, perfil, galpaoPad
             <div className="grid grid-cols-2 gap-1 md:w-1/2">
               {(['MONTE', 'UMIDADE'] as TipoMonteUmidade[]).map(x => (
                 <button key={x} type="button" onClick={() => set('tipo', x)}
-                  className={`rounded-lg border px-2 py-2 text-xs font-bold ${form.tipo === x
+                  className={`${HOVER_BOTAO} rounded-lg border px-2 py-2 text-xs font-bold ${form.tipo === x
                     ? 'border-cyan-400 bg-cyan-500/20 text-cyan-200' : 'border-slate-700 bg-slate-950 text-slate-400'}`}>
                   {TITULO[x]}
                 </button>
@@ -312,7 +330,7 @@ export const MonteUmidade: React.FC<Props> = ({ tipo, usuario, perfil, galpaoPad
               1. Equipe ({form.equipe.filter(p => p.nome.trim()).length})
             </h4>
             <button type="button" onClick={() => set('equipe', [...form.equipe, pessoaVazia()])}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold hover:bg-emerald-500">
+              className={`${HOVER_BOTAO} inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-black hover:bg-emerald-500`}>
               <UserPlus className="h-4 w-4" /> Adicionar colaborador
             </button>
           </div>
@@ -366,10 +384,17 @@ export const MonteUmidade: React.FC<Props> = ({ tipo, usuario, perfil, galpaoPad
             </div>
             <div>
               <label className={rotulo}>Galpão</label>
-              <select value={form.galpao} onChange={e => set('galpao', e.target.value)} className={campo}>
-                <option value="">—</option>
-                {GALPOES.map(g => <option key={g} value={g}>{g}</option>)}
-              </select>
+              <div className="grid grid-cols-4 gap-1">
+                {GALPOES.map(g => (
+                  <button key={g} type="button" title={form.galpao === g ? 'Clique de novo para tirar o galpão' : `Galpão ${g}`}
+                    onClick={() => set('galpao', form.galpao === g ? '' : g)}
+                    className={`${HOVER_BOTAO} rounded-lg border px-1 py-2 text-xs font-black ${form.galpao === g
+                      ? 'border-cyan-400 bg-cyan-500/20 text-cyan-200'
+                      : 'border-slate-700 bg-slate-950 text-slate-400 hover:border-cyan-400/60 hover:bg-slate-900 hover:text-white'}`}>
+                    {g}
+                  </button>
+                ))}
+              </div>
             </div>
             <div className="col-span-2">
               <label className={rotulo}>Observação</label>
@@ -386,7 +411,7 @@ export const MonteUmidade: React.FC<Props> = ({ tipo, usuario, perfil, galpaoPad
               3. Processos desta execução ({preenchidos.length} processo(s) · {qtdCacambas(preenchidos)} caçamba(s) · {kg(pesoForm)} kg)
             </h4>
             <button type="button" onClick={() => set('processos', [...form.processos, processoVazio()])}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold hover:bg-emerald-500">
+              className={`${HOVER_BOTAO} inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-black hover:bg-emerald-500`}>
               <PackagePlus className="h-4 w-4" /> Adicionar processo
             </button>
           </div>
@@ -425,6 +450,16 @@ export const MonteUmidade: React.FC<Props> = ({ tipo, usuario, perfil, galpaoPad
                   <div className="col-span-2 xl:col-span-1">
                     <label className={rotulo}>Material</label>
                     <input list={LISTA_MATERIAIS} value={p.material} onChange={e => setProcesso(i, { material: e.target.value })} placeholder="Busque ou digite" className={campo} />
+                    <div className="mt-1 flex flex-wrap gap-1">
+                      {MATERIAIS_DESTAQUE.map(m => (
+                        <button key={m} type="button" onClick={() => setProcesso(i, { material: m })}
+                          className={`${HOVER_BOTAO} rounded-md border px-1.5 py-0.5 text-[10px] font-bold ${normalizarMaterial(p.material) === m
+                            ? 'border-cyan-400 bg-cyan-500/20 text-cyan-200'
+                            : 'border-slate-700 bg-slate-950 text-slate-400 hover:border-cyan-400/60 hover:text-white'}`}>
+                          {m}
+                        </button>
+                      ))}
+                    </div>
                   </div>
                   <div>
                     <label className={rotulo}>Peso (kg)</label>
@@ -439,10 +474,10 @@ export const MonteUmidade: React.FC<Props> = ({ tipo, usuario, perfil, galpaoPad
                     <div className="grid grid-cols-3 gap-1 md:w-1/2">
                       {CONDICOES.map(c => (
                         <button key={c.id} type="button" onClick={() => setProcesso(i, { condicao: c.id })}
-                          className={`rounded-lg border px-2 py-1.5 text-xs font-bold ${p.condicao === c.id
+                          className={`${HOVER_BOTAO} rounded-lg border px-2 py-1.5 text-xs font-bold ${p.condicao === c.id
                             ? (c.id === 'SECO' ? 'border-emerald-400 bg-emerald-500/15 text-emerald-200'
                               : c.id === 'UMIDO' ? 'border-sky-400 bg-sky-500/15 text-sky-200' : 'border-cyan-400 bg-cyan-500/20 text-cyan-200')
-                            : 'border-slate-700 bg-slate-950 text-slate-400'}`}>
+                            : 'border-slate-700 bg-slate-950 text-slate-400 hover:border-cyan-400/60 hover:bg-slate-900 hover:text-white'}`}>
                           {c.rotulo}
                         </button>
                       ))}
@@ -462,7 +497,7 @@ export const MonteUmidade: React.FC<Props> = ({ tipo, usuario, perfil, galpaoPad
 
         <div className="flex justify-end">
           <button type="submit" disabled={salvando}
-            className="inline-flex items-center gap-2 rounded-xl bg-cyan-500 px-4 py-2 text-xs font-black text-slate-950 hover:bg-cyan-400 disabled:opacity-60">
+            className={`${HOVER_BOTAO} inline-flex items-center gap-2 rounded-xl bg-cyan-500 px-5 py-2.5 text-sm font-black text-slate-950 hover:bg-cyan-400 disabled:opacity-60`}>
             {salvando ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
             {editando ? (master ? 'Salvar alterações' : 'Enviar correção para o Master') : 'Lançar execução'}
           </button>
@@ -479,7 +514,7 @@ export const MonteUmidade: React.FC<Props> = ({ tipo, usuario, perfil, galpaoPad
           gráficos e Excel ficam no BI Executivo → {titulo}.
         </p>
         <div className="flex gap-2">
-          <button type="button" onClick={carregar} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 px-3 py-2 text-[11px] font-bold text-slate-300 hover:bg-slate-800">
+          <button type="button" onClick={carregar} className={`${HOVER_BOTAO} inline-flex items-center gap-1.5 rounded-lg border border-slate-700 px-3 py-2 text-[11px] font-bold text-slate-300 hover:bg-slate-800`}>
             <RefreshCw className={`h-3.5 w-3.5 ${carregando ? 'animate-spin' : ''}`} /> Atualizar
           </button>
         </div>
@@ -508,7 +543,12 @@ export const MonteUmidade: React.FC<Props> = ({ tipo, usuario, perfil, galpaoPad
                         {aberta ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
                       </button>
                     </td>
-                    <td className={`${td} font-semibold text-white`}>{diaBR(e.inicio)}</td>
+                    <td className={`${td} font-semibold text-white`}>
+                      <button type="button" onClick={() => setCentroId(e.id)} title="Abrir o Centro de Operação desta execução"
+                        className="font-black text-cyan-300 underline-offset-2 hover:text-cyan-100 hover:underline">
+                        {diaBR(e.inicio)}
+                      </button>
+                    </td>
                     <td className={td}>{horaBR(e.inicio)}</td>
                     <td className={`${td} whitespace-nowrap`}>{e.fim ? `${diaLocal(e.fim) !== diaLocal(e.inicio) ? `${diaBR(e.fim)} ` : ''}${horaBR(e.fim)}` : <span className="text-amber-300">em aberto</span>}</td>
                     <td className={td}>{e.operadores.join(' / ') || '—'}</td>
@@ -520,18 +560,26 @@ export const MonteUmidade: React.FC<Props> = ({ tipo, usuario, perfil, galpaoPad
                     <td className={td}>{hh === null ? '—' : num(hh, 2)}</td>
                     <td className={td}>{prod === null ? '—' : kg(prod)}</td>
                     <td className={td}>
-                      <div className="flex justify-end gap-1">
-                        <button type="button" title="Fotos e vídeos de evidência" onClick={() => alternar(e.id)} className="rounded-md border border-slate-700 p-1 text-slate-300 hover:border-sky-400 hover:text-sky-200">
-                          <Video className="h-3.5 w-3.5" />
+                      <div className="flex justify-end gap-1.5">
+                        <button type="button" title="Abrir o Centro de Operação (Tirar Foto, Corrigir, Excluir, lápis e lixeira por colaborador e processo)"
+                          onClick={() => setCentroId(e.id)}
+                          className={`${HOVER_BOTAO} inline-flex items-center gap-1 rounded-lg bg-cyan-600 px-2.5 py-1.5 text-[11px] font-black text-white hover:bg-cyan-500`}>
+                          <SquareArrowOutUpRight className="h-3.5 w-3.5" /> Abrir
+                        </button>
+                        <button type="button" title="Fotos e vídeos de evidência" onClick={() => alternar(e.id)}
+                          className={`${HOVER_BOTAO} rounded-lg bg-sky-900 p-2 text-sky-100 hover:bg-sky-800`}>
+                          <Video className="h-4 w-4" />
                         </button>
                         {podeEditar(e) && (
-                          <button type="button" title="Editar" onClick={() => editar(e)} className="rounded-md border border-slate-700 p-1 text-slate-300 hover:border-cyan-400 hover:text-cyan-200">
-                            <Pencil className="h-3.5 w-3.5" />
+                          <button type="button" title={master ? 'Corrigir execução' : 'Corrigir execução (vai para o Master aprovar)'} onClick={() => editar(e)}
+                            className={`${HOVER_BOTAO} rounded-lg bg-slate-800 p-2 text-slate-300 hover:bg-slate-700 hover:text-white`}>
+                            <Pencil className="h-4 w-4" />
                           </button>
                         )}
                         {(
-                          <button type="button" title={master ? 'Excluir' : 'Pedir exclusão ao Master'} onClick={() => excluir(e)} className="rounded-md border border-slate-700 p-1 text-slate-300 hover:border-rose-400 hover:text-rose-300">
-                            <Trash2 className="h-3.5 w-3.5" />
+                          <button type="button" title={master ? 'Excluir execução' : 'Pedir exclusão ao Master'} onClick={() => excluir(e)}
+                            className={`${HOVER_BOTAO} rounded-lg bg-rose-950/60 p-2 text-rose-300 hover:bg-rose-900 hover:text-white`}>
+                            <Trash2 className="h-4 w-4" />
                           </button>
                         )}
                       </div>
@@ -569,6 +617,20 @@ export const MonteUmidade: React.FC<Props> = ({ tipo, usuario, perfil, galpaoPad
           </tbody>
         </table>
       </div>
+
+      {centro && (
+        <CentroExecucaoMU
+          execucao={centro}
+          master={master}
+          listaClientes={LISTA_CLIENTES}
+          listaMateriais={LISTA_MATERIAIS}
+          listaRuas={LISTA_RUAS}
+          onFechar={() => setCentroId(null)}
+          onCorrigirTudo={editar}
+          onExcluir={excluir}
+          recarregar={carregar}
+        />
+      )}
     </section>
   );
 };
