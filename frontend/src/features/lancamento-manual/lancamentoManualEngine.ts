@@ -56,6 +56,8 @@ export interface RascunhoManual {
   fotos?: FotoManual[];
   /** Vídeos gravados no rascunho (já enviados sem processo) — ligados a ele no lançamento. */
   videos?: FotoManual[];
+  /** Start em lote (dez/2026): hora "HH:MM:SS" do start; o 1º colaborador entra nessa hora. */
+  startEm?: string;
   atualizadoEm: string;
 }
 
@@ -487,7 +489,7 @@ export function rascunhoTemConteudo(r: RascunhoManual | undefined | null): boole
   if (!r) return false;
   return Boolean(
     r.numeroProcesso.trim() || r.cacamba.trim() || r.pesoKg.trim() || r.condicao || r.cliente.trim() ||
-    r.material.trim() || r.rua || r.colaboradores.length > 0 || (r.fotos ?? []).length > 0 || (r.videos ?? []).length > 0
+    r.material.trim() || r.rua || r.colaboradores.length > 0 || !!r.startEm || (r.fotos ?? []).length > 0 || (r.videos ?? []).length > 0
   );
 }
 

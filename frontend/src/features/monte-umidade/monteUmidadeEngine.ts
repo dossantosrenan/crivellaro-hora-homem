@@ -28,6 +28,27 @@ export interface ProcessoMU {
   condicao: Condicao;
 }
 
+export interface ParadaMU { motivo: string; inicio: string; fim: string | null; }
+
+/** Os 3 motivos da Parada em lote — os mesmos da rua. */
+export const MOTIVOS_PARADA_LOTE = [
+  { motivo: 'Almoço', rotulo: 'Parada para almoço' },
+  { motivo: 'Fim de expediente', rotulo: 'Fim de expediente' },
+  { motivo: 'Parada Técnica', rotulo: 'Parada técnica' },
+] as const;
+
+/** Parada aberta agora (equipe parada), se houver. */
+export const paradaAberta = (e: Pick<ExecucaoMU, 'paradas'>) => (e.paradas ?? []).find(p => !p.fim) ?? null;
+
+/** Minutos parados (paradas fechadas e a aberta até `ate`). */
+export function minutosParados(e: Pick<ExecucaoMU, 'paradas'>, ate: number = Date.now()): number {
+  return (e.paradas ?? []).reduce((t, p) => {
+    const ini = new Date(p.inicio).getTime();
+    const fim = p.fim ? new Date(p.fim).getTime() : ate;
+    return Number.isFinite(ini) && fim > ini ? t + (fim - ini) / 60_000 : t;
+  }, 0);
+}
+
 export interface ExecucaoMU {
   id: string;
   tipo: TipoMonteUmidade;
@@ -37,6 +58,8 @@ export interface ExecucaoMU {
   operadores: string[];
   galpao: string | null;
   observacao: string | null;
+  /** Paradas da equipe (Parada em lote / Pausar Operação). fim null = parada agora. */
+  paradas?: ParadaMU[];
   criadoPor: string;
   atualizadoPor: string | null;
   createdAt: string;
@@ -44,10 +67,11 @@ export interface ExecucaoMU {
   processos: ProcessoMU[];
 }
 
-/** Minutos líquidos (fim − início − almoço). null enquanto não tem fim. */
-export function minutosLiquidos(e: Pick<ExecucaoMU, 'inicio' | 'fim' | 'almocoMin'>): number | null {
+/** Minutos líquidos (fim − início − almoço − paradas). null enquanto não tem fim. */
+export function minutosLiquidos(e: Pick<ExecucaoMU, 'inicio' | 'fim' | 'almocoMin'> & { paradas?: ParadaMU[] }): number | null {
   if (!e.fim) return null;
-  const min = (new Date(e.fim).getTime() - new Date(e.inicio).getTime()) / 60_000 - (e.almocoMin || 0);
+  const fim = new Date(e.fim).getTime();
+  const min = (fim - new Date(e.inicio).getTime()) / 60_000 - (e.almocoMin || 0) - minutosParados(e, fim);
   return Math.max(0, min);
 }
 

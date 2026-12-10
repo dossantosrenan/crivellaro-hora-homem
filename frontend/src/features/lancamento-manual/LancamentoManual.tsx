@@ -32,12 +32,13 @@ import { RUAS_PRODUCAO } from '../ruas/ruas';
 import {
   ColaboradorManual, FotoManual, mesclarRascunhos, montarLancamento, RascunhoManual, rascunhoTemConteudo, rascunhoVazio,
   SLOTS_MANUAIS, SlotManual, adicionarParadaEquipe, aplicarParaEquipe, MOTIVO_ALMOCO, operacaoPausada, retomarOperacao,
-  tempoExecucaoMin, continuarEmOutroDia, diaBR, diaEntrada,
+  tempoExecucaoMin, continuarEmOutroDia, diaBR, diaEntrada, HORA,
 } from './lancamentoManualEngine';
 import { EVENTO_PROCESSO_LANCADO } from '../../hooks/useProcessSessions';
 import { FichaManualModal } from './FichaManualModal';
 import { FotosManual, guardarImagemManual } from './FotosManual';
 import { MidiasEvidencia } from '../evidencias/MidiasEvidencia';
+import { CartoesStartParada } from '../start-parada/CartoesStartParada';
 
 const API_RASCUNHOS = '/operations/lancamento-manual/rascunhos';
 type RespostaServidor = Record<string, { rascunho?: RascunhoManual; limpoEm?: string; salvoPor?: string }>;
@@ -195,6 +196,49 @@ export const LancamentoManual: React.FC<{ galpaoPadrao?: string }> = ({ galpaoPa
           <CheckCircle2 className="h-4 w-4" /> {aviso}
         </p>
       )}
+
+      <div className="mt-4">
+        <CartoesStartParada
+          plural="posições"
+          itens={SLOTS_MANUAIS.map(slot => {
+            const r = rascunhos[slot];
+            const trabalhando = !!r && r.colaboradores.some(c => HORA.test(c.inicio) && !c.fim.trim());
+            const pausada = !!r && operacaoPausada(r);
+            return {
+              id: String(slot),
+              rotulo: `MANUAL ${slot}`,
+              sub: !r || !rascunhoTemConteudo(r) ? 'Livre' : pausada ? 'Pausada' : r.startEm ? `Start às ${r.startEm.slice(0, 5)}` : `${r.colaboradores.length} colaborador(es)`,
+              podeStart: !rascunhoTemConteudo(r) || (!!r && r.colaboradores.length === 0 && !r.startEm),
+              podeParar: trabalhando && !pausada,
+            };
+          })}
+          onStart={ids => {
+            const hora = new Date().toTimeString().slice(0, 8);
+            const g = galpaoPadrao && (GALPOES as readonly string[]).includes(galpaoPadrao) ? galpaoPadrao : '';
+            for (const id of ids) {
+              const slot = Number(id) as SlotManual;
+              const atual = rascunhos[slot] ?? { ...rascunhoVazio(slot, hojeISO()), galpao: g };
+              salvar(slot, { ...atual, data: atual.data || hojeISO(), startEm: hora });
+            }
+            setAviso(`Start dado em ${ids.length} posição(ões) às ${hora}. O 1º colaborador de cada uma entra nessa hora.`);
+            window.setTimeout(() => setAviso(null), 8000);
+          }}
+          onParar={(ids, motivo) => {
+            const hora = new Date().toTimeString().slice(0, 8);
+            let pessoas = 0;
+            for (const id of ids) {
+              const slot = Number(id) as SlotManual;
+              const atual = rascunhos[slot];
+              if (!atual) continue;
+              const { rascunho, afetados } = adicionarParadaEquipe(atual, { motivo: motivo === 'Almoço' ? MOTIVO_ALMOCO : motivo, inicio: hora, fim: '', data: hojeISO() });
+              pessoas += afetados;
+              salvar(slot, rascunho);
+            }
+            setAviso(`Parada (${motivo}) às ${hora} em ${ids.length} posição(ões), ${pessoas} pessoa(s). Volte com "Retomar Operação" em cada uma.`);
+            window.setTimeout(() => setAviso(null), 8000);
+          }}
+        />
+      </div>
 
       <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
         {SLOTS_MANUAIS.map(slot => {
@@ -357,7 +401,8 @@ const EditorManual: React.FC<{
       ...r.colaboradores,
       copiarDe
         ? { ...copiarDe, id: novoId(), nome: '', paradas: copiarDe.paradas.map(p => ({ ...p, id: novoId() })) }
-        : { id: novoId(), nome: '', funcao: FUNCAO_PADRAO, inicio: '', fim: '', paradas: [], ...(dia ? { dataInicio: dia } : {}) },
+        // Posição com Start em lote: o 1º colaborador entra na hora do start.
+        : { id: novoId(), nome: '', funcao: FUNCAO_PADRAO, inicio: r.colaboradores.length === 0 && r.startEm ? r.startEm : '', fim: '', paradas: [], ...(dia ? { dataInicio: dia } : {}) },
     ]);
   };
 
