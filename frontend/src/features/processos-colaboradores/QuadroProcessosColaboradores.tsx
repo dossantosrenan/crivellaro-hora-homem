@@ -10,7 +10,7 @@
  * que usa exatamente o mesmo filtro (não tem filtro próprio).
  */
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { BarChart3, ChevronDown, ChevronUp, ClipboardList, Hash, RefreshCw, SlidersHorizontal, Users, X } from 'lucide-react';
+import { BarChart3, CalendarDays, ChevronDown, ChevronUp, ClipboardList, Hash, RefreshCw, SlidersHorizontal, Users, X } from 'lucide-react';
 import { api } from '../../api/client';
 import { leituraPeriodica, lerOperacoes } from '../../lib/leituraOperacoes';
 import { GALPOES, funcaoDoNome } from '../funcoes/funcoesOperacionais';
@@ -20,6 +20,7 @@ import { ListaColaboradores } from '../hh-colaborador/RelatorioHHColaboradores';
 import { nomeBase as nomeBaseColaborador } from '../hh-colaborador/hhColaboradorEngine';
 import { FiltrosAvancados, filtrosIniciais, PainelBIAvancado, type Filtros } from '../bi-avancado/PainelBIAvancado';
 import { useColaboradoresCadastrados } from '../colaboradores/ColaboradoresSugestoes';
+import { diaDoProcesso } from '../historico-ruas/historicoRuasEngine';
 import { MAQUINAS } from '../bi-avancado/biAvancadoEngine';
 
 const campo = 'rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-xs text-white outline-none focus:border-emerald-400';
@@ -96,6 +97,23 @@ export const QuadroProcessosColaboradores: React.FC<{ isMaster: boolean }> = ({ 
     };
   }, [dados, cadastro]);
 
+  /** Abas de data: cada dia que tem processo (mais recente primeiro), e sempre hoje. */
+  const dias = useMemo(() => {
+    const cont = new Map<string, number>([[dataISO(0), 0]]);
+    for (const p of dados?.processos ?? []) { const d = diaDoProcesso(p, agora); cont.set(d, (cont.get(d) ?? 0) + 1); }
+    return [...cont].sort((a, b) => b[0].localeCompare(a[0]));
+  }, [dados, agora]);
+  const MAX_ABAS = 10;
+  const diaAtivo = !porID && f.de && f.de === f.ate ? f.de : null;
+  const abas = dias.slice(0, MAX_ABAS);
+  // Dia escolhido no calendário que não está entre as abas: aparece como aba também.
+  if (diaAtivo && !abas.some(([d]) => d === diaAtivo)) abas.push([diaAtivo, dias.find(([d]) => d === diaAtivo)?.[1] ?? 0]);
+  const rotuloDia = (d: string) => {
+    const dt = new Date(`${d}T12:00:00`);
+    const sem = dt.toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', '');
+    return { data: d.split('-').reverse().join('/'), sem: d === dataISO(0) ? 'Hoje' : d === dataISO(1) ? 'Ontem' : sem };
+  };
+
   const extras = (['rua', 'maquina', 'funcao', 'colaborador', 'cacamba', 'cliente', 'material', 'turno', 'faixa'] as const).filter(k => f[k]).length;
 
   /** Do detalhe de um colaborador para o processo: busca pelo ID. */
@@ -119,6 +137,23 @@ export const QuadroProcessosColaboradores: React.FC<{ isMaster: boolean }> = ({ 
         <button type="button" onClick={recarregar} className="rounded-lg border border-slate-700 p-2 text-slate-300 hover:bg-slate-800" title="Atualizar">
           <RefreshCw className="h-4 w-4" />
         </button>
+      </div>
+
+      {/* Um dia por aba: não mistura os processos de hoje com os de outro dia. */}
+      <div className="flex items-center gap-1 overflow-x-auto pb-1" role="tablist" aria-label="Dia">
+        <CalendarDays className="mr-1 h-4 w-4 shrink-0 text-slate-400" />
+        {abas.map(([d, n]) => {
+          const r = rotuloDia(d);
+          const ativo = diaAtivo === d;
+          return (
+            <button key={d} type="button" role="tab" aria-selected={ativo}
+              onClick={() => setF(x => ({ ...x, processo: '', de: d, ate: d }))}
+              className={`shrink-0 rounded-lg border px-3 py-1.5 text-left ${ativo ? 'border-emerald-400 bg-emerald-500/20 text-emerald-50' : 'border-slate-700 text-slate-300 hover:bg-slate-800'}`}>
+              <div className="text-xs font-black">{r.data}</div>
+              <div className="text-[10px] font-bold opacity-80">{r.sem} • {n} processo(s)</div>
+            </button>
+          );
+        })}
       </div>
 
       {/* O filtro (único) */}

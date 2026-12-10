@@ -14,7 +14,7 @@ import { api } from '../../api/client';
 import type { AlocacaoOperador, ProcessoCacamba } from '../../services/sessionAllocationEngine';
 import { GALPOES } from '../funcoes/funcoesOperacionais';
 import { formatarMinutos } from '../finalizar-rua/fechamentoRuaEngine';
-import { historicoParaCSV, montarHistorico } from './historicoRuasEngine';
+import { comecouAntes, historicoParaCSV, montarHistorico } from './historicoRuasEngine';
 import { DetalheProcessoAvancado } from '../detalhe-processo/DetalheProcessoAvancado';
 import { EditorProcesso, type ProcessoAdmin } from '../correcao-processos/CorrecaoProcessosMaster';
 
@@ -339,6 +339,9 @@ export const ListaProcessos: React.FC<{
                           {fechado
                             ? new Date(p.finalizado_em!).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
                             : <span className="rounded-md bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-bold text-amber-300">{rotuloSituacao(p.status)}</span>}
+                          {(() => { const c = comecouAntes(p); return c ? (
+                            <div className="mt-0.5 text-[10px] font-bold text-sky-300" title="Processo que passou de um dia para outro">começou {c.split('-').reverse().slice(0, 2).join('/')}</div>
+                          ) : null; })()}
                         </td>
                         <td className="px-3 py-2 font-black">{p.rua}<span className="ml-1 text-[10px] font-normal text-slate-500">{p.galpao ?? 'G2'}</span></td>
                         <td className="px-3 py-2">
