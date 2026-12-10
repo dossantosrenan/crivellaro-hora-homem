@@ -26,6 +26,9 @@ export const ehPerfilCampo = (perfil: string) => PERFIS_CAMPO.includes(perfil);
 
 export function podeVerAba(perfil: string, aba: PortalTab): boolean {
   if (ehPerfilCampo(perfil)) return aba === 'processo' || aba === 'em_execucao' || aba === 'ruas_finalizadas';
+  // Gestão & Vínculos saiu do menu (pedido do Renan, dez/2026): o app é de produtividade por processo.
+  // Os dados continuam no banco; colaboradores ficam em Cadastros Mestres.
+  if (aba === 'gestao') return false;
   if (aba === 'acessos' || aba === 'finalizar_processos') return perfil === 'Master';
   // Master: as 4 abas por assunto (Rua, Manual, Monte, Umidade — cada uma com Livres, Em execução
   // e Finalizados) no lugar de Iniciar Processo, Em Execução e Ruas Finalizadas (mesmo conteúdo, sem repetir).
