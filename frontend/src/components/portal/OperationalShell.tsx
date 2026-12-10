@@ -20,6 +20,7 @@ import {
   ClipboardEdit,
   Mountain,
   Droplets,
+  Images,
 } from 'lucide-react';
 import { Logo02 } from './Logo02';
 import { useGalpoesAreas } from '../../hooks/useGalpoesAreas';
@@ -36,6 +37,7 @@ export type PortalTab =
   | 'em_execucao'
   | 'patio'
   | 'ruas_finalizadas'
+  | 'fotos_videos'
   | 'maquinas'
   | 'importacao'
   | 'cadastros'
@@ -67,6 +69,7 @@ const MENU_ITEMS: { id: PortalTab; label: string; desc: string; icon: React.FC<{
   { id: 'em_execucao', label: 'Em Execução', desc: 'O que está rodando agora, nos 4 processos', icon: Activity },
   { id: 'patio', label: 'Apontamento Pátio', desc: 'Lançamento e controle em tempo real', icon: ClipboardList },
   { id: 'ruas_finalizadas', label: 'Ruas Finalizadas', desc: 'O que já terminou, nos 4 processos', icon: CheckCircle2 },
+  { id: 'fotos_videos', label: 'Fotos e Vídeos', desc: 'Todas as fotos e vídeos dos processos, por nº e caçamba', icon: Images },
   { id: 'maquinas', label: 'Máquinas e Equipamentos', desc: 'Prensas, empilhadeiristas e tratoristas', icon: Settings2 },
   { id: 'importacao', label: 'Importar Planilha Excel', desc: 'Carga em lote com auditoria prévia', icon: FileSpreadsheet },
   { id: 'cadastros', label: 'Cadastros Mestres', desc: 'Ruas, máquinas, colaboradores e atividades', icon: Database },
@@ -122,8 +125,8 @@ export const OperationalShell: React.FC<OperationalShellProps> = ({
             </button>
           </div>
         </header>
-        {/* Duas abas para o campo: lançar e corrigir o que já foi finalizado (pedido para o Master). */}
-        <nav className="grid grid-cols-3 gap-1 bg-[#06261C] px-2 py-1.5 shadow">
+        {/* Abas do campo: lançar, em execução, finalizadas (correção vira pedido ao Master) e Fotos e Vídeos. */}
+        <nav className="grid grid-cols-4 gap-1 bg-[#06261C] px-2 py-1.5 shadow">
           {abasDoPerfil.map((item) => {
             const Icon = item.icon;
             const ativa = activeTab === item.id;

@@ -18,6 +18,7 @@ import monteUmidadeRoutes from './routes/monteUmidadeRoutes.js';
 import solicitacoesRoutes from './routes/solicitacoesRoutes.js';
 import cadastrosRapidosRoutes from './routes/cadastrosRapidosRoutes.js';
 import ruasStartRoutes from './routes/ruasStartRoutes.js';
+import midiasRoutes from './routes/midiasRoutes.js';
 import { requireAuth } from './middleware/auth.js';
 import { limitarPerfilCampo } from './middleware/perfilOperacional.js';
 import { ensureInitialAdministrator } from './lib/bootstrap.js';
@@ -52,6 +53,8 @@ app.use('/api/operations/monte-umidade', requireAuth, limitarPerfilCampo, monteU
 app.use('/api/operations/cadastros-rapidos', requireAuth, limitarPerfilCampo, cadastrosRapidosRoutes);
 app.use('/api/operations/solicitacoes', requireAuth, limitarPerfilCampo, solicitacoesRoutes);
 app.use('/api/operations/ruas-start', requireAuth, limitarPerfilCampo, ruasStartRoutes);
+// Aba Fotos e Vídeos: arquivo central das mídias de todos os processos (todos os perfis).
+app.use('/api/operations/midias', requireAuth, limitarPerfilCampo, midiasRoutes);
 app.use('/api', requireAuth, limitarPerfilCampo, routes);
 app.use('/api/avancado', requireAuth, limitarPerfilCampo, gestaoAvancadaRoutes);
 

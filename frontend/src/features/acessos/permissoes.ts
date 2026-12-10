@@ -25,6 +25,8 @@ export const DESCRICAO_PERFIL: Record<string, string> = {
 export const ehPerfilCampo = (perfil: string) => PERFIS_CAMPO.includes(perfil);
 
 export function podeVerAba(perfil: string, aba: PortalTab): boolean {
+  // Fotos e Vídeos: todos os perfis (qualquer um pode ver e excluir — decisão do Renan).
+  if (aba === 'fotos_videos') return true;
   if (ehPerfilCampo(perfil)) return aba === 'processo' || aba === 'em_execucao' || aba === 'ruas_finalizadas';
   if (aba === 'acessos' || aba === 'finalizar_processos') return perfil === 'Master';
   // Master: as 4 abas por assunto (Rua, Manual, Monte, Umidade — cada uma com Livres, Em execução

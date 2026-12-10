@@ -192,16 +192,24 @@ async function loadEvidence(ownerKey: string, processId: string | null, rua: str
   try {
     let remotePhotos = await api.get<StoredEvidence[]>(`/operations/evidence?${query}`);
     const remoteIds = new Set(remotePhotos.map(photo => photo.id));
-    const legacyPhotos = localPhotos.filter(photo => !remoteIds.has(photo.id));
+    let legacyPhotos = localPhotos.filter(photo => !remoteIds.has(photo.id));
     let migrationFailed = false;
+    const excluidas = new Set<string>();
 
     for (const photo of legacyPhotos) {
       try {
         await saveRemoteEvidence(photo);
-      } catch {
-        migrationFailed = true;
+      } catch (e) {
+        // Excluída na aba Fotos e Vídeos: apaga a cópia deste navegador em vez de reenviar.
+        if (e instanceof Error && /foi exclu[íi]da/i.test(e.message)) {
+          excluidas.add(photo.id);
+          await deleteLocalEvidence(photo.id).catch(() => undefined);
+        } else {
+          migrationFailed = true;
+        }
       }
     }
+    legacyPhotos = legacyPhotos.filter(photo => !excluidas.has(photo.id));
 
     if (!migrationFailed && legacyPhotos.length > 0) {
       remotePhotos = await api.get<StoredEvidence[]>(`/operations/evidence?${query}`);

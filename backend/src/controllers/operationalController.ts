@@ -528,12 +528,26 @@ export async function listOperationalEvidence(req: Request, res: Response) {
   }));
 }
 
+/**
+ * Foto/vídeo já excluído (na aba Fotos e Vídeos ou no processo) não volta: o celular que ainda
+ * guarda uma cópia antiga no navegador tentaria reenviar. 410 = "foi excluída, apague a cópia".
+ */
+export const MSG_MIDIA_EXCLUIDA = 'Esta foto/vídeo foi excluída e não volta mais.';
+async function midiaJaExcluida(id: string) {
+  const log = await prisma.auditLog.findFirst({ where: { entidade: 'EvidenciaOperacional', entidadeId: id, acao: 'DELETE' }, select: { id: true } });
+  return !!log;
+}
+
 /** Recebe o vídeo cru (corpo binário) e os dados pela query string. */
 export async function saveOperationalVideo(req: Request, res: Response) {
   const input = videoQuerySchema.parse(req.query);
   const tipo = String(req.headers['content-type'] ?? '').split(';')[0].trim().toLowerCase();
   if (!TIPOS_VIDEO.includes(tipo)) {
     res.status(400).json({ error: 'Formato de vídeo não aceito. Use MP4, MOV ou WebM.' });
+    return;
+  }
+  if (await midiaJaExcluida(input.id)) {
+    res.status(410).json({ error: MSG_MIDIA_EXCLUIDA, excluida: true });
     return;
   }
   const corpo = req.body;
@@ -589,6 +603,10 @@ export async function getOperationalEvidenceFile(req: Request, res: Response) {
 
 export async function saveOperationalEvidence(req: Request, res: Response) {
   const input = evidenceSchema.parse(req.body);
+  if (await midiaJaExcluida(input.id)) {
+    res.status(410).json({ error: MSG_MIDIA_EXCLUIDA, excluida: true });
+    return;
+  }
   const match = input.dataUrl.match(/^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/]+={0,2})$/);
   if (!match) {
     res.status(400).json({ error: 'A imagem deve ser JPEG, PNG ou WebP em formato válido.' });
