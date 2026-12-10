@@ -63,6 +63,19 @@ const execucaoSchema = z.object({
 
 type Execucao = z.infer<typeof execucaoSchema>;
 
+/**
+ * Monte só finaliza com evidência (pedido do Renan, dez/2026): pelo menos 1 foto ou 1 vídeo
+ * da execução (evidências gravadas com rua = "MU-<id>"). Para valer também na Umidade,
+ * basta incluir 'UMIDADE' aqui.
+ */
+const EXIGE_EVIDENCIA_PARA_FINALIZAR: readonly string[] = ['MONTE'];
+export const MSG_SEM_EVIDENCIA = 'Para finalizar o Monte, tire pelo menos 1 foto ou grave 1 vídeo da execução.';
+async function semEvidencia(tipo: string, execucaoId: string | null): Promise<boolean> {
+  if (!EXIGE_EVIDENCIA_PARA_FINALIZAR.includes(tipo)) return false;
+  if (!execucaoId) return true;
+  return (await prisma.evidenciaOperacional.count({ where: { rua: `MU-${execucaoId}` } })) === 0;
+}
+
 function validarHorarios(e: Execucao): string | null {
   const ini = new Date(e.inicio).getTime();
   const agora = Date.now() + 5 * 60_000;
@@ -170,6 +183,10 @@ router.post('/execucoes', seguro(async (req, res) => {
   const e = execucaoSchema.parse(req.body);
   const erro = validarHorarios(e);
   if (erro) { res.status(400).json({ error: erro }); return; }
+  // Lançada já com hora de fim = já finalizada, sem foto ainda: no Monte não pode.
+  if (e.fim && await semEvidencia(e.tipo, null)) {
+    res.status(400).json({ error: `${MSG_SEM_EVIDENCIA} Lance sem hora de fim, abra o Centro de Operação, tire a foto/vídeo e finalize lá.` }); return;
+  }
   const autor = req.authUser?.usuario ?? 'SISTEMA';
   const criada = await prisma.execucaoMonteUmidade.create({
     data: {
@@ -194,6 +211,8 @@ export async function editarExecucao(req: Request, res: Response) {
   const e = execucaoSchema.parse(req.body);
   const erro = validarHorarios(e);
   if (erro) { res.status(400).json({ error: erro }); return; }
+  // Execução em aberto que está sendo finalizada pela correção: mesma regra da evidência.
+  if (!atual.fim && e.fim && await semEvidencia(e.tipo, id)) { res.status(400).json({ error: MSG_SEM_EVIDENCIA }); return; }
   const [, salva] = await prisma.$transaction([
     prisma.monteUmidade.deleteMany({ where: { execucaoId: id } }),
     prisma.execucaoMonteUmidade.update({
@@ -250,6 +269,7 @@ router.post('/execucoes/:id/operacao', seguro(async (req, res) => {
     if (atual.fim) { res.status(409).json({ error: 'Esta execução já foi finalizada.' }); return; }
     const qtd = await prisma.monteUmidade.count({ where: { execucaoId: id } });
     if (!qtd) { res.status(400).json({ error: 'Adicione pelo menos um processo (caçamba) antes de finalizar.' }); return; }
+    if (await semEvidencia(atual.tipo, id)) { res.status(400).json({ error: MSG_SEM_EVIDENCIA }); return; }
     data.fim = new Date();
     if (paradas.some(p => !p.fim)) novasParadas = fecharParadas(paradas, data.fim);
     if ((atual.almocoMin ?? 0) * 60_000 >= data.fim.getTime() - atual.inicio.getTime()) {

@@ -243,6 +243,11 @@ export const MonteUmidade: React.FC<Props> = ({ tipo, usuario, perfil, galpaoPad
     ev.preventDefault();
     const { corpo, erro: erroForm } = montarCorpo(form);
     if (!corpo) { setErro(erroForm ?? 'Confira os dados.'); return; }
+    // Monte só finaliza com foto ou vídeo: lança em aberto e finaliza no Centro de Operação (o servidor confere também).
+    if (!editando && corpo.tipo === 'MONTE' && corpo.fim) {
+      setErro('Para finalizar o Monte é preciso pelo menos 1 foto ou 1 vídeo. Deixe a hora de fim vazia, lance, abra o Centro de Operação, tire a foto ou grave o vídeo e clique em "Finalizar Monte".');
+      return;
+    }
     setSalvando(true); setErro(null);
     try {
       if (editando && !master) {
