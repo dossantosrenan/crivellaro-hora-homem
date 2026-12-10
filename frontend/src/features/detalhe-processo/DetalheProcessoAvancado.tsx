@@ -80,6 +80,9 @@ export const DetalheProcessoAvancado: React.FC<Props> = ({ processo, alocacoes, 
         <Info rotulo="Kg por HH" valor={kgPorHH ? num(kgPorHH) : '—'} />
       </div>
 
+      {/* Resumo da equipe: quantos, quem, horas, paradas e produção de cada um neste processo. */}
+      <TabelaColaboradoresProcesso pessoas={d.pessoas} producaoKg={producaoKg} totalMs={d.totalTrabalhadoMs} agora={fimProc ?? agora} />
+
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         <Grande rotulo="Trabalhando agora" valor={String(d.trabalhando)} cor="text-emerald-300" icone={PlayCircle} />
         <Grande rotulo="Parados agora" valor={String(d.parados)} cor="text-amber-300" icone={PauseCircle} />
@@ -185,3 +188,82 @@ const Mini: React.FC<{ rotulo: string; valor: string; forte?: boolean }> = ({ ro
     <div className={`font-mono tabular-nums ${forte ? 'text-sm font-black text-emerald-300' : 'font-bold'}`}>{valor}</div>
   </div>
 );
+
+/** Tabela "Colaboradores neste processo": uma linha por pessoa, com totais. */
+const TabelaColaboradoresProcesso: React.FC<{ pessoas: PessoaDetalhe[]; producaoKg?: Record<string, number>; totalMs: number; agora: number }> = ({
+  pessoas, producaoKg, totalMs, agora,
+}) => {
+  const motivos = (p: PessoaDetalhe) => [...new Set(p.trechos.filter(t => t.tipo === 'PARADA').map(t => t.motivo || 'sem motivo'))];
+  const totParado = pessoas.reduce((t, p) => t + p.paradoMs, 0);
+  const totParadas = pessoas.reduce((t, p) => t + p.paradas, 0);
+  const totKg = pessoas.reduce((t, p) => t + (producaoKg?.[p.chave] ?? 0), 0);
+  return (
+    <div className="overflow-x-auto rounded-xl border border-sky-500/30 bg-slate-900/70">
+      <h4 className="flex items-center gap-2 px-3 pt-3 text-sm font-black uppercase text-sky-300">
+        <Users className="h-4 w-4" /> Colaboradores neste processo: {pessoas.length}
+        <span className="text-[11px] font-bold normal-case text-slate-400">
+          {totParadas ? `• ${totParadas} parada(s)` : '• sem paradas'}
+        </span>
+      </h4>
+      {pessoas.length === 0 ? <p className="p-3 text-sm text-slate-400">Nenhum colaborador apontado.</p> : (
+        <table className="mt-2 w-full min-w-[900px] text-xs">
+          <thead className="bg-slate-950/70 text-[10px] uppercase tracking-wide text-slate-400">
+            <tr>
+              <th className="px-3 py-2 text-left">Colaborador</th>
+              <th className="px-3 py-2 text-left">Função</th>
+              <th className="px-3 py-2 text-right">Entrou</th>
+              <th className="px-3 py-2 text-right">Saiu</th>
+              <th className="px-3 py-2 text-right">Horas trabalhadas</th>
+              <th className="px-3 py-2 text-right">% das horas</th>
+              <th className="px-3 py-2 text-left">Paradas</th>
+              <th className="px-3 py-2 text-right">Almoço</th>
+              {producaoKg && <th className="px-3 py-2 text-right">Produção (kg)</th>}
+              {producaoKg && <th className="px-3 py-2 text-right">Kg/HH</th>}
+              <th className="px-3 py-2 text-left">Situação</th>
+            </tr>
+          </thead>
+          <tbody>
+            {pessoas.map(p => {
+              const kg = producaoKg?.[p.chave];
+              const h = p.trabalhadoMs / 3_600_000;
+              const m = motivos(p);
+              return (
+                <tr key={p.chave} className="border-t border-slate-800/70">
+                  <td className="px-3 py-2 font-bold">{p.nome}</td>
+                  <td className="px-3 py-2 text-slate-300">{p.funcao}</td>
+                  <td className="px-3 py-2 text-right font-mono">{dataHora(p.primeiraEntradaMs)}</td>
+                  <td className="px-3 py-2 text-right font-mono">{p.ultimaSaidaMs ? dataHora(p.ultimaSaidaMs) : <span className="text-emerald-300">trabalhando</span>}</td>
+                  <td className="px-3 py-2 text-right font-mono font-bold text-emerald-300">{hms(p.trabalhadoMs)}</td>
+                  <td className="px-3 py-2 text-right">{totalMs > 0 ? `${Math.round((p.trabalhadoMs / totalMs) * 100)}%` : '—'}</td>
+                  <td className="px-3 py-2">
+                    {p.paradas
+                      ? <span className="text-amber-200">{p.paradas}x • {hms(p.paradoMs)} <span className="text-slate-400">({m.join(', ')})</span></span>
+                      : <span className="text-slate-500">sem paradas</span>}
+                  </td>
+                  <td className="px-3 py-2 text-right">{p.almocoMin ? `${p.almocoMin} min` : '—'}</td>
+                  {producaoKg && <td className="px-3 py-2 text-right font-mono">{kg !== undefined ? num(kg) : '—'}</td>}
+                  {producaoKg && <td className="px-3 py-2 text-right font-mono">{kg !== undefined && h > 0 ? num(kg / h) : '—'}</td>}
+                  <td className="px-3 py-2">
+                    {p.situacao === 'TRABALHANDO' ? <span className="text-emerald-300">Trabalhando</span>
+                      : p.situacao === 'PARADO' ? <span className="text-amber-300">Parado há {hms(agora - p.desdeMs)}</span>
+                      : <span className="text-slate-400">Encerrado</span>}
+                  </td>
+                </tr>
+              );
+            })}
+            <tr className="border-t border-sky-500/40 bg-slate-950/60 font-black">
+              <td className="px-3 py-2" colSpan={4}>Total ({pessoas.length} colaborador{pessoas.length === 1 ? '' : 'es'})</td>
+              <td className="px-3 py-2 text-right font-mono text-emerald-300">{hms(totalMs)}</td>
+              <td className="px-3 py-2 text-right">100%</td>
+              <td className="px-3 py-2 text-amber-200">{totParadas ? `${totParadas}x • ${hms(totParado)}` : '—'}</td>
+              <td />
+              {producaoKg && <td className="px-3 py-2 text-right font-mono">{num(totKg)}</td>}
+              {producaoKg && <td className="px-3 py-2 text-right font-mono">{totalMs > 0 ? num(totKg / (totalMs / 3_600_000)) : '—'}</td>}
+              <td />
+            </tr>
+          </tbody>
+        </table>
+      )}
+    </div>
+  );
+};

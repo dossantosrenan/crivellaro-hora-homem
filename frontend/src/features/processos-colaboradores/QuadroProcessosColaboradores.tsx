@@ -232,7 +232,7 @@ export const QuadroProcessosColaboradores: React.FC<{ isMaster: boolean }> = ({ 
         <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3">
           {/* Sem datas (ou buscando pelo ID), usa os últimos 30 dias. */}
           <ListaColaboradores dados={dadosFiltrados} de={de || dataISO(29)} ate={ate || dataISO(0)} galpao={f.galpao}
-            busca={f.colaborador} agora={agora} onVerProcesso={verProcesso} />
+            busca={f.colaborador} agora={agora} onVerProcesso={verProcesso} mostrarGrafico />
         </div>
       )}
 

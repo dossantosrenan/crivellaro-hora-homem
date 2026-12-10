@@ -168,7 +168,7 @@ export const ListaProcessos: React.FC<{
   recarregar: () => Promise<void> | void;
   isMaster: boolean;
   filtros: FiltrosProcessos;
-  /** Sem os cartões de resumo (o resumo fica no filtro avançado do BI). */
+  /** Detalhe do processo com as entradas/saídas por dia recolhidas (abre num botão). */
   compacto?: boolean;
 }> = ({ dados, recarregar: carregar, isMaster, filtros: { galpao, de, ate, busca, situacao }, compacto = false }) => {
   const [aberto, setAberto] = useState<string | null>(null);
@@ -239,8 +239,6 @@ export const ListaProcessos: React.FC<{
               <Download className="h-4 w-4" /> Exportar processos para Excel
             </button>
           </div>
-          {!compacto && (
-            <>
           <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
             <Kpi icone={CheckCircle2} rotulo="Ruas finalizadas" valor={String(historico.resumo.ruas)} />
             <Kpi icone={Scale} rotulo="Total kg" valor={historico.resumo.totalKg.toLocaleString('pt-BR')} />
@@ -255,8 +253,6 @@ export const ListaProcessos: React.FC<{
             </p>
           )}
 
-            </>
-          )}
 
           {isMaster && (
             <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-800 bg-slate-900/60 px-3 py-2 text-xs">
