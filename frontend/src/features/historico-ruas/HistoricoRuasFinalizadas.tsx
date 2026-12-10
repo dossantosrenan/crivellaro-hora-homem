@@ -17,6 +17,8 @@ import { formatarMinutos } from '../finalizar-rua/fechamentoRuaEngine';
 import { comecouAntes, historicoParaCSV, montarHistorico } from './historicoRuasEngine';
 import { DetalheProcessoAvancado } from '../detalhe-processo/DetalheProcessoAvancado';
 import { EditorProcesso, type ProcessoAdmin } from '../correcao-processos/CorrecaoProcessosMaster';
+import { EditarProcessoMaster } from '../editar-processo/EditarProcessoMaster';
+import { normalizarRua } from '../ruas/ruas';
 
 export interface Snapshot { processos: ProcessoCacamba[]; alocacoes: AlocacaoOperador[] }
 
@@ -213,6 +215,25 @@ export const ListaProcessos: React.FC<{
     setExcluindo(false);
   };
   const abrir = (id: string) => { setAberto(a => (a === id ? null : id)); setCorrigindo(null); };
+  /** Ruas com processo aberto (não dá para mover um processo para uma delas). */
+  const ruasOcupadas = useMemo(
+    () => (dados?.processos ?? []).filter(p => p.status !== 'FINALIZADO').map(p => ({ id: p.id, rua: normalizarRua(p.rua) })),
+    [dados]
+  );
+  /**
+   * Quem não é Master (inclusive Operador/Líder) corrige aqui também, mas vira PEDIDO:
+   * só vale depois que o Master aprova (antes x depois). Regra do Renan, dez/2026.
+   */
+  const pedirCorrecao = async (processoId: string, depois: unknown, motivo?: string) => {
+    setErro(null);
+    setAviso(null);
+    try {
+      await api.post('/operations/solicitacoes', { tipo: 'PROCESSO_CORRIGIR', alvoId: processoId, motivo, depois });
+      setAviso('Correção enviada para o Master aprovar. Ela só vale (e aparece aqui) depois da aprovação.');
+    } catch (e) {
+      setErro(`Não foi possível enviar a correção: ${e instanceof Error ? e.message : 'falha'}`);
+    }
+  };
   const colunas = isMaster ? 12 : 11;
 
   const exportar = () => {
@@ -371,6 +392,21 @@ export const ListaProcessos: React.FC<{
                               alocacoes={(dados?.alocacoes ?? []).filter(a => a.processo_id === p.id)}
                               entradasRecolhidas={compacto}
                             />
+                            {!isMaster && (
+                              <div className="flex flex-wrap items-center gap-3 rounded-xl border border-violet-500/30 bg-slate-950/70 p-3">
+                                <EditarProcessoMaster
+                                  processo={p}
+                                  alocacoes={(dados?.alocacoes ?? []).filter(a => a.processo_id === p.id)}
+                                  ruasOcupadas={ruasOcupadas.filter(r => r.id !== p.id).map(r => r.rua)}
+                                  pedeAprovacao
+                                  onSalvar={(processo, sessoes, excluir, novas, motivo) =>
+                                    pedirCorrecao(p.id, { processo, sessoes, excluir, novas }, motivo)}
+                                />
+                                <span className="text-[11px] text-slate-400">
+                                  Algo errado (nº do processo, caçamba, peso, pessoas, horários)? Corrija aqui. Vai para o Master aprovar.
+                                </span>
+                              </div>
+                            )}
                             {isMaster && (
                               <div className="rounded-xl border border-rose-500/30 bg-slate-950/70 p-3">
                                 <button type="button" onClick={() => setCorrigindo(c => (c === p.id ? null : p.id))}
