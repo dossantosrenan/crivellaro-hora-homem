@@ -108,6 +108,25 @@ export const OperationalShell: React.FC<OperationalShellProps> = ({
             </button>
           </div>
         </header>
+        {/* Duas abas para o campo: lançar e corrigir o que já foi finalizado (pedido para o Master). */}
+        <nav className="grid grid-cols-2 gap-1 bg-[#06261C] px-2 py-1.5 shadow">
+          {abasDoPerfil.map((item) => {
+            const Icon = item.icon;
+            const ativa = activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => onSelectTab(item.id)}
+                className={`flex items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-xs font-black ${
+                  ativa ? 'bg-[#10B981] text-white' : 'text-emerald-100 hover:bg-white/10'
+                }`}
+              >
+                <Icon className="h-4 w-4" /> {item.id === 'processo' ? 'Iniciar Processo' : item.label}
+              </button>
+            );
+          })}
+        </nav>
         <main className="flex-1 w-full max-w-7xl mx-auto px-2 py-3 sm:px-4 sm:py-5">{aviso}{children}</main>
       </div>
     );
