@@ -57,16 +57,16 @@ export const AbasIniciarProcesso: React.FC<{ conteudo: Record<AbaProcesso, React
               role="tab"
               aria-selected={ativo}
               onClick={() => escolher(a.id)}
-              className={`flex items-center gap-2 rounded-2xl border p-2.5 text-left shadow-lg transition sm:gap-3 sm:p-3 ${
-                ativo ? ESTILO[a.cor].ativo : 'border-slate-800 bg-slate-900/90 hover:border-slate-600'
+              className={`flex items-center gap-2 rounded-2xl border p-3 text-left shadow-lg transition sm:gap-3 sm:p-4 ${
+                ativo ? ESTILO[a.cor].ativo : 'border-slate-600 bg-slate-900/90 hover:border-slate-400'
               }`}
             >
-              <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${ESTILO[a.cor].icone}`}>
-                <Icone className="h-5 w-5" />
+              <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${ESTILO[a.cor].icone}`}>
+                <Icone className="h-6 w-6" />
               </span>
               <span className="min-w-0">
-                <span className={`block text-xs font-black sm:text-sm ${ativo ? 'text-white' : 'text-slate-300'}`}>{a.titulo}</span>
-                <span className="hidden text-[11px] text-slate-400 sm:block">{a.desc}</span>
+                <span className={`block text-sm font-black sm:text-base ${ativo ? 'text-white' : 'text-slate-300'}`}>{a.titulo}</span>
+                <span className="hidden text-sm text-slate-300 sm:block">{a.desc}</span>
               </span>
             </button>
           );
