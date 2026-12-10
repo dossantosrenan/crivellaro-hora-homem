@@ -41,6 +41,8 @@ import { nomeDoCadastro } from '../../features/colaboradores/identidadeColaborad
 import { normalizarRua } from '../../features/ruas/ruas';
 import { OUTRO_CLIENTE, clientesConhecidos, resolverCliente } from '../../features/clientes/clientes';
 import { LISTA_COLABORADORES_ID } from '../../features/colaboradores/ColaboradoresSugestoes';
+import { useRuasStart } from '../../features/start-ruas/useRuasStart';
+import { horaCurta, inicioDaEntrada } from '../../features/start-ruas/inicioPeloStart';
 
 interface OperationalReportExport {
   resumo: {
@@ -102,6 +104,23 @@ export const DynamicProcessManager: React.FC<{ galpao?: string; perfil?: string 
     definirGalpao,
   } = useProcessSessions();
   const nomesCadastrados = useColaboradoresCadastrados().map(c => c.nome);
+
+  // Start em lote: o apontador dá start em várias ruas de uma vez e cadastra a equipe depois.
+  const ruasStart = useRuasStart();
+  const startPorRua = useMemo(() => {
+    const m: Record<string, (typeof ruasStart.starts)[number]> = {};
+    for (const st of ruasStart.starts) if (st.status === 'ABERTO') m[normalizarRua(st.rua)] = st;
+    return m;
+  }, [ruasStart.starts]);
+  const startPorProcesso = useMemo(() => {
+    const m: Record<string, string> = {};
+    for (const st of ruasStart.starts) if (st.status === 'USADO' && st.processo_id) m[st.processo_id] = st.iniciado_em;
+    return m;
+  }, [ruasStart.starts]);
+  const [modoStart, setModoStart] = useState(false);
+  const [ruasMarcadas, setRuasMarcadas] = useState<string[]>([]);
+  const [startEnviando, setStartEnviando] = useState(false);
+  const [contarDesdeStart, setContarDesdeStart] = useState(true);
 
   // Form state for new process
   const [numeroProcesso, setNumeroProcesso] = useState('');
@@ -206,6 +225,7 @@ export const DynamicProcessManager: React.FC<{ galpao?: string; perfil?: string 
     if (procNaRuaForm) return; // Trava: não cria processo duplicado em rua já ativa
     setTentouCriar(true);
     if (temErros(errosForm)) return; // Todos os campos são obrigatórios
+    const startDaRua = startPorRua[rua];
     const novo = createProcesso({
       numero_processo: numeroProcesso.trim(),
       cliente_id: clienteFinal,
@@ -215,7 +235,8 @@ export const DynamicProcessManager: React.FC<{ galpao?: string; perfil?: string 
       rua,
       molhado: condicao === 'MOLHADO',
       galpao: galpaoProcesso,
-    });
+    }, startDaRua?.iniciado_em);
+    if (startDaRua) ruasStart.vincular(startDaRua.id, novo.id);
     setSelectedProcessId(novo.id);
     setVisibleRuaPanel(rua);
     setNumeroProcesso('');
@@ -229,6 +250,13 @@ export const DynamicProcessManager: React.FC<{ galpao?: string; perfil?: string 
     setCustomMaterial('');
     setShowCustomMaterial(false);
     setTentouCriar(false);
+  };
+
+  /** Hora de entrada de quem é cadastrado agora: na rua com Start, a 1ª entrada conta desde o start. */
+  const inicioParaEntrada = (processoId: string, nome: string, usarStart: boolean = true) => {
+    if (!usarStart) return undefined;
+    const r = inicioDaEntrada(processoId, nome, alocacoes, startPorProcesso[processoId], new Date().toISOString());
+    return r.peloStart ? r.inicio : undefined;
   };
 
   const handleAddOperator = () => {
@@ -246,7 +274,8 @@ export const DynamicProcessManager: React.FC<{ galpao?: string; perfil?: string 
       });
       return;
     }
-    addOperatorToProcess(selectedProcesso.id, selectedProcesso.rua, nome, almocoMin, false);
+    addOperatorToProcess(selectedProcesso.id, selectedProcesso.rua, nome, almocoMin, false,
+      inicioParaEntrada(selectedProcesso.id, nome, contarDesdeStart));
     setNovoOperador('');
   };
 
@@ -666,21 +695,94 @@ export const DynamicProcessManager: React.FC<{ galpao?: string; perfil?: string 
 
         {/* 12 Ruas Selector with Active Operator Badges */}
         <div>
-          <label className="block text-[11px] font-bold uppercase text-slate-400 mb-2">
-            <MapPin className="w-3.5 h-3.5 inline mr-1 text-emerald-400" />
-            Rua de Produção (2.01 a 2.12 — cada rua com duas posições: /01 e /02)
-          </label>
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <label className="block text-[11px] font-bold uppercase text-slate-400">
+              <MapPin className="w-3.5 h-3.5 inline mr-1 text-emerald-400" />
+              Rua de Produção (2.01 a 2.12 — cada rua com duas posições: /01 e /02)
+            </label>
+            {!modoStart && (
+              <button
+                type="button"
+                onClick={() => { setModoStart(true); setRuasMarcadas([]); }}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-sky-400/60 bg-sky-500/15 px-3.5 py-2 text-xs font-black text-sky-100 hover:bg-sky-500/25"
+              >
+                <Play className="w-4 h-4" />
+                Start em várias ruas
+              </button>
+            )}
+          </div>
+          {modoStart && (
+            <div className="mb-3 rounded-xl border border-sky-400/50 bg-sky-950/40 p-3 text-xs text-sky-100">
+              <p className="font-bold">
+                Toque nas ruas que vão começar agora e depois em <strong>Dar Start</strong>. Depois é só abrir o processo e
+                cadastrar a equipe com calma: as horas de cada colaborador contam a partir do horário do start.
+              </p>
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setRuasMarcadas(RUAS_PRODUCAO.filter(r => !startPorRua[r] && !activeProcessos.some(p => normalizarRua(p.rua) === r)))}
+                  className="rounded-lg border border-sky-400/40 px-3 py-1.5 font-bold hover:bg-sky-500/20"
+                >
+                  Marcar todas as livres
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setRuasMarcadas([])}
+                  className="rounded-lg border border-slate-600 px-3 py-1.5 font-bold text-slate-200 hover:bg-slate-800"
+                >
+                  Desmarcar
+                </button>
+                <span className="ml-auto font-black">{ruasMarcadas.length} {ruasMarcadas.length === 1 ? 'rua marcada' : 'ruas marcadas'}</span>
+                <button
+                  type="button"
+                  disabled={ruasMarcadas.length === 0 || startEnviando}
+                  onClick={() => {
+                    setStartEnviando(true);
+                    ruasStart.iniciar(ruasMarcadas, galpaoProcesso)
+                      .then(r => {
+                        if (r.ignoradas.length) window.alert(`Estas ruas já estavam iniciadas ou com processo e ficaram como estavam: ${r.ignoradas.join(', ')}`);
+                        setModoStart(false);
+                        setRuasMarcadas([]);
+                      })
+                      .catch(e => window.alert(`Não foi possível dar o start: ${e instanceof Error ? e.message : 'falha'}`))
+                      .finally(() => setStartEnviando(false));
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-sky-500 px-4 py-2 font-black text-slate-950 hover:bg-sky-400 disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  <Play className="w-4 h-4" />
+                  {startEnviando ? 'Iniciando...' : `Dar Start (${ruasMarcadas.length})`}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setModoStart(false); setRuasMarcadas([]); }}
+                  className="rounded-lg border border-slate-600 px-3 py-1.5 font-bold text-slate-200 hover:bg-slate-800"
+                >
+                  Fechar
+                </button>
+              </div>
+            </div>
+          )}
+          {ruasStart.erro && <p className="mb-2 text-xs font-semibold text-amber-300">{ruasStart.erro}</p>}
           <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-6 gap-3">
             {RUAS_PRODUCAO.map(r => {
               const activeCount = activeOpsByRua[r]?.length ?? 0;
               const procNaRua = activeProcessos.find(p => normalizarRua(p.rua) === r);
               const isSelected = rua === r;
               const pausada = procNaRua?.status === 'PAUSADO';
+              const startDaRua = procNaRua ? undefined : startPorRua[r];
+              const marcavel = modoStart && !procNaRua && !startDaRua;
+              const marcada = marcavel && ruasMarcadas.includes(r);
               return (
                 <div key={r} className="flex flex-col gap-1.5">
                   <button
                     type="button"
+                    disabled={modoStart && !marcavel}
                     onClick={() => {
+                      if (modoStart) {
+                        // Modo Start: o toque só marca/desmarca a rua.
+                        if (marcavel) setRuasMarcadas(prev => (prev.includes(r) ? prev.filter(x => x !== r) : [...prev, r]));
+                        return;
+                      }
                       // Rua ocupada: só abre o painel; não troca a rua do novo processo.
                       if (!procNaRua) setRua(r);
                       if (visibleRuaPanel === r) {
@@ -693,8 +795,12 @@ export const DynamicProcessManager: React.FC<{ galpao?: string; perfil?: string 
                       // Rua com processo: mostra a ficha com todos os dados (somente leitura).
                       if (procNaRua) setFichaProcessoId(procNaRua.id);
                     }}
-                    className={`relative min-h-[112px] px-2 py-3 rounded-2xl text-sm font-black transition-all flex flex-col items-center justify-center gap-1 ${
-                      isSelected && !procNaRua
+                    className={`relative min-h-[112px] px-2 py-3 rounded-2xl text-sm font-black transition-all flex flex-col items-center justify-center gap-1 disabled:opacity-40 ${
+                      marcada
+                        ? 'border-2 bg-sky-900/70 border-sky-300 text-white ring-2 ring-sky-300/50'
+                        : startDaRua && !(isSelected && !modoStart)
+                        ? 'border-2 border-dashed bg-slate-900 border-sky-400 text-white'
+                        : isSelected && !procNaRua && !modoStart
                         ? 'border-2 bg-sky-950/70 border-sky-300 text-white ring-2 ring-sky-300/40'
                         : procNaRua
                         ? `border-2 bg-slate-900 text-white ${pausada ? 'border-amber-300' : 'border-emerald-300'} ${visibleRuaPanel === r ? 'ring-4 ring-white/30' : ''}`
@@ -724,6 +830,19 @@ export const DynamicProcessManager: React.FC<{ galpao?: string; perfil?: string 
                         )}
                         <span className="text-sm font-bold text-slate-200">{activeCount} {activeCount === 1 ? 'pessoa' : 'pessoas'}</span>
                       </>
+                    ) : modoStart && marcavel ? (
+                      <span className={`mt-1 text-sm ${marcada ? 'font-black text-sky-200' : 'font-semibold text-slate-400'}`}>
+                        {marcada ? '☑ Marcada' : '☐ Marcar'}
+                      </span>
+                    ) : startDaRua ? (
+                      <>
+                        <span className="mt-1 rounded-full bg-sky-300 px-2.5 py-0.5 text-[11px] font-black uppercase tracking-wide text-slate-950">
+                          ▶ Start {horaCurta(startDaRua.iniciado_em)}
+                        </span>
+                        <span className={`text-xs ${isSelected ? 'font-black text-sky-200' : 'font-semibold text-slate-300'}`}>
+                          {isSelected ? '✓ Selecionada' : 'Falta abrir o processo'}
+                        </span>
+                      </>
                     ) : (
                       <span className={`mt-1 text-sm ${isSelected ? 'font-black text-sky-200' : 'font-semibold text-slate-400'}`}>
                         {isSelected ? '✓ Selecionada' : 'Livre'}
@@ -741,6 +860,18 @@ export const DynamicProcessManager: React.FC<{ galpao?: string; perfil?: string 
                   >
                     Abrir Rua
                   </button>
+                  {startDaRua && ehMaster && !modoStart && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!window.confirm(`Cancelar o start da rua ${r} (${horaCurta(startDaRua.iniciado_em)})?`)) return;
+                        ruasStart.cancelar(startDaRua.id).catch(e => window.alert(e instanceof Error ? e.message : 'Falha ao cancelar.'));
+                      }}
+                      className="rounded-lg py-1 text-[11px] font-bold text-slate-400 underline hover:text-rose-300"
+                    >
+                      Cancelar start
+                    </button>
+                  )}
                 </div>
               );
             })}
@@ -763,7 +894,10 @@ export const DynamicProcessManager: React.FC<{ galpao?: string; perfil?: string 
               className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black shadow-lg"
             >
               <Plus className="w-4 h-4" />
-              <span>Abrir Processo na Rua {rua}</span>
+              <span>
+                Abrir Processo na Rua {rua}
+                {startPorRua[rua] ? ` (início no start: ${horaCurta(startPorRua[rua].iniciado_em)})` : ''}
+              </span>
             </button>
           )}
         </div>
@@ -822,6 +956,21 @@ export const DynamicProcessManager: React.FC<{ galpao?: string; perfil?: string 
               </button>
             </div>
           </div>
+
+          {startPorProcesso[selectedProcesso.id] && selectedProcesso.status !== 'FINALIZADO' && (
+            <label className="flex flex-wrap items-center gap-2 rounded-xl border border-sky-400/40 bg-sky-950/30 px-3 py-2 text-xs font-semibold text-sky-100">
+              <input
+                type="checkbox"
+                checked={contarDesdeStart}
+                onChange={e => setContarDesdeStart(e.target.checked)}
+                className="h-4 w-4 accent-sky-400"
+              />
+              <span>
+                Rua com Start às <strong>{horaCurta(startPorProcesso[selectedProcesso.id])}</strong>: quem for cadastrado agora
+                conta horas desde o start (desmarque se a pessoa chegou depois).
+              </span>
+            </label>
+          )}
 
           {/* Add N Operators */}
           <div className="flex flex-wrap items-center gap-2">
@@ -1048,7 +1197,8 @@ export const DynamicProcessManager: React.FC<{ galpao?: string; perfil?: string 
         }}
         onAddOperator={(operadorNome) => {
           if (drawerProcess && drawerRua) {
-            addOperatorToProcess(drawerProcess.id, drawerRua, operadorNome, 0, true);
+            addOperatorToProcess(drawerProcess.id, drawerRua, operadorNome, 0, true,
+              inicioParaEntrada(drawerProcess.id, operadorNome));
           }
         }}
         acoesMaster={
