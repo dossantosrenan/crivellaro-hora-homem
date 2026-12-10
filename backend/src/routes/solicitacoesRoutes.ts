@@ -15,6 +15,7 @@ import { Router, Request, Response, NextFunction } from 'express';
 import { z } from 'zod';
 import { prisma } from '../lib/prisma.js';
 import { executarCorrecao } from './processosAdminRoutes.js';
+import { mensagemDuplicado, processoComMesmoNumero } from '../lib/numeroProcesso.js';
 import { editarExecucao, excluirExecucao } from './monteUmidadeRoutes.js';
 
 const router = Router();
@@ -71,7 +72,16 @@ async function fotografarAntes(tipo: Tipo, alvoId: string): Promise<{ antes: unk
 router.post('/', seguro(async (req, res) => {
   const input = criarSchema.parse(req.body);
   let depois: unknown = input.depois ?? null;
-  if (input.tipo === 'PROCESSO_CORRIGIR') depois = correcaoProcessoSchema.parse(input.depois ?? {});
+  if (input.tipo === 'PROCESSO_CORRIGIR') {
+    const pedido = correcaoProcessoSchema.parse(input.depois ?? {});
+    depois = pedido;
+    // Nº do processo não pode repetir: avisa já, sem esperar o Master.
+    const novoNumero = pedido.processo.numero_processo;
+    if (typeof novoNumero === 'string' && novoNumero.trim()) {
+      const repetido = await processoComMesmoNumero(novoNumero, input.alvoId);
+      if (repetido) { res.status(409).json({ error: mensagemDuplicado(repetido) }); return; }
+    }
+  }
   if (input.tipo === 'MU_EDITAR' && (depois === null || typeof depois !== 'object')) {
     res.status(400).json({ error: 'Informe os dados corrigidos da execução.' }); return;
   }

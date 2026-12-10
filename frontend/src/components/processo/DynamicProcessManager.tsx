@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { useClientesCadastrados } from '../../features/clientes/useClientesCadastrados';
 import { EditarProcessoMaster } from '../../features/editar-processo/EditarProcessoMaster';
 import {
@@ -215,16 +215,31 @@ export const DynamicProcessManager: React.FC<{ galpao?: string; perfil?: string 
     () => validarNovoProcesso(
       { numeroProcesso, cacamba, pesoKg, condicao, cliente: clienteFinal, material: finalMaterialForm, galpao: galpaoProcesso },
       activeProcessos,
-      usandoOutroCliente ? [] : [...listaClientes.oficiais, ...listaClientes.extras]
+      usandoOutroCliente ? [] : [...listaClientes.oficiais, ...listaClientes.extras],
+      processos
     ),
-    [numeroProcesso, cacamba, pesoKg, condicao, clienteFinal, usandoOutroCliente, listaClientes, finalMaterialForm, galpaoProcesso, activeProcessos]
+    [numeroProcesso, cacamba, pesoKg, condicao, clienteFinal, usandoOutroCliente, listaClientes, finalMaterialForm, galpaoProcesso, activeProcessos, processos]
   );
+  /** Nº já usado em outro processo, segundo o banco central (pega também os antigos que não estão no aparelho). */
+  const [numeroRepetido, setNumeroRepetido] = useState<string | null>(null);
+  const [conferindoNumero, setConferindoNumero] = useState(false);
+  useEffect(() => { setNumeroRepetido(null); }, [numeroProcesso]);
 
-  const handleCreateProcesso = (e: React.FormEvent) => {
+  const handleCreateProcesso = async (e: React.FormEvent) => {
     e.preventDefault();
     if (procNaRuaForm) return; // Trava: não cria processo duplicado em rua já ativa
     setTentouCriar(true);
     if (temErros(errosForm)) return; // Todos os campos são obrigatórios
+    // Nº do processo não pode repetir (nem com processo já finalizado). Sem internet, vale a conferência do aparelho.
+    setConferindoNumero(true);
+    try {
+      const r = await api.get<{ existe: boolean; mensagem?: string }>(`/operations/numero-processo?numero=${encodeURIComponent(numeroProcesso.trim())}`);
+      if (r.existe) { setNumeroRepetido(r.mensagem ?? 'Esse nº de processo já existe.'); return; }
+    } catch {
+      /* sem conexão: segue com a conferência local */
+    } finally {
+      setConferindoNumero(false);
+    }
     const startDaRua = startPorRua[rua];
     const novo = createProcesso({
       numero_processo: numeroProcesso.trim(),
@@ -511,7 +526,9 @@ export const DynamicProcessManager: React.FC<{ galpao?: string; perfil?: string 
               placeholder="Ex: 215318"
               className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white focus:outline-none focus:border-emerald-400"
             />
-            {tentouCriar && errosForm.numeroProcesso && <p className="mt-1 text-[11px] font-semibold text-rose-300">{errosForm.numeroProcesso}</p>}
+            {((tentouCriar && errosForm.numeroProcesso) || numeroRepetido) && (
+              <p className="mt-1 text-[11px] font-semibold text-rose-300">{(tentouCriar && errosForm.numeroProcesso) || numeroRepetido}</p>
+            )}
           </div>
 
           <div>
@@ -872,6 +889,9 @@ export const DynamicProcessManager: React.FC<{ galpao?: string; perfil?: string 
         </div>
 
         <div className="flex flex-wrap items-center justify-end gap-3">
+          {numeroRepetido && !procNaRuaForm && (
+            <p className="text-xs font-bold text-rose-300">{numeroRepetido}</p>
+          )}
           {tentouCriar && temErros(errosForm) && !procNaRuaForm && (
             <p className="text-xs font-bold text-rose-300">
               Preencha todos os campos destacados para abrir o processo.
@@ -884,6 +904,7 @@ export const DynamicProcessManager: React.FC<{ galpao?: string; perfil?: string 
           ) : (
             <button
               type="submit"
+              disabled={conferindoNumero}
               className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black shadow-lg"
             >
               <Plus className="w-4 h-4" />
