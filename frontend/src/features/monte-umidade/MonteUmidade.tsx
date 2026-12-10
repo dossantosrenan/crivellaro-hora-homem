@@ -257,55 +257,9 @@ export const MonteUmidade: React.FC<Props> = ({ tipo, usuario, perfil, galpaoPad
 
   const alternar = (id: string) => setAbertas(s => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
 
-  const t = useMemo(() => totais(execucoes), [execucoes]);
-  const dias = useMemo(() => resumoPorDia(execucoes), [execucoes]);
-  const porCliente = useMemo(() => resumirPor(execucoes, 'cliente'), [execucoes]);
-  const porMaterial = useMemo(() => resumirPor(execucoes, 'material'), [execucoes]);
-  const porCondicao = useMemo(() => resumirPor(execucoes, 'condicao'), [execucoes]);
 
   const preenchidos = form.processos.filter(processoPreenchido);
   const pesoForm = preenchidos.reduce((s, p) => s + (Number(p.pesoKg.replace(/\./g, '').replace(',', '.')) || 0), 0);
-
-  const exportar = () => {
-    const linhasExec = execucoes.map(e => {
-      const min = minutosLiquidos(e); const hh = horaHomem(e); const prod = kgPorHH(e);
-      return {
-        'Data': diaBR(e.inicio), 'Início': horaBR(e.inicio), 'Fim': e.fim ? `${diaBR(e.fim)} ${horaBR(e.fim)}` : 'em aberto',
-        'Almoço (min)': e.almocoMin, 'Equipe': e.operadores.join(' / '), 'Pessoas': qtdPessoas(e), 'Processos': e.processos.length,
-        'Caçambas': qtdCacambas(e.processos), 'Peso (kg)': pesoExecucao(e), 'Tempo líquido (h)': min === null ? '' : +(min / 60).toFixed(2),
-        'Hora-homem': hh === null ? '' : +hh.toFixed(2), 'kg/HH': prod === null ? '' : +prod.toFixed(1), 'Galpão': e.galpao ?? '',
-        'Observação': e.observacao ?? '', 'Lançado por': e.criadoPor,
-      };
-    });
-    const linhasProc = execucoes.flatMap(e => e.processos.map(p => ({
-      'Data': diaBR(e.inicio), 'Início da execução': horaBR(e.inicio), 'Cliente': p.cliente, 'Processo': p.numeroProcesso, 'Caçamba': p.cacamba,
-      'Material': p.material, 'Peso (kg)': p.pesoKg, 'Rua': p.rua, 'Condição': rotuloCondicao(p.condicao), 'Equipe': e.operadores.join(' / '),
-    })));
-    const linhasDia = dias.map(d => ({
-      'Dia': diaSemana(d.dia), 'Execuções': d.execucoes, 'Processos': d.processos, 'Caçambas': d.cacambas, 'Peso (kg)': d.pesoKg,
-      'Horas': +(d.minutos / 60).toFixed(2), 'Hora-homem': +d.hh.toFixed(2), 'kg/HH': d.kgPorHH === null ? '' : +d.kgPorHH.toFixed(1),
-    }));
-    const resumo = (lista: typeof porCliente, nome: string) => [
-      ...lista.map(l => ({ [nome]: l.chave, 'Qtd. processos': l.qtd, 'Peso total (kg)': l.pesoKg, '% do peso': +(l.pct * 100).toFixed(1) })),
-      { [nome]: 'TOTAL', 'Qtd. processos': t.processos, 'Peso total (kg)': t.pesoKg, '% do peso': t.pesoKg > 0 ? 100 : 0 },
-    ];
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(linhasDia), 'Resumo por dia');
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(linhasExec), 'Execuções');
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(linhasProc), 'Processos');
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(resumo(porCliente, 'Cliente')), 'Resumo por cliente');
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(resumo(porMaterial, 'Material')), 'Resumo por material');
-    XLSX.writeFile(wb, `${titulo}_${mes}.xlsx`);
-  };
-
-  const cartoes = [
-    { titulo: 'Execuções', valor: String(t.execucoes), detalhe: t.emAberto ? `${t.emAberto} em aberto` : 'todas com fim' },
-    { titulo: 'Processos', valor: String(t.processos), detalhe: 'no mês' },
-    { titulo: 'Caçambas', valor: String(t.cacambas), detalhe: 'diferentes por dia' },
-    { titulo: 'Peso total', valor: `${kg(t.pesoKg)} kg`, detalhe: 'soma do mês' },
-    { titulo: 'Horas', valor: hm(t.minutos), detalhe: 'tempo líquido' },
-    { titulo: 'Hora-homem', valor: num(t.hh), detalhe: t.kgPorHH === null ? 'horas × equipe' : `${kg(t.kgPorHH)} kg/HH` },
-  ];
 
   const th = 'px-2 py-2 font-bold';
   const td = 'px-2 py-1.5';
@@ -520,66 +474,18 @@ export const MonteUmidade: React.FC<Props> = ({ tipo, usuario, perfil, galpaoPad
           <label className={rotulo}>Mês/ano</label>
           <input type="month" value={mes} onChange={e => e.target.value && setMes(e.target.value)} className={`${campo} w-40`} />
         </div>
+        <p className="flex-1 text-[11px] text-slate-500">
+          Execuções do mês (para completar, corrigir e ver fotos). Indicadores, resumos por dia, cliente, material e condição,
+          gráficos e Excel ficam no BI Executivo → {titulo}.
+        </p>
         <div className="flex gap-2">
           <button type="button" onClick={carregar} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 px-3 py-2 text-[11px] font-bold text-slate-300 hover:bg-slate-800">
             <RefreshCw className={`h-3.5 w-3.5 ${carregando ? 'animate-spin' : ''}`} /> Atualizar
           </button>
-          <button type="button" onClick={exportar} disabled={!execucoes.length}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 px-3 py-2 text-[11px] font-bold text-emerald-300 hover:bg-emerald-500/10 disabled:opacity-50">
-            <Download className="h-3.5 w-3.5" /> Exportar para Excel
-          </button>
         </div>
-      </div>
-
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
-        {cartoes.map(c => (
-          <div key={c.titulo} className="rounded-xl border border-slate-800 bg-slate-900/70 p-3">
-            <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">{c.titulo}</p>
-            <p className="text-lg font-black text-white">{c.valor}</p>
-            <p className="text-[11px] text-slate-500">{c.detalhe}</p>
-          </div>
-        ))}
       </div>
 
       {erroLista && <p className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs font-bold text-rose-200">{erroLista}</p>}
-
-      {/* Resumo por dia */}
-      <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-3">
-        <h3 className="mb-2 flex items-center gap-2 text-xs font-black text-cyan-200"><CalendarDays className="h-4 w-4" /> Resumo por dia</h3>
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[640px] text-left text-[11px]">
-            <thead className="text-[10px] uppercase tracking-wide text-slate-400">
-              <tr>{['Dia', 'Execuções', 'Processos', 'Caçambas', 'Peso (kg)', 'Horas', 'Hora-homem', 'kg/HH'].map(h => <th key={h} className={th}>{h}</th>)}</tr>
-            </thead>
-            <tbody className="divide-y divide-slate-800">
-              {dias.map(d => (
-                <tr key={d.dia}>
-                  <td className={`${td} font-semibold capitalize text-white`}>{diaSemana(d.dia)}</td>
-                  <td className={td}>{d.execucoes}{d.emAberto ? <span className="text-amber-300"> ({d.emAberto} em aberto)</span> : ''}</td>
-                  <td className={td}>{d.processos}</td>
-                  <td className={td}>{d.cacambas}</td>
-                  <td className={`${td} font-bold`}>{kg(d.pesoKg)}</td>
-                  <td className={td}>{hm(d.minutos)}</td>
-                  <td className={td}>{num(d.hh, 2)}</td>
-                  <td className={td}>{d.kgPorHH === null ? '—' : kg(d.kgPorHH)}</td>
-                </tr>
-              ))}
-              {!dias.length && (
-                <tr><td colSpan={8} className="px-2 py-4 text-center text-slate-500">{carregando ? 'Carregando...' : 'Nenhuma execução neste mês.'}</td></tr>
-              )}
-            </tbody>
-            {dias.length > 0 && (
-              <tfoot className="font-black text-white">
-                <tr>
-                  <td className={td}>TOTAL</td><td className={td}>{t.execucoes}</td><td className={td}>{t.processos}</td><td className={td}>{t.cacambas}</td>
-                  <td className={td}>{kg(t.pesoKg)}</td><td className={td}>{hm(t.minutos)}</td><td className={td}>{num(t.hh, 2)}</td>
-                  <td className={td}>{t.kgPorHH === null ? '—' : kg(t.kgPorHH)}</td>
-                </tr>
-              </tfoot>
-            )}
-          </table>
-        </div>
-      </div>
 
       {/* Execuções */}
       <div className="overflow-x-auto rounded-xl border border-slate-800">
@@ -662,39 +568,6 @@ export const MonteUmidade: React.FC<Props> = ({ tipo, usuario, perfil, galpaoPad
             })}
           </tbody>
         </table>
-      </div>
-
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        {[
-          { titulo: 'Resumo por cliente', col: 'Cliente', linhas: porCliente },
-          { titulo: 'Resumo por material', col: 'Material', linhas: porMaterial },
-          { titulo: 'Resumo por condição', col: 'Condição', linhas: porCondicao },
-        ].map(bloco => (
-          <div key={bloco.titulo} className="rounded-xl border border-slate-800 bg-slate-900/70 p-3">
-            <h3 className="mb-2 flex items-center gap-2 text-xs font-black text-cyan-200"><Scale className="h-4 w-4" /> {bloco.titulo}</h3>
-            <table className="w-full text-left text-[11px]">
-              <thead className="text-[10px] uppercase tracking-wide text-slate-400">
-                <tr><th className="py-1">{bloco.col}</th><th className="py-1 text-right">Processos</th><th className="py-1 text-right">Peso (kg)</th><th className="py-1 text-right">%</th></tr>
-              </thead>
-              <tbody className="divide-y divide-slate-800">
-                {bloco.linhas.map(l => (
-                  <tr key={l.chave}>
-                    <td className="py-1 font-semibold text-white">{l.chave}</td>
-                    <td className="py-1 text-right">{l.qtd}</td>
-                    <td className="py-1 text-right">{kg(l.pesoKg)}</td>
-                    <td className="py-1 text-right">{pct(l.pct)}</td>
-                  </tr>
-                ))}
-                {!bloco.linhas.length && <tr><td colSpan={4} className="py-3 text-center text-slate-500">Sem dados.</td></tr>}
-              </tbody>
-              {bloco.linhas.length > 0 && (
-                <tfoot className="font-black text-white">
-                  <tr><td className="pt-2">TOTAL</td><td className="pt-2 text-right">{t.processos}</td><td className="pt-2 text-right">{kg(t.pesoKg)}</td><td className="pt-2 text-right">100%</td></tr>
-                </tfoot>
-              )}
-            </table>
-          </div>
-        ))}
       </div>
     </section>
   );

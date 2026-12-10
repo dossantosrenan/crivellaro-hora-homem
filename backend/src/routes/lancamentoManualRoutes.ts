@@ -119,6 +119,15 @@ router.delete('/rascunhos/:slot', seguro(async (req, res) => {
   res.status(204).end();
 }));
 
+// ── Quais processos foram lançados à mão (BI Executivo → Manual). Só leitura. ──
+router.get('/processos', seguro(async (_req, res) => {
+  const logs = await prisma.auditLog.findMany({
+    where: { entidade: 'ProcessoOperacional', acao: 'LANCAMENTO_MANUAL' },
+    select: { entidadeId: true },
+  });
+  res.json({ ids: [...new Set(logs.map(l => l.entidadeId))] });
+}));
+
 // ── Lançamento ──
 router.post('/', seguro(async (req, res) => {
   const { processo, sessoes, evidencias, slot } = lancamentoSchema.parse(req.body);

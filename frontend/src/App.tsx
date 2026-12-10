@@ -11,8 +11,7 @@ import { DynamicProcessManager } from './components/processo/DynamicProcessManag
 import { MaquinasEquipamentosView } from './features/maquinas/MaquinasEquipamentosView';
 import { AccessManagement } from './components/portal/AccessManagement';
 import { LimparDadosTeste } from './features/dados-teste/LimparDadosTeste';
-import { PainelOperacaoAoVivo } from './features/operacao-ao-vivo/PainelOperacaoAoVivo';
-import { QuadroProcessosColaboradores } from './features/processos-colaboradores/QuadroProcessosColaboradores';
+import { BIExecutivo } from './features/bi-executivo/BIExecutivo';
 import { LancamentoManual } from './features/lancamento-manual/LancamentoManual';
 import { MonteUmidade } from './features/monte-umidade/MonteUmidade';
 import { AbasIniciarProcesso } from './features/processo-abas/AbasIniciarProcesso';
@@ -58,12 +57,8 @@ export function App() {
             <ColaboradoresSugestoes />
             {session.perfil === 'Master' && <FerramentasMaster aba={aba} />}
             {aba === 'dashboard' && (
-              <>
-                {/* Tela limpa: processos (ID = nº do processo) e as 24 ruas. Indicadores, colaboradores
-                    e gráficos ficam em "Ver análises", com o mesmo filtro do quadro de processos. */}
-                <QuadroProcessosColaboradores isMaster={session.perfil === 'Master'} />
-                <PainelOperacaoAoVivo />
-              </>
+              // 4 botões (Ruas em execução, Manual, Monte, Umidade): cada um abre o BI só daquele processo.
+              <BIExecutivo isMaster={session.perfil === 'Master'} />
             )}
             {aba === 'processo' && (
               <AbasIniciarProcesso
