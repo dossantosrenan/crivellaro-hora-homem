@@ -1,21 +1,26 @@
 /**
  * <QuadroProcessosColaboradores /> — primeiro quadro do BI Executivo.
  *
- * Na tela fica só a lista de processos (o nº do processo é o nosso ID). Clicar
- * nele abre tudo: caçamba, material, peso, quantas pessoas trabalharam, quem,
- * função e horas de cada uma e, para o Master, a correção.
+ * UM filtro só para a tela inteira. O nº do processo é o ID: digitou, aparece
+ * o processo (de qualquer data) e, ao clicar, tudo dele — caçamba, material,
+ * peso, quem trabalhou, função e horas de cada um e, para o Master, a correção.
+ * "Mais filtros" abre as outras perguntas (colaborador, cliente, caçamba, rua...).
  *
- * Indicadores, colaboradores e gráficos não somem: ficam no "Filtro avançado e
- * análises", que só abre quando alguém pede.
+ * Indicadores, colaboradores e gráficos não somem: ficam em "Ver análises",
+ * que usa exatamente o mesmo filtro (não tem filtro próprio).
  */
-import React, { useCallback, useEffect, useState } from 'react';
-import { ChevronDown, ChevronUp, ClipboardList, Filter, RefreshCw, Search, Users } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { BarChart3, ChevronDown, ChevronUp, ClipboardList, Hash, RefreshCw, SlidersHorizontal, Users, X } from 'lucide-react';
 import { api } from '../../api/client';
 import { leituraPeriodica, lerOperacoes } from '../../lib/leituraOperacoes';
-import { GALPOES } from '../funcoes/funcoesOperacionais';
+import { GALPOES, funcaoDoNome } from '../funcoes/funcoesOperacionais';
+import { normalizarRua } from '../ruas/ruas';
 import { ListaProcessos, type Situacao, type Snapshot } from '../historico-ruas/HistoricoRuasFinalizadas';
 import { ListaColaboradores } from '../hh-colaborador/RelatorioHHColaboradores';
-import { PainelBIAvancado } from '../bi-avancado/PainelBIAvancado';
+import { nomeBase as nomeBaseColaborador } from '../hh-colaborador/hhColaboradorEngine';
+import { FiltrosAvancados, filtrosIniciais, PainelBIAvancado, type Filtros } from '../bi-avancado/PainelBIAvancado';
+import { useColaboradoresCadastrados } from '../colaboradores/ColaboradoresSugestoes';
+import { MAQUINAS } from '../bi-avancado/biAvancadoEngine';
 
 const campo = 'rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-xs text-white outline-none focus:border-emerald-400';
 const dataISO = (diasAtras: number) => {
@@ -24,19 +29,19 @@ const dataISO = (diasAtras: number) => {
   const p = (n: number) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 };
-
+const SEMPRE = '2000-01-01';
+const situacaoDe = (s: Filtros['status']): Situacao => (s === 'FINALIZADO' ? 'FINALIZADO' : s === 'EM_ANDAMENTO' ? 'ABERTO' : 'TODOS');
+const sem = (v: string) => v.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
 
 export const QuadroProcessosColaboradores: React.FC<{ isMaster: boolean }> = ({ isMaster }) => {
   const [dados, setDados] = useState<Snapshot | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [agora, setAgora] = useState(Date.now());
+  const [f, setF] = useState<Filtros>(filtrosIniciais);
+  const [maisFiltros, setMaisFiltros] = useState(false);
   const [analise, setAnalise] = useState(false);
   const [entradas, setEntradas] = useState(false);
-  const [de, setDe] = useState(dataISO(0));
-  const [ate, setAte] = useState(dataISO(0));
-  const [galpao, setGalpao] = useState('');
-  const [busca, setBusca] = useState('');
-  const [situacao, setSituacao] = useState<Situacao>('TODOS');
+  const cadastro = useColaboradoresCadastrados();
 
   const aplicar = (d: Snapshot) => { setDados(d); setAgora(Date.now()); setErro(null); };
   const falhar = (e: unknown) => setErro(e instanceof Error ? e.message : 'Falha ao ler o banco central.');
@@ -46,12 +51,56 @@ export const QuadroProcessosColaboradores: React.FC<{ isMaster: boolean }> = ({ 
   const recarregar = useCallback(async () => { try { aplicar(await api.get<Snapshot>('/operations')); } catch (e) { falhar(e); } }, []);
   useEffect(() => leituraPeriodica(ler, 30000), [ler]);
 
-  /** Do detalhe de um colaborador para o processo: mostra o processo com todas as datas. */
+  const set = <K extends keyof Filtros>(k: K, v: Filtros[K]) => setF(x => ({ ...x, [k]: v }));
+  // Com o nº do processo (ID), a busca vale para qualquer data.
+  const porID = f.processo.trim() !== '';
+  const de = porID ? '' : f.de;
+  const ate = porID ? '' : f.ate;
+  /** Mesmo filtro, no formato das análises (que precisam de um período). */
+  const fAnalise: Filtros = { ...f, de: de || SEMPRE, ate: ate || dataISO(0) };
+  const setFAnalise: React.Dispatch<React.SetStateAction<Filtros>> = upd =>
+    setF(x => { const n = typeof upd === 'function' ? upd({ ...x, de: de || SEMPRE, ate: ate || dataISO(0) }) : upd; return { ...n, de: x.de, ate: x.ate }; });
+
+  /** Processos que passam nos filtros que a lista não aplica sozinha. */
+  const dadosFiltrados = useMemo<Snapshot | null>(() => {
+    if (!dados) return null;
+    const id = sem(f.processo.replace(/^#/, ''));
+    const cac = sem(f.cacamba);
+    const colab = sem(f.colaborador);
+    const funcaoMaq = MAQUINAS.find(m => m.id === f.maquina)?.funcao;
+    const funcao = f.funcao || funcaoMaq || '';
+    const sessoesDe = new Map<string, Snapshot['alocacoes']>();
+    for (const a of dados.alocacoes) sessoesDe.set(a.processo_id, [...(sessoesDe.get(a.processo_id) ?? []), a]);
+    const processos = dados.processos.filter(p => {
+      const ses = sessoesDe.get(p.id) ?? [];
+      return (!id || sem(String(p.numero_processo ?? '')).includes(id))
+        && (!cac || sem(String(p.cacamba ?? '')).includes(cac))
+        && (!f.cliente || p.cliente_id === f.cliente)
+        && (!f.material || p.material === f.material)
+        && (!f.rua || normalizarRua(p.rua) === normalizarRua(f.rua))
+        && (!colab || ses.some(s => sem(nomeBaseColaborador(s.operador_nome)).includes(colab)))
+        && (!funcao || ses.some(s => funcaoDoNome(s.operador_nome) === funcao));
+    });
+    return { ...dados, processos };
+  }, [dados, f]);
+
+  const opcoes = useMemo(() => {
+    const ps = dados?.processos ?? [];
+    const ord = (l: Iterable<string>, num = false) => [...new Set(l)].filter(Boolean).sort((a, b) => a.localeCompare(b, 'pt-BR', { numeric: num }));
+    return {
+      colaboradores: ord([...cadastro.map(c => c.nome), ...(dados?.alocacoes ?? []).map(a => nomeBaseColaborador(a.operador_nome))]),
+      processos: ord(ps.map(p => String(p.numero_processo)), true).reverse(),
+      cacambas: ord(ps.map(p => String(p.cacamba ?? '')), true),
+      clientes: ord(ps.map(p => p.cliente_id)),
+      materiais: ord(ps.map(p => p.material)),
+    };
+  }, [dados, cadastro]);
+
+  const extras = (['rua', 'maquina', 'funcao', 'colaborador', 'cacamba', 'cliente', 'material', 'turno', 'faixa'] as const).filter(k => f[k]).length;
+
+  /** Do detalhe de um colaborador para o processo: busca pelo ID. */
   const verProcesso = (numero: string) => {
-    setBusca(numero);
-    setSituacao('TODOS');
-    setDe('');
-    setAte('');
+    setF(x => ({ ...x, processo: numero }));
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -63,83 +112,97 @@ export const QuadroProcessosColaboradores: React.FC<{ isMaster: boolean }> = ({ 
             <ClipboardList className="h-5 w-5 text-sky-400" /> Processos
           </h2>
           <p className="text-xs text-slate-400">
-            O nº do processo é o nosso ID. Clique nele para ver caçamba, material, peso, quem trabalhou e as horas de cada um
-            {isMaster ? ' — e corrigir' : ''}.
+            Um filtro só para a tela. Digite o nº do processo (é o nosso ID) e clique nele para ver caçamba, material, peso,
+            quem trabalhou e as horas de cada um{isMaster ? ' — e corrigir' : ''}.
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <button type="button" onClick={() => setAnalise(v => !v)} aria-expanded={analise}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-bold ${analise ? 'bg-violet-600 text-white' : 'border border-violet-500/50 text-violet-200 hover:bg-violet-500/10'}`}>
-            <Filter className="h-4 w-4" /> Filtro avançado e análises {analise ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
-          </button>
-          <button type="button" onClick={recarregar} className="rounded-lg border border-slate-700 p-2 text-slate-300 hover:bg-slate-800" title="Atualizar">
-            <RefreshCw className="h-4 w-4" />
-          </button>
-        </div>
+        <button type="button" onClick={recarregar} className="rounded-lg border border-slate-700 p-2 text-slate-300 hover:bg-slate-800" title="Atualizar">
+          <RefreshCw className="h-4 w-4" />
+        </button>
       </div>
 
-      {/* Filtros comuns às duas visões */}
-      <div className="flex flex-wrap items-end gap-2">
+      {/* O filtro (único) */}
+      <div className="space-y-2 rounded-xl border border-slate-800 bg-slate-900/60 p-3">
+        <div className="flex flex-wrap items-end gap-2">
+          <label className="min-w-[200px] flex-1 text-[10px] font-bold uppercase text-sky-300">Nº do processo (ID)
+            <div className="relative mt-1">
+              <Hash className="absolute left-2 top-2 h-3.5 w-3.5 text-slate-500" />
+              <input className={`${campo} w-full pl-7 text-sm font-bold`} value={f.processo} onChange={e => set('processo', e.target.value)}
+                list="bi-processos" inputMode="numeric" placeholder="Ex.: 215913" />
+              <datalist id="bi-processos">{opcoes.processos.slice(0, 300).map(p => <option key={p} value={p} />)}</datalist>
+            </div>
+          </label>
           <label className="text-[10px] font-bold uppercase text-slate-400">Situação
-            <select className={`${campo} mt-1 block`} value={situacao} onChange={e => setSituacao(e.target.value as Situacao)}>
-              <option value="TODOS">Todos</option>
-              <option value="ABERTO">Em execução / pausados</option>
+            <select className={`${campo} mt-1 block`} value={f.status} onChange={e => set('status', e.target.value as Filtros['status'])}>
+              <option value="">Todos</option>
+              <option value="EM_ANDAMENTO">Em execução / pausados</option>
               <option value="FINALIZADO">Finalizados</option>
             </select>
           </label>
-        <label className="text-[10px] font-bold uppercase text-slate-400">Galpão
-          <select className={`${campo} mt-1 block`} value={galpao} onChange={e => setGalpao(e.target.value)}>
-            <option value="">Todos</option>
-            {GALPOES.map(g => <option key={g}>{g}</option>)}
-          </select>
-        </label>
-        <label className="text-[10px] font-bold uppercase text-slate-400">De
-          <input type="date" className={`${campo} mt-1 block`} value={de} max={ate || undefined} onChange={e => setDe(e.target.value)} />
-        </label>
-        <label className="text-[10px] font-bold uppercase text-slate-400">Até
-          <input type="date" className={`${campo} mt-1 block`} value={ate} min={de || undefined} onChange={e => setAte(e.target.value)} />
-        </label>
-        <div className="flex flex-wrap gap-1">
-          {([['Hoje', 0, 0], ['Ontem', 1, 1], ['7 dias', 6, 0], ['30 dias', 29, 0]] as const).map(([r, a, b]) => (
-            <button key={r} type="button" onClick={() => { setDe(dataISO(a)); setAte(dataISO(b)); }}
-              className="rounded-lg border border-slate-700 px-2.5 py-1.5 text-[11px] font-bold text-slate-300 hover:bg-slate-800">{r}</button>
-          ))}
-          <button type="button" onClick={() => { setDe(''); setAte(''); }} title="Mostrar todas as datas"
-            className="rounded-lg border border-slate-700 px-2.5 py-1.5 text-[11px] font-bold text-slate-300 hover:bg-slate-800">Tudo</button>
-        </div>
-        <label className="min-w-[220px] flex-1 text-[10px] font-bold uppercase text-slate-400">Buscar
-          <div className="relative mt-1">
-            <Search className="absolute left-2 top-2 h-3.5 w-3.5 text-slate-500" />
-            <input className={`${campo} w-full pl-7`} value={busca} onChange={e => setBusca(e.target.value)}
-              placeholder="Nº do processo, caçamba, cliente, rua ou colaborador" />
+          <label className="text-[10px] font-bold uppercase text-slate-400">Galpão
+            <select className={`${campo} mt-1 block`} value={f.galpao} onChange={e => set('galpao', e.target.value)}>
+              <option value="">Todos</option>
+              {GALPOES.map(g => <option key={g}>{g}</option>)}
+            </select>
+          </label>
+          <label className={`text-[10px] font-bold uppercase text-slate-400 ${porID ? 'opacity-40' : ''}`}>De
+            <input type="date" disabled={porID} className={`${campo} mt-1 block`} value={f.de} max={f.ate || undefined} onChange={e => set('de', e.target.value)} />
+          </label>
+          <label className={`text-[10px] font-bold uppercase text-slate-400 ${porID ? 'opacity-40' : ''}`}>Até
+            <input type="date" disabled={porID} className={`${campo} mt-1 block`} value={f.ate} min={f.de || undefined} onChange={e => set('ate', e.target.value)} />
+          </label>
+          <div className={`flex flex-wrap gap-1 ${porID ? 'pointer-events-none opacity-40' : ''}`}>
+            {([['Hoje', 0, 0], ['Ontem', 1, 1], ['7 dias', 6, 0], ['30 dias', 29, 0]] as const).map(([r, a, b]) => (
+              <button key={r} type="button" onClick={() => setF(x => ({ ...x, de: dataISO(a), ate: dataISO(b) }))}
+                className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-bold ${f.de === dataISO(a) && f.ate === dataISO(b) ? 'border-emerald-400 bg-emerald-500/20 text-emerald-100' : 'border-slate-700 text-slate-300 hover:bg-slate-800'}`}>{r}</button>
+            ))}
+            <button type="button" onClick={() => setF(x => ({ ...x, de: '', ate: '' }))} title="Mostrar todas as datas"
+              className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-bold ${!f.de && !f.ate ? 'border-emerald-400 bg-emerald-500/20 text-emerald-100' : 'border-slate-700 text-slate-300 hover:bg-slate-800'}`}>Tudo</button>
           </div>
-        </label>
+          <button type="button" onClick={() => setMaisFiltros(v => !v)} aria-expanded={maisFiltros}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold ${maisFiltros || extras ? 'bg-violet-600 text-white' : 'border border-violet-500/50 text-violet-200 hover:bg-violet-500/10'}`}>
+            <SlidersHorizontal className="h-3.5 w-3.5" /> Mais filtros{extras ? ` (${extras})` : ''} {maisFiltros ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+          </button>
+          {(porID || extras > 0 || f.status || f.galpao) && (
+            <button type="button" onClick={() => setF(x => ({ ...filtrosIniciais(), de: x.de, ate: x.ate }))}
+              className="inline-flex items-center gap-1 rounded-lg border border-slate-700 px-2.5 py-1.5 text-xs font-bold text-slate-300 hover:bg-slate-800">
+              <X className="h-3.5 w-3.5" /> Limpar
+            </button>
+          )}
+        </div>
+        {porID && <p className="text-[11px] text-sky-300">Buscando pelo nº do processo em todas as datas.</p>}
+        {maisFiltros && (
+          <div className="border-t border-slate-800 pt-2">
+            <p className="mb-2 text-[11px] text-slate-400">Pergunte o que quiser: escolha um colaborador e o dia para ver as horas e quanto ele produziu, em quais processos e caçambas.</p>
+            <FiltrosAvancados f={f} setF={setF} opcoes={opcoes} ocultar={['processo', 'status', 'galpao']} />
+          </div>
+        )}
       </div>
 
       {erro && <p className="rounded-lg bg-rose-500/10 p-2 text-xs text-rose-300">{erro}</p>}
 
-      {/* Análise sob demanda: indicadores, colaboradores, gráficos e entradas/saídas. */}
-      {analise && (
-        <div className="space-y-3">
-          <PainelBIAvancado embutido />
-          <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3">
-            <button type="button" onClick={() => setEntradas(v => !v)} aria-expanded={entradas}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 px-3 py-2 text-xs font-bold text-slate-200 hover:bg-slate-800">
-              <Users className="h-4 w-4" /> {entradas ? 'Esconder' : 'Ver'} horas de cada colaborador por dia, rua e processo (usa as datas e a busca acima)
-              {entradas ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
-            </button>
-            {entradas && (
-              <div className="mt-3">
-                {/* Sem datas escolhidas, usa os últimos 30 dias. */}
-                <ListaColaboradores dados={dados} de={de || dataISO(29)} ate={ate || dataISO(0)} galpao={galpao} busca={busca} agora={agora}
-                  onVerProcesso={verProcesso} />
-              </div>
-            )}
-          </div>
+      {/* Análises sob demanda — usam o MESMO filtro de cima. */}
+      <div className="flex flex-wrap gap-2">
+        <button type="button" onClick={() => setAnalise(v => !v)} aria-expanded={analise}
+          className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-bold ${analise ? 'bg-violet-600 text-white' : 'border border-violet-500/50 text-violet-200 hover:bg-violet-500/10'}`}>
+          <BarChart3 className="h-4 w-4" /> {analise ? 'Esconder análises' : 'Ver análises (indicadores, colaboradores e gráficos)'}
+        </button>
+        <button type="button" onClick={() => setEntradas(v => !v)} aria-expanded={entradas}
+          className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-bold ${entradas ? 'bg-slate-700 text-white' : 'border border-slate-700 text-slate-200 hover:bg-slate-800'}`}>
+          <Users className="h-4 w-4" /> {entradas ? 'Esconder horas por colaborador' : 'Horas de cada colaborador por dia, rua e processo'}
+        </button>
+      </div>
+      {analise && <PainelBIAvancado embutido externo={{ f: fAnalise, setF: setFAnalise }} />}
+      {entradas && (
+        <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3">
+          {/* Sem datas (ou buscando pelo ID), usa os últimos 30 dias. */}
+          <ListaColaboradores dados={dadosFiltrados} de={de || dataISO(29)} ate={ate || dataISO(0)} galpao={f.galpao}
+            busca={f.colaborador} agora={agora} onVerProcesso={verProcesso} />
         </div>
       )}
 
-      <ListaProcessos dados={dados} recarregar={recarregar} isMaster={isMaster} filtros={{ galpao, de, ate, busca, situacao }} compacto />
+      <ListaProcessos dados={dadosFiltrados} recarregar={recarregar} isMaster={isMaster} compacto
+        filtros={{ galpao: f.galpao, de, ate, busca: '', situacao: situacaoDe(f.status) }} />
     </section>
   );
 };
