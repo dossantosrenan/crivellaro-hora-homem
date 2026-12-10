@@ -18,6 +18,7 @@ import { AbasIniciarProcesso } from './features/processo-abas/AbasIniciarProcess
 import { CadastrosRapidos } from './features/cadastros-rapidos/CadastrosRapidos';
 import { PaginaFinalizados } from './features/historico-ruas/PaginaFinalizados';
 import { PaginaEmExecucao } from './features/em-execucao/PaginaEmExecucao';
+import { PaginaFotosVideos } from './features/fotos-videos/PaginaFotosVideos';
 import { PaginaProcessoMaster } from './features/processo-master/PaginaProcessoMaster';
 import { useEmAndamentoAoVivo } from './features/operacao-ao-vivo/useEmAndamentoAoVivo';
 import { useAuthSession } from './hooks/useAuthSession';
@@ -85,6 +86,10 @@ export function App() {
             {aba === 'ruas_finalizadas' && (
               // O que já terminou, nos 4 tópicos (Rua, Manual, Monte, Umidade), sem misturar.
               <PaginaFinalizados isMaster={session.perfil === 'Master'} galpao={session.galpao} perfil={session.perfil} usuario={session.usuario} />
+            )}
+            {aba === 'fotos_videos' && (
+              // Arquivo central: fotos e vídeos tirados dentro de cada processo, com nº e caçamba.
+              <PaginaFotosVideos />
             )}
             {aba === 'maquinas' && (
               <MaquinasEquipamentosView galpaoAtivo={session.galpao} />
