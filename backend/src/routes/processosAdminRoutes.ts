@@ -21,6 +21,7 @@ import { prisma } from '../lib/prisma.js';
 import { requireRole } from '../middleware/auth.js';
 import { ACAO_EXCLUIDO, ACAO_REABERTO, registrarExclusao } from '../lib/protecaoSincronizacao.js';
 import { RUAS_PRODUCAO } from '../lib/ruas.js';
+import { mensagemDuplicado, processoComMesmoNumero } from '../lib/numeroProcesso.js';
 
 const router = Router();
 router.use(requireRole('Master'));
@@ -170,6 +171,11 @@ async function patchProcesso(req: Request, res: Response) {
   const input = processoPatch.parse(req.body);
   const atual = await prisma.processoOperacional.findUnique({ where: { id } });
   if (!atual) { res.status(404).json({ error: 'Processo não encontrado.' }); return; }
+
+  if (input.numero_processo !== undefined && input.numero_processo.toUpperCase() !== atual.numeroProcesso.trim().toUpperCase()) {
+    const repetido = await processoComMesmoNumero(input.numero_processo, id);
+    if (repetido) { res.status(409).json({ error: mensagemDuplicado(repetido) }); return; }
+  }
 
   if (input.rua && input.rua !== atual.rua && atual.status !== 'FINALIZADO') {
     const ocupada = await prisma.processoOperacional.findFirst({

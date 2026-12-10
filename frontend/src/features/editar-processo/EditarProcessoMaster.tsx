@@ -12,6 +12,7 @@ import type { AlocacaoOperador, ProcessoCacamba } from '../../services/sessionAl
 import { RUAS_PRODUCAO, normalizarRua } from '../ruas/ruas';
 import { CLIENTES_OFICIAIS, MATERIAIS_DESTAQUE } from '../../services/sessionAllocationEngine';
 import { useColaboradoresCadastrados } from '../colaboradores/ColaboradoresSugestoes';
+import { api } from '../../api/client';
 
 export type PatchProcesso = Partial<Pick<ProcessoCacamba,
   'numero_processo' | 'cacamba' | 'cliente_id' | 'material' | 'peso_kg' | 'molhado' | 'galpao' | 'rua' |
@@ -122,7 +123,7 @@ const Janela: React.FC<Props & { onFechar: () => void }> = ({ processo, alocacoe
   const setLinha = (id: string, k: keyof LinhaSessao, v: string | boolean) =>
     setLinhas(ls => ls.map(l => (l.id === id ? { ...l, [k]: v } : l)));
 
-  const salvar = () => {
+  const salvar = async () => {
     setErro(null);
     const peso = Number(String(f.peso_kg).replace(',', '.'));
     if (!f.numero_processo.trim() || !f.cacamba.trim() || f.cliente_id.trim().length < 3 || !f.material.trim()) {
@@ -185,6 +186,16 @@ const Janela: React.FC<Props & { onFechar: () => void }> = ({ processo, alocacoe
       desconto_almoco_min: Number(l.almoco || 0), motivo_parada: l.motivo.trim() || undefined,
     }));
     if (pedeAprovacao && !Object.keys(patchProc).length && !sessoes.length && !novas.length && !qtdExcluir) return setErro('Nada foi alterado.');
+    // Nº do processo não pode repetir (pedido do Renan, dez/2026).
+    if (patchProc.numero_processo) {
+      try {
+        const r = await api.get<{ existe: boolean; mensagem?: string }>(
+          `/operations/numero-processo?numero=${encodeURIComponent(patchProc.numero_processo)}&ignorar=${encodeURIComponent(processo.id)}`);
+        if (r.existe) return setErro(r.mensagem ?? 'Esse nº de processo já existe.');
+      } catch {
+        /* sem conexão: o servidor confere de novo ao gravar */
+      }
+    }
     onSalvar(patchProc, sessoes, linhas.filter(l => l.excluir && !l.nova).map(l => l.id), novas, pedeAprovacao ? motivo.trim() : undefined);
     onFechar();
   };
@@ -299,7 +310,7 @@ const Janela: React.FC<Props & { onFechar: () => void }> = ({ processo, alocacoe
 
         <div className="flex justify-end gap-2 border-t border-slate-800 px-5 py-3">
           <button type="button" onClick={onFechar} className="rounded-xl bg-slate-800 px-4 py-2 text-xs font-bold">Cancelar</button>
-          <button type="button" onClick={salvar} className="inline-flex items-center gap-1.5 rounded-xl bg-violet-600 px-5 py-2 text-xs font-black hover:bg-violet-500"><Save className="h-4 w-4" /> {pedeAprovacao ? 'Enviar para aprovação do Master' : 'Salvar alterações'}</button>
+          <button type="button" onClick={() => void salvar()} className="inline-flex items-center gap-1.5 rounded-xl bg-violet-600 px-5 py-2 text-xs font-black hover:bg-violet-500"><Save className="h-4 w-4" /> {pedeAprovacao ? 'Enviar para aprovação do Master' : 'Salvar alterações'}</button>
         </div>
       </div>
     </div>

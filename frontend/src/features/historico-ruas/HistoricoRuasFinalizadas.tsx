@@ -18,6 +18,7 @@ import { comecouAntes, historicoParaCSV, montarHistorico } from './historicoRuas
 import { DetalheProcessoAvancado } from '../detalhe-processo/DetalheProcessoAvancado';
 import { EditorProcesso, type ProcessoAdmin } from '../correcao-processos/CorrecaoProcessosMaster';
 import { EditarProcessoMaster } from '../editar-processo/EditarProcessoMaster';
+import { ExcluirProcessoButton } from '../excluir-processo/ExcluirProcessoButton';
 import { normalizarRua } from '../ruas/ruas';
 
 export interface Snapshot { processos: ProcessoCacamba[]; alocacoes: AlocacaoOperador[] }
@@ -402,8 +403,9 @@ export const ListaProcessos: React.FC<{
                                   onSalvar={(processo, sessoes, excluir, novas, motivo) =>
                                     pedirCorrecao(p.id, { processo, sessoes, excluir, novas }, motivo)}
                                 />
+                                <ExcluirProcessoButton processoId={p.id} numeroProcesso={p.numero_processo} rua={p.rua} pedirAprovacao onExcluido={() => undefined} />
                                 <span className="text-[11px] text-slate-400">
-                                  Algo errado (nº do processo, caçamba, peso, pessoas, horários)? Corrija aqui. Vai para o Master aprovar.
+                                  Algo errado (nº do processo, caçamba, peso, pessoas, horários) ou processo duplicado? Corrija ou exclua aqui. Vai para o Master aprovar.
                                 </span>
                               </div>
                             )}

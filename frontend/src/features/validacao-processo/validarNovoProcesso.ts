@@ -22,14 +22,18 @@ const norm = (v: string) => v.trim().toUpperCase();
 export function validarNovoProcesso(
   c: CamposNovoProcesso,
   ativos: ProcessoAtivo[] = [],
-  clientesValidos: readonly string[] = []
+  clientesValidos: readonly string[] = [],
+  /** Todos os processos conhecidos (inclusive finalizados): o nº não pode repetir nunca. */
+  todos: (ProcessoAtivo & { status?: string })[] = []
 ): ErrosProcesso {
   const e: ErrosProcesso = {};
 
   if (!c.numeroProcesso.trim()) e.numeroProcesso = 'Informe o Nº do processo.';
   else {
     const dup = ativos.find(p => norm(p.numero_processo) === norm(c.numeroProcesso));
+    const fin = todos.find(p => norm(p.numero_processo) === norm(c.numeroProcesso));
     if (dup) e.numeroProcesso = `Processo já aberto na rua ${dup.rua}.`;
+    else if (fin) e.numeroProcesso = `O processo #${fin.numero_processo} já existe (rua ${fin.rua}${fin.status === 'FINALIZADO' ? ', finalizado' : ''}). Não pode repetir o nº.`;
   }
 
   if (!c.cacamba.trim()) e.cacamba = 'Informe o número da caçamba.';
