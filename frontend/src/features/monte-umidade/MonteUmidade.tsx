@@ -35,7 +35,7 @@ import {
 import { normalizarMaterial, recarregarMateriais, useTodosMateriais } from './useMateriais';
 import { CentroExecucaoMU, HOVER_BOTAO } from './CentroExecucaoMU';
 import { CartoesStartParada } from '../start-parada/CartoesStartParada';
-import { paradaAberta } from './monteUmidadeEngine';
+import { horarioProprio, paradaAberta } from './monteUmidadeEngine';
 import { MATERIAIS_DESTAQUE } from '../../services/sessionAllocationEngine';
 import { CartaoEmExecucao, GradeCartoes, ListaVazia } from '../em-execucao/CartaoEmExecucao';
 
@@ -61,7 +61,11 @@ const pct = (n: number) => `${(n * 100).toLocaleString('pt-BR', { maximumFractio
 const comSegundos = (h: string) => (h.length === 5 ? `${h}:00` : h);
 
 interface PessoaForm { nome: string; funcao: string; }
-interface ProcessoForm { cliente: string; numeroProcesso: string; cacamba: string; material: string; pesoKg: string; rua: string; condicao: Condicao; }
+interface ProcessoForm {
+  cliente: string; numeroProcesso: string; cacamba: string; material: string; pesoKg: string; rua: string; condicao: Condicao;
+  /** Horário próprio do processo (vem do Centro de Operação); mantido ao corrigir a execução. */
+  horario?: { inicio: string; fim: string | null } | null;
+}
 interface Formulario {
   tipo: TipoMonteUmidade;
   equipe: PessoaForm[];
@@ -97,6 +101,7 @@ function paraFormulario(e: ExecucaoMU): Formulario {
     processos: e.processos.length ? e.processos.map(p => ({
       cliente: p.cliente, numeroProcesso: p.numeroProcesso, cacamba: p.cacamba, material: p.material,
       pesoKg: String(p.pesoKg), rua: p.rua ?? '', condicao: (p.condicao as Condicao) ?? 'SECO',
+      horario: horarioProprio(p, e),
     })) : [processoVazio()],
   };
 }
@@ -134,6 +139,7 @@ function montarCorpo(f: Formulario): { corpo?: Record<string, unknown> & { proce
     processos.push({
       cliente: normalizarNomeCliente(p.cliente), numeroProcesso: p.numeroProcesso.trim(), cacamba: p.cacamba.trim(),
       material: normalizarMaterial(p.material), pesoKg: peso, rua: p.rua.trim(), condicao: p.condicao,
+      ...(p.horario ?? {}),
     });
   }
   return {
@@ -357,7 +363,7 @@ export const MonteUmidade: React.FC<Props> = ({ tipo, usuario, perfil, galpaoPad
             ? 'Equipes trabalhando agora. Toque numa para abrir o Centro de Operação (equipe, caçambas, almoço, parada, fotos e finalizar).'
             : modo === 'finalizados'
             ? 'Execuções já finalizadas no mês. Abra para ver tudo, corrigir (vai para o Master aprovar) ou ver fotos.'
-            : 'Lance uma execução por equipe: quem trabalhou, o horário e todos os processos (caçambas) feitos nesse período. O tempo líquido desconta o almoço; a hora-homem é o tempo líquido vezes o número de pessoas da equipe.'}
+            : 'Lance uma execução por equipe: quem trabalhou, o horário e os processos (caçambas). Hora-homem = tempo líquido (sem almoço e paradas) × pessoas.'}
         </p>
         {modo === 'lancar' && (
           <p className="mt-1 text-sm font-semibold text-cyan-200/90">
@@ -635,8 +641,7 @@ export const MonteUmidade: React.FC<Props> = ({ tipo, usuario, perfil, galpaoPad
           <input type="month" value={mes} onChange={e => e.target.value && setMes(e.target.value)} className={`${campo} w-40`} />
         </div>
         <p className="flex-1 text-xs text-slate-500">
-          Execuções finalizadas no mês. Indicadores, resumos por dia, cliente, material e condição,
-          gráficos e Excel ficam no BI Executivo → {titulo}.
+          Indicadores, gráficos e Excel: BI Executivo → {titulo}.
         </p>
         <div className="flex gap-2">
           <button type="button" onClick={carregar} className={`${HOVER_BOTAO} inline-flex items-center gap-1.5 rounded-lg border border-slate-700 px-3 py-2 text-xs font-bold text-slate-300 hover:bg-slate-800`}>

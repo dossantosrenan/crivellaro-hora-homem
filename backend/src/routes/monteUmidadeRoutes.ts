@@ -41,6 +41,12 @@ const processoSchema = z.object({
   pesoKg: z.number().nonnegative().max(1_000_000),
   rua: z.string().transform(espacos).pipe(z.string().max(40)).default(''),
   condicao: z.enum(CONDICOES).default('SECO'),
+  /**
+   * Horário próprio do processo (caçamba). Sem início = o mesmo da execução.
+   * Fim vazio = processo ainda em andamento (a hora final só se sabe quando a prensa termina).
+   */
+  inicio: iso.nullable().optional(),
+  fim: iso.nullable().optional(),
 });
 
 const execucaoSchema = z.object({
@@ -67,6 +73,17 @@ function validarHorarios(e: Execucao): string | null {
     if (!(fim > ini)) return 'O fim precisa ser depois do início.';
     if (fim > agora) return 'Não é possível lançar horários no futuro.';
     if (e.almocoMin * 60_000 >= fim - ini) return 'O almoço não pode ser maior que o tempo da execução.';
+  }
+  for (const [i, p] of e.processos.entries()) {
+    if (!p.inicio) continue;
+    const pi = new Date(p.inicio).getTime();
+    const nome = `Processo ${i + 1}${p.numeroProcesso ? ` (#${p.numeroProcesso})` : ''}`;
+    if (pi > agora) return `${nome}: o início não pode ser no futuro.`;
+    if (p.fim) {
+      const pf = new Date(p.fim).getTime();
+      if (!(pf > pi)) return `${nome}: o fim precisa ser depois do início.`;
+      if (pf > agora) return `${nome}: o fim não pode ser no futuro.`;
+    }
   }
   return null;
 }
@@ -105,8 +122,9 @@ function dadosProcessos(e: Execucao) {
     molhado: p.condicao === 'MOLHADO',
     ordem,
     tipo: exec.tipo,
-    inicio: exec.inicio,
-    fim: exec.fim,
+    // Horário próprio do processo, se lançado; senão o da execução.
+    inicio: p.inicio ? new Date(p.inicio) : exec.inicio,
+    fim: p.inicio ? (p.fim ? new Date(p.fim) : null) : exec.fim,
     almocoMin: exec.almocoMin,
     operadores: exec.operadores,
     operador1: exec.operadores[0] ?? null,
@@ -248,7 +266,15 @@ router.post('/execucoes/:id/operacao', seguro(async (req, res) => {
     const e = await tx.execucaoMonteUmidade.update({
       where: { id }, data: { ...data, ...(novasParadas ? { paradas: novasParadas } : {}), atualizadoPor: autor }, include: comProcessos,
     });
-    if (Object.keys(data).length) await tx.monteUmidade.updateMany({ where: { execucaoId: id }, data: { ...data, atualizadoPor: autor } });
+    if (Object.keys(data).length) {
+      const { fim, ...resto } = data;
+      if (Object.keys(resto).length) await tx.monteUmidade.updateMany({ where: { execucaoId: id }, data: { ...resto, atualizadoPor: autor } });
+      // Finalizar: só os processos que seguem o horário da execução recebem a hora final.
+      // Processo com horário próprio fica como está (a hora final dele é lançada no próprio processo).
+      if (fim) {
+        await tx.monteUmidade.updateMany({ where: { execucaoId: id, inicio: atual.inicio, fim: atual.fim }, data: { fim, atualizadoPor: autor } });
+      }
+    }
     return e;
   });
   await prisma.auditLog.create({

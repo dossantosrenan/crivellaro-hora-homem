@@ -210,7 +210,10 @@ export const DynamicProcessManager: React.FC<{ galpao?: string; perfil?: string;
   const selectedProcesso: ProcessoCacamba | null = useMemo(() => {
     if (!visibleRuaPanel) return null;
     if (selectedProcessId) {
-      return processos.find(p => p.id === selectedProcessId) ?? activeProcessos.find(p => normalizarRua(p.rua) === visibleRuaPanel) ?? null;
+      // Iniciar Processo é só para lançar: processo finalizado não fica aparecendo embaixo (ele está em Ruas Finalizadas).
+      const escolhido = processos.find(p => p.id === selectedProcessId);
+      if (escolhido && escolhido.status !== 'FINALIZADO') return escolhido;
+      return activeProcessos.find(p => normalizarRua(p.rua) === visibleRuaPanel) ?? null;
     }
     return activeProcessos.find(p => normalizarRua(p.rua) === visibleRuaPanel) ?? null;
   }, [processos, activeProcessos, selectedProcessId, visibleRuaPanel]);
@@ -677,9 +680,6 @@ export const DynamicProcessManager: React.FC<{ galpao?: string; perfil?: string;
             <Package className="w-5 h-5 text-emerald-400" />
             <h2 className="text-lg font-black text-white">Iniciar Processo (Caçamba)</h2>
           </div>
-          <span className="text-sm font-bold uppercase tracking-wider text-emerald-300">
-            Sessões Dinâmicas por Operador
-          </span>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-4 gap-4">

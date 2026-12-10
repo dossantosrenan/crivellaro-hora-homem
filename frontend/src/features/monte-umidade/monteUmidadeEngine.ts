@@ -26,6 +26,24 @@ export interface ProcessoMU {
   pesoKg: number;
   rua: string;
   condicao: Condicao;
+  /** Horário do processo (caçamba). O banco guarda sempre; se for igual ao da execução, é o dela. */
+  inicio?: string | null;
+  /** null = processo ainda em andamento (a hora final só se sabe quando a prensa termina). */
+  fim?: string | null;
+}
+
+const msOuNull = (v?: string | null) => (v ? new Date(v).getTime() : null);
+
+/** Horário próprio do processo, ou null quando é o mesmo da execução. */
+export function horarioProprio(p: Pick<ProcessoMU, 'inicio' | 'fim'>, e: { inicio: string; fim: string | null }): { inicio: string; fim: string | null } | null {
+  if (!p.inicio) return null;
+  if (msOuNull(p.inicio) === msOuNull(e.inicio) && msOuNull(p.fim) === msOuNull(e.fim)) return null;
+  return { inicio: p.inicio, fim: p.fim ?? null };
+}
+
+/** Horário que vale para o processo (o próprio ou o da execução). */
+export function horarioDoProcesso(p: Pick<ProcessoMU, 'inicio' | 'fim'>, e: { inicio: string; fim: string | null }): { inicio: string; fim: string | null } {
+  return horarioProprio(p, e) ?? { inicio: e.inicio, fim: e.fim };
 }
 
 export interface ParadaMU { motivo: string; inicio: string; fim: string | null; }

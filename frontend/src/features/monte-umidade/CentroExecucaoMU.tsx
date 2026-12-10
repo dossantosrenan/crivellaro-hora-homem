@@ -32,7 +32,7 @@ import { FUNCAO_PADRAO, funcaoDoNome, rotuloComFuncao } from '../funcoes/funcoes
 import { FuncaoSelect } from '../funcoes/FuncaoSelect';
 import { MATERIAIS_DESTAQUE } from '../../services/sessionAllocationEngine';
 import {
-  CONDICOES, Condicao, ExecucaoMU, MOTIVOS_PARADA_LOTE, ProcessoMU, diaLocal, minutosParados, paradaAberta, horaHomem, kgPorHH, pesoExecucao, qtdCacambas, rotuloCondicao,
+  CONDICOES, Condicao, ExecucaoMU, MOTIVOS_PARADA_LOTE, ProcessoMU, diaLocal, horarioDoProcesso, horarioProprio, minutosParados, paradaAberta, horaHomem, kgPorHH, pesoExecucao, qtdCacambas, rotuloCondicao,
 } from './monteUmidadeEngine';
 import { normalizarMaterial } from './useMateriais';
 
@@ -54,15 +54,31 @@ const horaBR = (iso: string) => new Date(iso).toLocaleTimeString('pt-BR', { hour
 
 const MOTIVO_MASTER = 'Correção do Master no Monte & Umidade';
 
-interface ProcessoEdicao { cliente: string; numeroProcesso: string; cacamba: string; material: string; pesoKg: string; rua: string; condicao: Condicao; }
+interface ProcessoEdicao {
+  cliente: string; numeroProcesso: string; cacamba: string; material: string; pesoKg: string; rua: string; condicao: Condicao;
+  /** Data e hora (datetime-local, com segundos). Fim vazio = processo ainda em andamento. */
+  inicio: string; fim: string;
+}
 
-const paraEdicao = (p: ProcessoMU): ProcessoEdicao => ({
-  cliente: p.cliente, numeroProcesso: p.numeroProcesso, cacamba: p.cacamba, material: p.material,
-  pesoKg: String(p.pesoKg ?? ''), rua: p.rua ?? '', condicao: (p.condicao as Condicao) ?? 'SECO',
-});
+/** ISO → "AAAA-MM-DDTHH:MM:SS" no horário local (campo datetime-local). */
+const paraCampoData = (iso?: string | null) => {
+  if (!iso) return '';
+  const d = new Date(iso);
+  return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}T${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}`;
+};
+const agoraCampo = () => paraCampoData(new Date().toISOString());
+
+const paraEdicao = (p: ProcessoMU, e: ExecucaoMU): ProcessoEdicao => {
+  const h = horarioDoProcesso(p, e);
+  return {
+    cliente: p.cliente, numeroProcesso: p.numeroProcesso, cacamba: p.cacamba, material: p.material,
+    pesoKg: String(p.pesoKg ?? ''), rua: p.rua ?? '', condicao: (p.condicao as Condicao) ?? 'SECO',
+    inicio: paraCampoData(h.inicio), fim: paraCampoData(h.fim),
+  };
+};
 const processoNovo = (base?: ProcessoMU): ProcessoEdicao => ({
   cliente: base?.cliente ?? '', numeroProcesso: '', cacamba: '', material: base?.material ?? 'PAPELÃO', pesoKg: '', rua: base?.rua ?? '',
-  condicao: (base?.condicao as Condicao) ?? 'SECO',
+  condicao: (base?.condicao as Condicao) ?? 'SECO', inicio: agoraCampo(), fim: '',
 });
 
 function validarProcesso(p: ProcessoEdicao): { processo?: ProcessoMU; erro?: string } {
@@ -72,10 +88,18 @@ function validarProcesso(p: ProcessoEdicao): { processo?: ProcessoMU; erro?: str
   if (!p.material.trim()) return { erro: 'Informe o material.' };
   const peso = Number(p.pesoKg.replace(/\./g, '').replace(',', '.') || 0);
   if (!Number.isFinite(peso) || peso < 0) return { erro: 'Peso inválido.' };
+  const ini = p.inicio ? new Date(p.inicio) : null;
+  if (!ini || Number.isNaN(ini.getTime())) return { erro: 'Informe a data e a hora de início do processo.' };
+  const fim = p.fim ? new Date(p.fim) : null;
+  if (fim && Number.isNaN(fim.getTime())) return { erro: 'Data/hora de fim inválida.' };
+  if (fim && fim <= ini) return { erro: 'O fim do processo precisa ser depois do início.' };
+  const limite = Date.now() + 5 * 60_000;
+  if (ini.getTime() > limite || (fim && fim.getTime() > limite)) return { erro: 'Não é possível lançar horário no futuro.' };
   return {
     processo: {
       cliente: normalizarNomeCliente(p.cliente), numeroProcesso: p.numeroProcesso.trim(), cacamba: p.cacamba.trim(),
       material: normalizarMaterial(p.material), pesoKg: peso, rua: p.rua.trim(), condicao: p.condicao,
+      inicio: ini.toISOString(), fim: fim ? fim.toISOString() : null,
     },
   };
 }
@@ -85,6 +109,8 @@ function corpoDe(e: ExecucaoMU, mudar: { operadores?: string[]; processos?: Proc
   const processos = (mudar.processos ?? e.processos).map(p => ({
     cliente: p.cliente, numeroProcesso: p.numeroProcesso, cacamba: p.cacamba, material: p.material,
     pesoKg: Number(p.pesoKg) || 0, rua: p.rua ?? '', condicao: (p.condicao as Condicao) ?? 'SECO',
+    // Só manda o horário quando é próprio do processo (senão vale o da execução).
+    ...(horarioProprio(p, e) ?? {}),
   }));
   return {
     tipo: e.tipo, inicio: e.inicio, fim: e.fim, almocoMin: mudar.almocoMin ?? e.almocoMin ?? 0,
@@ -229,7 +255,7 @@ export const CentroExecucaoMU: React.FC<Props> = ({
 
   // ---- Processos ----
   const abrirEdicaoProc = (i: number) => {
-    const p = paraEdicao(e.processos[i]);
+    const p = paraEdicao(e.processos[i], e);
     setProcForm(p); setEditandoProc(i);
     setMaterialOutro(!(MATERIAIS_DESTAQUE as readonly string[]).includes(p.material));
   };
@@ -253,6 +279,16 @@ export const CentroExecucaoMU: React.FC<Props> = ({
     if (await enviar({ processos: e.processos.map((p, j) => (j === editandoProc ? processo : p)) }, `Corrigir processo #${antigo.numeroProcesso}`)) {
       setEditandoProc(null);
     }
+  };
+
+  /** Hora final do processo (ex.: quando a prensa termina). */
+  const fimAgoraProc = async (i: number) => {
+    const p = e.processos[i];
+    const h = horarioDoProcesso(p, e);
+    const fim = new Date().toISOString();
+    if (!window.confirm(`Lançar agora a hora final do processo #${p.numeroProcesso} (caçamba ${p.cacamba})?`)) return;
+    await enviar({ processos: e.processos.map((x, j) => (j === i ? { ...x, inicio: h.inicio, fim } : x)) },
+      `Hora final do processo #${p.numeroProcesso}: ${horaBR(fim)}`);
   };
 
   const removerProc = async (i: number) => {
@@ -358,6 +394,22 @@ export const CentroExecucaoMU: React.FC<Props> = ({
         <label><span className={rotulo}>Rua</span>
           <input list={listaRuas} value={procForm.rua} onChange={ev => setProc({ rua: ev.target.value })} placeholder="2.02/01" className={campo} />
         </label>
+        <div className="col-span-2 grid gap-2 md:col-span-4">
+        <label><span className={rotulo}>Início do processo (dia e hora)</span>
+          <input type="datetime-local" step={1} value={procForm.inicio} onChange={ev => setProc({ inicio: ev.target.value })} className={campo} />
+        </label>
+        <div><span className={rotulo}>Fim do processo (vazio = ainda em andamento)</span>
+          <div className="flex gap-1.5">
+            <input type="datetime-local" step={1} value={procForm.fim} onChange={ev => setProc({ fim: ev.target.value })} className={campo} />
+            <button type="button" onClick={() => setProc({ fim: agoraCampo() })} title="Hora final = agora"
+              className={`${HOVER_BOTAO} shrink-0 rounded-lg border border-slate-700 bg-slate-900 px-3 text-xs font-bold text-slate-200 hover:bg-slate-800 hover:text-white`}>Agora</button>
+            {procForm.fim && (
+              <button type="button" onClick={() => setProc({ fim: '' })} title="Deixar sem hora final"
+                className={`${HOVER_BOTAO} shrink-0 rounded-lg border border-slate-700 bg-slate-900 px-3 text-xs font-bold text-slate-200 hover:bg-slate-800 hover:text-white`}>Limpar</button>
+            )}
+          </div>
+        </div>
+        </div>
         <div className="col-span-2"><span className={rotulo}>Condição</span>
           <div className="flex flex-wrap gap-1.5">
             {CONDICOES.map(c => <Pilula key={c.id} ativo={procForm.condicao === c.id} onClick={() => setProc({ condicao: c.id })}>{c.rotulo}</Pilula>)}
@@ -620,9 +672,26 @@ export const CentroExecucaoMU: React.FC<Props> = ({
                         <p className="text-sm font-black text-white">#{p.numeroProcesso} <span className="font-bold text-slate-300">• {p.cliente}</span></p>
                         <p className="mt-0.5 text-xs font-bold text-amber-200">Caçamba {p.cacamba} • {kg(p.pesoKg)} kg</p>
                         <p className="mt-0.5 text-xs text-slate-400">{p.material} • {rotuloCondicao(p.condicao)}{p.rua ? ` • Rua ${p.rua}` : ''}</p>
+                        {(() => {
+                          const h = horarioDoProcesso(p, e);
+                          return (
+                            <p className="mt-1 text-xs font-bold text-slate-200">
+                              <Clock className="mr-1 inline h-3.5 w-3.5 text-cyan-300" />
+                              Início {dataHora(h.inicio)} • Fim {h.fim
+                                ? (diaLocal(h.fim) !== diaLocal(h.inicio) ? dataHora(h.fim) : horaBR(h.fim))
+                                : <span className="text-amber-300">em andamento</span>}
+                            </p>
+                          );
+                        })()}
                       </div>
-                      <div className="flex items-center gap-1">
-                        <button type="button" onClick={() => abrirEdicaoProc(i)} title="Editar processo" aria-label={`Editar processo ${p.numeroProcesso}`}
+                      <div className="flex flex-wrap items-center justify-end gap-1">
+                        {!horarioDoProcesso(p, e).fim && (
+                          <button type="button" onClick={() => void fimAgoraProc(i)} title="Lançar a hora final deste processo agora"
+                            className={`${HOVER_BOTAO} inline-flex items-center gap-1 rounded-lg bg-emerald-700 px-2.5 py-2 text-xs font-black text-white hover:bg-emerald-600`}>
+                            <Flag className="h-3.5 w-3.5" /> Fim agora
+                          </button>
+                        )}
+                        <button type="button" onClick={() => abrirEdicaoProc(i)} title="Editar processo (dados, início e fim)" aria-label={`Editar processo ${p.numeroProcesso}`}
                           className={`${HOVER_BOTAO} rounded-lg bg-slate-800 p-2 text-slate-300 hover:bg-slate-700 hover:text-white`}>
                           <Edit3 className="h-4 w-4" />
                         </button>
