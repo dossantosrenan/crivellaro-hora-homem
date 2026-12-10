@@ -2,7 +2,7 @@
  * PedidosCorrecao — aviso no topo do app.
  *  - Master: "N correções aguardando sua aprovação", com o ANTES e o DEPOIS de cada pedido,
  *    quem pediu, o motivo, e os botões Aprovar / Recusar.
- *  - Demais perfis: "Seus pedidos de correção" (aguardando, aprovado, recusado).
+ *  - Demais perfis não veem nada (sem resposta para quem pediu: pedido do Renan, dez/2026).
  * Os pedidos vêm do "Corrigir processo" / "Excluir Processo" da rua e do Monte & Umidade.
  */
 import React, { useCallback, useEffect, useState } from 'react';
@@ -115,7 +115,6 @@ const SELO: Record<Status, string> = {
 const NOME_STATUS: Record<Status, string> = { PENDENTE: 'Aguardando o Master', APROVADA: 'Aprovada', RECUSADA: 'Recusada', ERRO: 'Aprovada com problema' };
 
 export const CartaoPedido: React.FC<{ p: Pedido; master: boolean; onDecidido?: () => void }> = ({ p, master, onDecidido }) => {
-  const [obs, setObs] = useState('');
   const [ocupado, setOcupado] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const linhas = linhasDoPedido(p);
@@ -123,7 +122,7 @@ export const CartaoPedido: React.FC<{ p: Pedido; master: boolean; onDecidido?: (
   const decidir = async (acao: 'aprovar' | 'recusar') => {
     setOcupado(true); setErro(null);
     try {
-      const r = await api.post<{ status: Status; erros?: string[] }>(`/operations/solicitacoes/${encodeURIComponent(p.id)}/${acao}`, acao === 'recusar' ? { observacao: obs.trim() || undefined } : {});
+      const r = await api.post<{ status: Status; erros?: string[] }>(`/operations/solicitacoes/${encodeURIComponent(p.id)}/${acao}`, {});
       if (r.erros?.length) window.alert(`Aprovado, mas algumas partes não foram aplicadas:\n\n${r.erros.join('\n')}`);
       onDecidido?.();
     } catch (e) {
@@ -142,19 +141,19 @@ export const CartaoPedido: React.FC<{ p: Pedido; master: boolean; onDecidido?: (
             {TIPO[p.tipo]} • pedido por <b className="text-slate-200">{p.solicitadoPor}</b> ({p.solicitadoPerfil}) em {quando(p.createdAt)}
           </p>
         </div>
-        <span className={`rounded-md border px-2 py-0.5 text-[10px] font-black ${SELO[p.status]}`}>{NOME_STATUS[p.status]}</span>
+        {p.status !== 'PENDENTE' && <span className={`rounded-md border px-2 py-0.5 text-[10px] font-black ${SELO[p.status]}`}>{NOME_STATUS[p.status]}</span>}
       </div>
       <p className="mt-1 text-slate-300">Motivo: <i>{p.motivo}</i></p>
       {linhas.length > 0 && (
         <div className="mt-2 overflow-x-auto">
           <table className="w-full min-w-[520px] text-left text-[11px]">
-            <thead className="text-[10px] uppercase text-slate-500"><tr><th className="px-2 py-1">O quê</th><th className="px-2 py-1">Antes</th><th className="px-2 py-1">Depois (pedido)</th></tr></thead>
+            <thead className="text-[10px] uppercase text-slate-500"><tr><th className="px-2 py-1">O quê</th><th className="px-2 py-1">Antes</th><th className="px-2 py-1 text-red-400">Depois</th></tr></thead>
             <tbody className="divide-y divide-slate-800">
               {linhas.map((l, i) => (
                 <tr key={i}>
                   <td className="px-2 py-1 font-bold text-slate-200">{l.item}</td>
-                  <td className="whitespace-pre-line px-2 py-1 text-rose-200/90">{l.antes}</td>
-                  <td className="whitespace-pre-line px-2 py-1 font-bold text-emerald-200">{l.depois}</td>
+                  <td className="whitespace-pre-line px-2 py-1.5 text-slate-300">{l.antes}</td>
+                  <td className="whitespace-pre-line px-2 py-1.5 text-sm font-black text-red-500">{l.depois}</td>
                 </tr>
               ))}
             </tbody>
@@ -172,8 +171,6 @@ export const CartaoPedido: React.FC<{ p: Pedido; master: boolean; onDecidido?: (
             className="inline-flex items-center gap-1 rounded-lg bg-emerald-700 px-3 py-1.5 font-black text-white hover:bg-emerald-600 disabled:opacity-50">
             {ocupado ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />} Aprovar
           </button>
-          <input value={obs} onChange={e => setObs(e.target.value)} placeholder="Observação para quem pediu (opcional)"
-            className="min-w-[200px] flex-1 rounded-lg border border-slate-700 bg-slate-900 px-2 py-1.5 text-white" />
           <button type="button" disabled={ocupado} onClick={() => void decidir('recusar')}
             className="inline-flex items-center gap-1 rounded-lg border border-rose-500/50 bg-rose-500/10 px-3 py-1.5 font-black text-rose-200 hover:bg-rose-500/20 disabled:opacity-50">
             <X className="h-3.5 w-3.5" /> Recusar
@@ -187,6 +184,13 @@ export const CartaoPedido: React.FC<{ p: Pedido; master: boolean; onDecidido?: (
 
 export const PedidosCorrecao: React.FC<{ perfil: string }> = ({ perfil }) => {
   const master = perfil === 'Master';
+  // Simples (pedido do Renan): só o Master vê. Quem pediu não recebe resposta nenhuma.
+  if (!master) return null;
+  return <PainelMaster />;
+};
+
+const PainelMaster: React.FC = () => {
+  const master = true;
   const [pendentes, setPendentes] = useState<Pedido[]>([]);
   const [decididas, setDecididas] = useState<Pedido[]>([]);
   const [aberto, setAberto] = useState(false);
@@ -198,13 +202,8 @@ export const PedidosCorrecao: React.FC<{ perfil: string }> = ({ perfil }) => {
   }, []);
   useEffect(() => leituraPeriodica(ler, 30_000), [ler]);
 
-  // Quem não é Master só vê o aviso enquanto tem pedido aguardando ou decidido nas últimas 24 h.
-  const recentes = decididas.filter(p => p.decididoEm && Date.now() - new Date(p.decididoEm).getTime() < 24 * 3_600_000);
-  if (master ? pendentes.length === 0 && !aberto : pendentes.length === 0 && recentes.length === 0) return null;
-
-  const titulo = master
-    ? `${pendentes.length} correç${pendentes.length === 1 ? 'ão' : 'ões'} aguardando sua aprovação`
-    : `Seus pedidos de correção: ${pendentes.length} aguardando o Master${recentes.length ? `, ${recentes.length} decidido(s) hoje` : ''}`;
+  if (pendentes.length === 0 && !aberto) return null;
+  const titulo = `${pendentes.length} correç${pendentes.length === 1 ? 'ão' : 'ões'} aguardando sua aprovação`;
 
   return (
     <div className="mb-4 rounded-2xl border border-amber-500/60 bg-slate-900 p-3 shadow-lg" data-aviso-correcoes>
@@ -217,8 +216,7 @@ export const PedidosCorrecao: React.FC<{ perfil: string }> = ({ perfil }) => {
       {aberto && (
         <div className="mt-3 space-y-2">
           {pendentes.map(p => <CartaoPedido key={p.id} p={p} master={master} onDecidido={ler} />)}
-          {master && !pendentes.length && <p className="text-xs text-slate-300">Nenhuma correção aguardando.</p>}
-          {!master && recentes.map(p => <CartaoPedido key={p.id} p={p} master={false} />)}
+          {!pendentes.length && <p className="text-xs text-slate-300">Nenhuma correção aguardando.</p>}
           {master && (
             <button type="button" onClick={() => setVerHistorico(v => !v)} className="text-[11px] font-bold text-amber-200 underline">
               {verHistorico ? 'Esconder histórico' : 'Ver pedidos já decididos'}
