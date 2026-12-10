@@ -34,8 +34,20 @@ const SEMPRE = '2000-01-01';
 const situacaoDe = (s: Filtros['status']): Situacao => (s === 'FINALIZADO' ? 'FINALIZADO' : s === 'EM_ANDAMENTO' ? 'ABERTO' : 'TODOS');
 const sem = (v: string) => v.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
 
-export const QuadroProcessosColaboradores: React.FC<{ isMaster: boolean }> = ({ isMaster }) => {
-  const [dados, setDados] = useState<Snapshot | null>(null);
+/** Só os processos destes IDs (BI Executivo → Manual). Sem a lista, mostra tudo (Ruas). */
+export function apenasProcessos<T extends Snapshot>(d: T | null, ids?: Set<string> | null): T | null {
+  if (!d || !ids) return d;
+  return { ...d, processos: d.processos.filter(p => ids.has(p.id)), alocacoes: d.alocacoes.filter(a => ids.has(a.processo_id)) };
+}
+
+export const QuadroProcessosColaboradores: React.FC<{
+  isMaster: boolean;
+  /** Só estes processos (ex.: lançados à mão). */
+  somenteIds?: Set<string> | null;
+  titulo?: string;
+}> = ({ isMaster, somenteIds, titulo = 'Processos' }) => {
+  const [dadosTodos, setDados] = useState<Snapshot | null>(null);
+  const dados = useMemo(() => apenasProcessos(dadosTodos, somenteIds), [dadosTodos, somenteIds]);
   const [erro, setErro] = useState<string | null>(null);
   const [agora, setAgora] = useState(Date.now());
   const [f, setF] = useState<Filtros>(filtrosIniciais);
@@ -127,7 +139,7 @@ export const QuadroProcessosColaboradores: React.FC<{ isMaster: boolean }> = ({ 
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="flex items-center gap-2 text-base font-black">
-            <ClipboardList className="h-5 w-5 text-sky-400" /> Processos
+            <ClipboardList className="h-5 w-5 text-sky-400" /> {titulo}
           </h2>
           <p className="text-xs text-slate-400">
             Um filtro só para a tela. Digite o nº do processo (é o nosso ID) e clique nele para ver caçamba, material, peso,
@@ -227,7 +239,7 @@ export const QuadroProcessosColaboradores: React.FC<{ isMaster: boolean }> = ({ 
           <Users className="h-4 w-4" /> {entradas ? 'Esconder horas por colaborador' : 'Horas de cada colaborador por dia, rua e processo'}
         </button>
       </div>
-      {analise && <PainelBIAvancado embutido externo={{ f: fAnalise, setF: setFAnalise }} />}
+      {analise && <PainelBIAvancado embutido externo={{ f: fAnalise, setF: setFAnalise }} somenteIds={somenteIds} />}
       {entradas && (
         <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3">
           {/* Sem datas (ou buscando pelo ID), usa os últimos 30 dias. */}

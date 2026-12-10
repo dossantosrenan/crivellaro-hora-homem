@@ -121,14 +121,24 @@ function intervaloDoMes(mes?: unknown): { de: Date; ate: Date } {
 
 const comProcessos = { processos: { orderBy: { ordem: 'asc' as const } } };
 
+/** ?de=AAAA-MM-DD&ate=AAAA-MM-DD (BI Executivo) — com margem de 1 dia por causa do fuso; o front filtra pelo dia local. */
+function intervaloDeDatas(de?: unknown, ate?: unknown): { de: Date; ate: Date } | null {
+  const ok = (v: unknown) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
+  if (!ok(de) || !ok(ate)) return null;
+  const ini = Date.parse(`${de}T00:00:00Z`);
+  const fim = Date.parse(`${ate}T00:00:00Z`);
+  if (!Number.isFinite(ini) || !Number.isFinite(fim) || fim < ini) return null;
+  return { de: new Date(ini - 86_400_000), ate: new Date(fim + 2 * 86_400_000) };
+}
+
 router.get('/execucoes', seguro(async (req, res) => {
-  const { de, ate } = intervaloDoMes(req.query.mes);
+  const { de, ate } = intervaloDeDatas(req.query.de, req.query.ate) ?? intervaloDoMes(req.query.mes);
   const tipo = TIPOS.includes(req.query.tipo as (typeof TIPOS)[number]) ? String(req.query.tipo) : undefined;
   const execucoes = await prisma.execucaoMonteUmidade.findMany({
     where: { inicio: { gte: de, lt: ate }, ...(tipo ? { tipo } : {}) },
     orderBy: [{ inicio: 'asc' }, { createdAt: 'asc' }],
     include: comProcessos,
-    take: 1000,
+    take: 5000,
   });
   res.json(execucoes);
 }));
