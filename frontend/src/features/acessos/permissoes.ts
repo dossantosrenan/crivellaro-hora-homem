@@ -28,6 +28,9 @@ export function podeVerAba(perfil: string, aba: PortalTab): boolean {
   // Fotos e Vídeos: todos os perfis (qualquer um pode ver e excluir — decisão do Renan).
   if (aba === 'fotos_videos') return true;
   if (ehPerfilCampo(perfil)) return aba === 'processo' || aba === 'em_execucao' || aba === 'ruas_finalizadas';
+  // Gestão & Vínculos e Apontamento Pátio saíram do menu (pedido do Renan, dez/2026): o app é de
+  // produtividade por processo. Os dados continuam no banco; colaboradores ficam em Cadastros Mestres.
+  if (aba === 'gestao' || aba === 'patio') return false;
   if (aba === 'acessos' || aba === 'finalizar_processos') return perfil === 'Master';
   // Master: as 4 abas por assunto (Rua, Manual, Monte, Umidade — cada uma com Livres, Em execução
   // e Finalizados) no lugar de Iniciar Processo, Em Execução e Ruas Finalizadas (mesmo conteúdo, sem repetir).
