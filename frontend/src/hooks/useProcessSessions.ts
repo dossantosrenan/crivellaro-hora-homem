@@ -435,8 +435,9 @@ export function useProcessSessions() {
   );
 
   const finalizeProcesso = useCallback(
-    (processoId: string, pesoKg?: number): ProcessClosingReport | null => {
-      const now = new Date().toISOString();
+    (processoId: string, pesoKg?: number, fimIso?: string): ProcessClosingReport | null => {
+      // fimIso: hora escolhida pelo Master (processo esquecido aberto); sem ela, fecha agora.
+      const now = fimIso ?? new Date().toISOString();
       const nowMs = new Date(now).getTime();
       let finalizedProc: ProcessoCacamba | null = null;
 
@@ -464,7 +465,8 @@ export function useProcessSessions() {
         a.processo_id === processoId && a.status === 'ATIVO'
           ? {
               ...a,
-              data_hora_fim: now,
+              // Quem entrou depois da hora escolhida fecha no próprio início (0 h).
+              data_hora_fim: new Date(a.data_hora_inicio).getTime() > new Date(now).getTime() ? a.data_hora_inicio : now,
               status: 'FINALIZADO' as const,
               motivo_parada: 'Fim do processo',
             }

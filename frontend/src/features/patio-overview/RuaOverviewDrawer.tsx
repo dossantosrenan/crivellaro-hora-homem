@@ -61,7 +61,9 @@ interface RuaOverviewDrawerProps {
   onPauseOperator: (alocacaoId: string, motivo: string) => void;
   onPauseOperation: (motivo: string) => void;
   onResumeOperation: () => void;
-  onFinalizeProcess: (pesoKg?: number) => void;
+  onFinalizeProcess: (pesoKg?: number, fimIso?: string) => void;
+  /** Master escolhe a hora do fim ao finalizar (processo esquecido aberto). */
+  master?: boolean;
   /** Galpão ativo (usado no histórico de Ruas Finalizadas). */
   galpao?: string;
   onResumeOperator: (operadorNome: string) => void;
@@ -259,6 +261,7 @@ export const RuaOverviewDrawer: React.FC<RuaOverviewDrawerProps> = ({
   onPauseOperation,
   onResumeOperation,
   onFinalizeProcess,
+  master = false,
   onResumeOperator,
   onEditCollaborator,
   onRemoveCollaborator,
@@ -697,7 +700,8 @@ export const RuaOverviewDrawer: React.FC<RuaOverviewDrawerProps> = ({
                   processo={processo}
                   alocacoes={alocacoes}
                   galpao={galpao}
-                  onConfirm={pesoKg => onFinalizeProcess(pesoKg)}
+                  master={master}
+                  onConfirm={(pesoKg, fimIso) => onFinalizeProcess(pesoKg, fimIso)}
                 />
               )}
             </>

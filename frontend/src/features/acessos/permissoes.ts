@@ -30,8 +30,10 @@ export function podeVerAba(perfil: string, aba: PortalTab): boolean {
   if (ehPerfilCampo(perfil)) return aba === 'processo' || aba === 'em_execucao' || aba === 'ruas_finalizadas';
   // Gestão & Vínculos, Apontamento Pátio e Máquinas e Equipamentos saíram do menu (pedido do Renan, dez/2026): o app é de
   // produtividade por processo. Os dados continuam no banco; colaboradores ficam em Cadastros Mestres.
-  if (aba === 'gestao' || aba === 'patio' || aba === 'maquinas') return false;
-  if (aba === 'acessos' || aba === 'finalizar_processos') return perfil === 'Master';
+  // Finalizar Processos também saiu: o Master encerra o processo esquecido no próprio Centro de Operação
+  // (Em execução de Rua/Manual/Monte/Umidade), escolhendo a hora do fim.
+  if (aba === 'gestao' || aba === 'patio' || aba === 'maquinas' || aba === 'finalizar_processos') return false;
+  if (aba === 'acessos') return perfil === 'Master';
   // Master: as 4 abas por assunto (Rua, Manual, Monte, Umidade — cada uma com Livres, Em execução
   // e Finalizados) no lugar de Iniciar Processo, Em Execução e Ruas Finalizadas (mesmo conteúdo, sem repetir).
   const POR_ASSUNTO: PortalTab[] = ['rua', 'manual', 'monte', 'umidade'];
