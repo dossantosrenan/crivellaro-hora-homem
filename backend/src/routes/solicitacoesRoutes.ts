@@ -15,6 +15,7 @@ import { Router, Request, Response, NextFunction } from 'express';
 import { z } from 'zod';
 import { prisma } from '../lib/prisma.js';
 import { executarCorrecao } from './processosAdminRoutes.js';
+import { mensagemDuplicado, processoComMesmoNumero } from '../lib/numeroProcesso.js';
 import { editarExecucao, excluirExecucao } from './monteUmidadeRoutes.js';
 
 const router = Router();
@@ -43,6 +44,11 @@ const correcaoProcessoSchema = z.object({
 });
 
 const ehMaster = (req: Request) => req.authUser?.perfil === 'Master';
+/**
+ * Correção de quem não é Master precisa da aprovação do Master? (regra do Renan, PR 29).
+ * Para liberar a correção direta para todos: variável CORRECAO_SEM_APROVACAO=1 no Render.
+ */
+export const CORRECAO_PEDE_APROVACAO = process.env.CORRECAO_SEM_APROVACAO !== '1';
 const usuario = (req: Request) => req.authUser?.usuario ?? 'SISTEMA';
 const json = (v: unknown) => JSON.stringify(v, (_k, x) => (typeof x === 'bigint' ? x.toString() : x));
 
@@ -71,7 +77,16 @@ async function fotografarAntes(tipo: Tipo, alvoId: string): Promise<{ antes: unk
 router.post('/', seguro(async (req, res) => {
   const input = criarSchema.parse(req.body);
   let depois: unknown = input.depois ?? null;
-  if (input.tipo === 'PROCESSO_CORRIGIR') depois = correcaoProcessoSchema.parse(input.depois ?? {});
+  if (input.tipo === 'PROCESSO_CORRIGIR') {
+    const pedido = correcaoProcessoSchema.parse(input.depois ?? {});
+    depois = pedido;
+    // Nº do processo não pode repetir: avisa já, sem esperar o Master.
+    const novoNumero = pedido.processo.numero_processo;
+    if (typeof novoNumero === 'string' && novoNumero.trim()) {
+      const repetido = await processoComMesmoNumero(novoNumero, input.alvoId);
+      if (repetido) { res.status(409).json({ error: mensagemDuplicado(repetido) }); return; }
+    }
+  }
   if (input.tipo === 'MU_EDITAR' && (depois === null || typeof depois !== 'object')) {
     res.status(400).json({ error: 'Informe os dados corrigidos da execução.' }); return;
   }
@@ -82,6 +97,12 @@ router.post('/', seguro(async (req, res) => {
       solicitadoPor: usuario(req), solicitadoPerfil: req.authUser?.perfil ?? '',
     },
   });
+  // Master (ou todos, se a aprovação for desligada): vale na hora, e fica no histórico.
+  if (ehMaster(req) || !CORRECAO_PEDE_APROVACAO) {
+    const r = await aplicarPedido(criada, usuario(req));
+    res.status(r.erros.length ? 409 : 201).json({ id: criada.id, ...r, ...(r.erros.length ? { error: r.erros.join(' | ') } : {}) });
+    return;
+  }
   res.status(201).json({ id: criada.id, status: criada.status });
 }));
 
@@ -157,15 +178,11 @@ function executarMU(handler: (req: Request, res: Response) => Promise<void>, id:
   });
 }
 
-router.post('/:id/aprovar', seguro(async (req, res) => {
-  if (!ehMaster(req)) { res.status(403).json({ error: 'Só o Master aprova correções.' }); return; }
-  const id = z.string().min(1).parse(req.params.id);
-  const s = await prisma.solicitacaoCorrecao.findUnique({ where: { id } });
-  if (!s) { res.status(404).json({ error: 'Pedido não encontrado.' }); return; }
-  if (s.status !== 'PENDENTE') { res.status(409).json({ error: 'Este pedido já foi decidido.' }); return; }
-
-  const autor = `${usuario(req)} (pedido de ${s.solicitadoPor})`;
-  const motivo = `${s.motivo} — pedido de ${s.solicitadoPor}, aprovado por ${usuario(req)}`.slice(0, 300);
+/** Aplica um pedido (mesmas funções da correção do Master) e marca como APROVADA (ou ERRO). */
+async function aplicarPedido(s: { id: string; tipo: string; alvoId: string; depois: string; motivo: string; solicitadoPor: string }, decisor: string) {
+  const proprio = decisor === s.solicitadoPor;
+  const autor = proprio ? decisor : `${decisor} (pedido de ${s.solicitadoPor})`;
+  const motivo = (proprio ? s.motivo : `${s.motivo} — pedido de ${s.solicitadoPor}, aprovado por ${decisor}`).slice(0, 300);
   let erros: string[] = [];
   try {
     if (s.tipo === 'PROCESSO_CORRIGIR') {
@@ -182,17 +199,26 @@ router.post('/:id/aprovar', seguro(async (req, res) => {
     erros.push(e instanceof z.ZodError ? e.issues.map(i => i.message).join('; ') : e instanceof Error ? e.message : 'Falha ao aplicar.');
   }
   const atualizada = await prisma.solicitacaoCorrecao.update({
-    where: { id },
+    where: { id: s.id },
     data: {
-      status: erros.length ? 'ERRO' : 'APROVADA', decididoPor: usuario(req), decididoEm: new Date(),
+      status: erros.length ? 'ERRO' : 'APROVADA', decididoPor: decisor, decididoEm: new Date(),
       observacao: erros.length ? `Aplicado com problemas: ${erros.join(' | ')}`.slice(0, 2000) : null,
     },
   });
   await prisma.auditLog.create({
-    data: { entidade: 'SolicitacaoCorrecao', entidadeId: id, acao: erros.length ? 'APROVADA_COM_ERROS' : 'APROVADA', autor: usuario(req),
+    data: { entidade: 'SolicitacaoCorrecao', entidadeId: s.id, acao: erros.length ? 'APROVADA_COM_ERROS' : 'APROVADA', autor: decisor,
       payload: JSON.stringify({ tipo: s.tipo, alvoId: s.alvoId, solicitadoPor: s.solicitadoPor, erros }) },
   });
-  res.json({ status: atualizada.status, erros });
+  return { status: atualizada.status, erros };
+}
+
+router.post('/:id/aprovar', seguro(async (req, res) => {
+  if (!ehMaster(req)) { res.status(403).json({ error: 'Só o Master aprova correções.' }); return; }
+  const id = z.string().min(1).parse(req.params.id);
+  const s = await prisma.solicitacaoCorrecao.findUnique({ where: { id } });
+  if (!s) { res.status(404).json({ error: 'Pedido não encontrado.' }); return; }
+  if (s.status !== 'PENDENTE') { res.status(409).json({ error: 'Este pedido já foi decidido.' }); return; }
+  res.json(await aplicarPedido(s, usuario(req)));
 }));
 
 router.post('/:id/recusar', seguro(async (req, res) => {

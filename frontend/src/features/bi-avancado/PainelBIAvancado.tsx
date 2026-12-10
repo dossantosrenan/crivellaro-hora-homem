@@ -78,9 +78,15 @@ export const PainelBIAvancado: React.FC<{
   embutido?: boolean;
   /** Filtro de fora (quadro de Processos): o painel não mostra filtro próprio. */
   externo?: { f: Filtros; setF: React.Dispatch<React.SetStateAction<Filtros>> };
-}> = ({ embutido = false, externo }) => {
+  /** Só estes processos (BI Executivo → Manual). */
+  somenteIds?: Set<string> | null;
+}> = ({ embutido = false, externo, somenteIds }) => {
   const [mostrarGraficos, setMostrarGraficos] = useState(false);
-  const [dados, setDados] = useState<Snapshot | null>(null);
+  const [dadosTodos, setDados] = useState<Snapshot | null>(null);
+  const dados = useMemo(() => {
+    if (!dadosTodos || !somenteIds) return dadosTodos;
+    return { processos: dadosTodos.processos.filter(p => somenteIds.has(p.id)), alocacoes: dadosTodos.alocacoes.filter(a => somenteIds.has(a.processo_id)) };
+  }, [dadosTodos, somenteIds]);
   const [erro, setErro] = useState<string | null>(null);
   const [agora, setAgora] = useState(Date.now());
   const [fLocal, setFLocal] = useState<Filtros>(filtrosIniciais);

@@ -67,7 +67,8 @@ interface RuaOverviewDrawerProps {
   onResumeOperator: (operadorNome: string) => void;
   onEditCollaborator: (oldName: string, newName: string) => void;
   onRemoveCollaborator: (collaboratorName: string) => void;
-  onAddOperator?: (operadorNome: string) => void;
+  /** Processo finalizado: vem também a entrada/saída escolhidas na tela. */
+  onAddOperator?: (operadorNome: string, horario?: { inicio: string; fim: string | null }) => void;
   /** Opcional: lançar o almoço da equipe depois (quando esqueceram de parar). */
   onLancarAlmoco?: (ajustes: { alocacaoId: string; descontoMin: number }[]) => void;
   /** Opcional (só Master): excluir o processo; chamado depois de apagado no servidor. */
@@ -232,6 +233,14 @@ async function loadEvidence(ownerKey: string, processId: string | null, rua: str
   }
 }
 
+const pad2 = (n: number) => String(n).padStart(2, '0');
+/** ISO → valor do <input type="datetime-local"> (hora local, com segundos). */
+function paraInputLocal(iso?: string | null) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
+}
+
 export const RuaOverviewDrawer: React.FC<RuaOverviewDrawerProps> = ({
   isOpen,
   rua,
@@ -269,6 +278,15 @@ export const RuaOverviewDrawer: React.FC<RuaOverviewDrawerProps> = ({
   const [editedCollaboratorName, setEditedCollaboratorName] = useState('');
   const [collaboratorError, setCollaboratorError] = useState<string | null>(null);
   const photoOwnerKey = processo ? `processo:${processo.id}` : `rua:${rua}`;
+  /** Processo já finalizado (aberto pela aba Ruas Finalizadas): mesma tela, sem pausar/finalizar. */
+  const finalizado = processo?.status === 'FINALIZADO';
+  const [novaEntrada, setNovaEntrada] = useState('');
+  const [novaSaida, setNovaSaida] = useState('');
+  useEffect(() => {
+    if (!finalizado || !processo) return;
+    setNovaEntrada(paraInputLocal(processo.criado_em));
+    setNovaSaida(paraInputLocal(processo.finalizado_em));
+  }, [finalizado, processo?.id]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -323,7 +341,10 @@ export const RuaOverviewDrawer: React.FC<RuaOverviewDrawerProps> = ({
   const currentCollaboratorSessions = Array.from(latestSessionByCollaborator.values());
   const emExecucao = currentCollaboratorSessions.filter(a => a.status === 'ATIVO');
   const emPausa = currentCollaboratorSessions.filter(a => a.status === 'PAUSADO');
-  const elapsedProcMin = processo ? calcProcessActiveMinutes(processo, nowIso) : 0;
+  const elapsedProcMin = !processo ? 0
+    : finalizado && !processo.tempo_execucao_ms && processo.finalizado_em
+      ? Math.max(0, Math.round((new Date(processo.finalizado_em).getTime() - new Date(processo.criado_em).getTime()) / 60000))
+      : calcProcessActiveMinutes(processo, nowIso);
   const tempoPorColaborador = Array.from(sessionsByCollaborator, ([nome, sessions]) => ({
     nome,
     funcao: getCollaboratorRole(nome),
@@ -355,7 +376,7 @@ export const RuaOverviewDrawer: React.FC<RuaOverviewDrawerProps> = ({
     : null;
   // Rua de vários dias: em que dia da rua estamos e quando cada pessoa entrou pela 1ª vez.
   const diasDaRua = processo
-    ? Array.from(new Set(processAlocacoes.map(a => diaLocal(new Date(a.data_hora_inicio).getTime())).concat(diaLocal(nowMs)))).sort()
+    ? Array.from(new Set(processAlocacoes.map(a => diaLocal(new Date(a.data_hora_inicio).getTime())).concat(finalizado ? [] : [diaLocal(nowMs)]))).sort()
     : [];
   const primeiraEntrada = (nome: string) =>
     Math.min(...(sessionsByCollaborator.get(nome) ?? []).map(s => new Date(s.data_hora_inicio).getTime()));
@@ -422,7 +443,15 @@ export const RuaOverviewDrawer: React.FC<RuaOverviewDrawerProps> = ({
       novaFuncao === 'Operador de Triagem'
         ? nome
         : `${nome} (${novaFuncao})`;
-    onAddOperator(label);
+    if (finalizado) {
+      if (!novaEntrada) return;
+      const inicio = new Date(novaEntrada).toISOString();
+      const fim = novaSaida ? new Date(novaSaida).toISOString() : null;
+      if (fim && fim <= inicio) { window.alert('A saída precisa ser depois da entrada.'); return; }
+      onAddOperator(label, { inicio, fim });
+    } else {
+      onAddOperator(label);
+    }
     setNovoNome('');
   };
 
@@ -454,7 +483,10 @@ export const RuaOverviewDrawer: React.FC<RuaOverviewDrawerProps> = ({
   };
 
   const removeCollaborator = (name: string) => {
-    if (!window.confirm(`Remover ${name} da equipe? As horas já trabalhadas serão preservadas no relatório.`)) return;
+    const pergunta = finalizado
+      ? `Excluir ${name} deste processo? Apaga as entradas e saídas dele neste processo.`
+      : `Remover ${name} da equipe? As horas já trabalhadas serão preservadas no relatório.`;
+    if (!window.confirm(pergunta)) return;
     onRemoveCollaborator(name);
   };
 
@@ -556,11 +588,13 @@ export const RuaOverviewDrawer: React.FC<RuaOverviewDrawerProps> = ({
               </span>
               {processo && (
                 <span className={`px-2 py-0.5 rounded-full text-[10px] font-black ${
-                  processo.status === 'PAUSADO'
+                  finalizado
+                    ? 'bg-slate-700/60 text-slate-200 border border-slate-500/40'
+                    : processo.status === 'PAUSADO'
                     ? 'bg-amber-500/20 text-amber-300 border border-amber-400/30'
                     : 'bg-emerald-500/15 text-emerald-300 border border-emerald-400/20'
                 }`}>
-                  {processo.status === 'PAUSADO' ? 'OPERAÇÃO PAUSADA' : 'OPERAÇÃO EM EXECUÇÃO'}
+                  {finalizado ? 'RUA FINALIZADA' : processo.status === 'PAUSADO' ? 'OPERAÇÃO PAUSADA' : 'OPERAÇÃO EM EXECUÇÃO'}
                 </span>
               )}
             </div>
@@ -581,6 +615,9 @@ export const RuaOverviewDrawer: React.FC<RuaOverviewDrawerProps> = ({
                 {operationStartDate && (
                   <p className="text-sm font-semibold text-slate-200">
                     <span className="capitalize">Iniciada em {operationStartDate}</span>
+                    {finalizado && processo.finalizado_em && (
+                      <span className="ml-2 text-slate-300">• Finalizada em {dataHoraSeg(new Date(processo.finalizado_em).getTime())}</span>
+                    )}
                     {diasDaRua.length > 1 && (
                       <span className="ml-2 rounded-md border border-sky-400/40 bg-sky-500/10 px-2 py-0.5 text-xs font-black text-sky-200">
                         Dia {diasDaRua.length} da rua
@@ -615,7 +652,7 @@ export const RuaOverviewDrawer: React.FC<RuaOverviewDrawerProps> = ({
 
           {processo && (
             <>
-              {processo.status === 'PAUSADO' ? (
+              {finalizado ? null : processo.status === 'PAUSADO' ? (
                 <button
                   type="button"
                   onClick={onResumeOperation}
@@ -647,12 +684,14 @@ export const RuaOverviewDrawer: React.FC<RuaOverviewDrawerProps> = ({
                   pedirAprovacao={excluirPedeAprovacao}
                 />
               )}
-              <FinalizarRuaButton
-                processo={processo}
-                alocacoes={alocacoes}
-                galpao={galpao}
-                onConfirm={pesoKg => onFinalizeProcess(pesoKg)}
-              />
+              {!finalizado && (
+                <FinalizarRuaButton
+                  processo={processo}
+                  alocacoes={alocacoes}
+                  galpao={galpao}
+                  onConfirm={pesoKg => onFinalizeProcess(pesoKg)}
+                />
+              )}
             </>
           )}
 
@@ -738,6 +777,20 @@ export const RuaOverviewDrawer: React.FC<RuaOverviewDrawerProps> = ({
               autoComplete="off"
               className="flex-1 min-w-[200px] px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white focus:outline-none focus:border-emerald-400"
             />
+            {finalizado && (
+              <>
+                <label className="flex items-center gap-1.5 text-[11px] font-bold text-slate-300">
+                  Entrada
+                  <input type="datetime-local" step={1} value={novaEntrada} onChange={e => setNovaEntrada(e.target.value)}
+                    className="px-2 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white" />
+                </label>
+                <label className="flex items-center gap-1.5 text-[11px] font-bold text-slate-300">
+                  Saída
+                  <input type="datetime-local" step={1} value={novaSaida} onChange={e => setNovaSaida(e.target.value)}
+                    className="px-2 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white" />
+                </label>
+              </>
+            )}
             <button
               type="submit"
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black"
@@ -748,8 +801,43 @@ export const RuaOverviewDrawer: React.FC<RuaOverviewDrawerProps> = ({
           </form>
         )}
 
+        {/* Processo finalizado: equipe inteira, com editar e excluir de cada colaborador. */}
+        {finalizado && (
+          <div className="bg-slate-900/70 border border-slate-500/30 rounded-2xl p-5 space-y-3">
+            <h4 className="text-xs font-extrabold uppercase tracking-wider text-slate-200">
+              ⚪ Equipe do processo ({currentCollaboratorSessions.length})
+            </h4>
+            {currentCollaboratorSessions.length === 0 ? (
+              <p className="text-xs text-slate-500 py-6 text-center">Nenhum colaborador neste processo. Adicione acima.</p>
+            ) : (
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5">
+                {currentCollaboratorSessions.map(a => {
+                  const sessoes = sessionsByCollaborator.get(a.operador_nome) ?? [];
+                  const total = sessoes.reduce((t, x) => t + calcSessionNetMinutes(x, nowIso), 0);
+                  return (
+                    <div key={a.id} className="p-4 rounded-xl bg-slate-950/60 border border-slate-700 flex items-center justify-between gap-3">
+                      <div>
+                        <p className="text-sm font-black text-white">{a.operador_nome}</p>
+                        <p className="text-xs text-emerald-300 font-bold mt-0.5">Trabalhou: {formatMinutesToHHMM(total)}</p>
+                        {sessoes.sort((x, y) => x.data_hora_inicio.localeCompare(y.data_hora_inicio)).map(x => (
+                          <p key={x.id} className="text-[11px] text-slate-400 mt-0.5">
+                            Entrou: {dataHoraSeg(new Date(x.data_hora_inicio).getTime())}
+                            {x.data_hora_fim && <> • saiu: {dataHoraSeg(new Date(x.data_hora_fim).getTime())}</>}
+                            {x.motivo_parada && <span className="text-amber-300"> • {x.motivo_parada}</span>}
+                          </p>
+                        ))}
+                      </div>
+                      {renderCollaboratorControls(a.operador_nome)}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+
         {/* Two-Column Operational Grid */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className={`grid grid-cols-1 lg:grid-cols-2 gap-6 ${finalizado ? 'hidden' : ''}`}>
           {/* Bloco 1: Em Execução */}
           <div className="bg-slate-900/70 border border-emerald-500/25 rounded-2xl p-5 space-y-3">
             <h4 className="text-xs font-extrabold uppercase tracking-wider text-emerald-400">

@@ -29,3 +29,10 @@ test('caçamba e processo já abertos em outra rua são bloqueados', () => {
 test('cliente fora da lista oficial é recusado', () => {
   assert.ok(validarNovoProcesso({ ...ok, cliente: 'XYZ' }, [], clientes).cliente);
 });
+
+test('nº de processo já finalizado não pode repetir (maiúsc./espaços não importam)', () => {
+  const todos = [{ numero_processo: 'ab-215318', cacamba: '1', rua: '2.03', status: 'FINALIZADO' }];
+  const e = validarNovoProcesso({ ...ok, numeroProcesso: ' AB-215318 ' }, [], clientes, todos);
+  assert.match(e.numeroProcesso ?? '', /já existe/);
+  assert.ok(!validarNovoProcesso(ok, [], clientes, todos).numeroProcesso);
+});

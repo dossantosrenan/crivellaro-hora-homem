@@ -26,8 +26,9 @@ export const ExcluirProcessoButton: React.FC<Props> = ({ processoId, numeroProce
     if (motivo.trim().length < 5) { window.alert('Motivo muito curto. Nada foi enviado.'); return; }
     setExcluindo(true);
     try {
-      await api.post('/operations/solicitacoes', { tipo: 'PROCESSO_EXCLUIR', alvoId: processoId, motivo: motivo.trim() });
-      window.alert('Pedido de exclusão enviado para o Master aprovar.');
+      const r = await api.post<{ status: string }>('/operations/solicitacoes', { tipo: 'PROCESSO_EXCLUIR', alvoId: processoId, motivo: motivo.trim() });
+      if (r.status === 'PENDENTE') window.alert('Pedido de exclusão enviado para o Master aprovar.');
+      else { window.alert('Processo excluído.'); onExcluido(); }
     } catch (e) {
       window.alert(`Não foi possível enviar o pedido: ${(e as Error).message}`);
     } finally {
