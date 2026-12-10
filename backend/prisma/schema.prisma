@@ -272,3 +272,31 @@ model MaterialCadastro {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 }
+
+/// Pedido de correção feito por um perfil que não é Master (corrigir/excluir processo,
+/// editar/excluir execução do Monte & Umidade). Só vale depois que o Master aprova.
+model SolicitacaoCorrecao {
+  id               String    @id @default(cuid())
+  /// PROCESSO_CORRIGIR | PROCESSO_EXCLUIR | MU_EDITAR | MU_EXCLUIR
+  tipo             String
+  alvoId           String
+  /// Texto curto para a lista, ex.: "Processo #45821 • Rua 03A".
+  resumo           String
+  /// JSON: como estava quando o pedido foi feito.
+  antes            String    @default("null")
+  /// JSON: o que a pessoa pediu.
+  depois           String    @default("null")
+  motivo           String
+  /// PENDENTE | APROVADA | RECUSADA | ERRO
+  status           String    @default("PENDENTE")
+  solicitadoPor    String
+  solicitadoPerfil String
+  decididoPor      String?
+  decididoEm       DateTime?
+  observacao       String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  @@index([status, createdAt])
+  @@index([solicitadoPor, createdAt])
+}

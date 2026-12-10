@@ -72,6 +72,8 @@ interface RuaOverviewDrawerProps {
   onLancarAlmoco?: (ajustes: { alocacaoId: string; descontoMin: number }[]) => void;
   /** Opcional (só Master): excluir o processo; chamado depois de apagado no servidor. */
   onProcessoExcluido?: () => void;
+  /** Quem não é Master: "Excluir Processo" vira um pedido para o Master aprovar. */
+  excluirPedeAprovacao?: boolean;
   /** Opcional (só Master): botões extras no topo, ex.: Editar Tudo. */
   acoesMaster?: React.ReactNode;
   /** Opcional (só Master): "Alterar / Editar" abre a edição completa em vez da barra de peso. */
@@ -247,6 +249,7 @@ export const RuaOverviewDrawer: React.FC<RuaOverviewDrawerProps> = ({
   galpao,
   onLancarAlmoco,
   onProcessoExcluido,
+  excluirPedeAprovacao,
   acoesMaster,
   onAbrirEdicaoCompleta,
   onEditarPeso,
@@ -641,6 +644,7 @@ export const RuaOverviewDrawer: React.FC<RuaOverviewDrawerProps> = ({
                   numeroProcesso={processo.numero_processo}
                   rua={rua}
                   onExcluido={onProcessoExcluido}
+                  pedirAprovacao={excluirPedeAprovacao}
                 />
               )}
               <FinalizarRuaButton

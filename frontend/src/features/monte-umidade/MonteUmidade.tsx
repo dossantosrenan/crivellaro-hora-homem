@@ -174,8 +174,15 @@ export const MonteUmidade: React.FC<Props> = ({ tipo, usuario, perfil, galpaoPad
   const set = <K extends keyof Formulario>(k: K, v: Formulario[K]) => setForm(f => ({ ...f, [k]: v }));
   const setPessoa = (i: number, p: Partial<PessoaForm>) => setForm(f => ({ ...f, equipe: f.equipe.map((x, j) => (j === i ? { ...x, ...p } : x)) }));
   const setProcesso = (i: number, p: Partial<ProcessoForm>) => setForm(f => ({ ...f, processos: f.processos.map((x, j) => (j === i ? { ...x, ...p } : x)) }));
-  // Qualquer perfil corrige qualquer execução (decisão do Renan, dez/2026). Excluir continua só do Master.
+  // Qualquer perfil corrige ou exclui qualquer execução; quem não é Master manda para aprovação (decisão do Renan, dez/2026).
   const podeEditar = (_e: ExecucaoMU) => true;
+  const pedirAoMaster = async (tipo: 'MU_EDITAR' | 'MU_EXCLUIR', alvoId: string, depois?: unknown) => {
+    const motivo = window.prompt(tipo === 'MU_EDITAR' ? 'Motivo da correção (o Master vai ler antes de aprovar):' : 'Motivo da exclusão (o Master vai ler antes de aprovar):', '');
+    if (motivo === null) return false;
+    if (motivo.trim().length < 5) { window.alert('Motivo muito curto (mín. 5 letras). Nada foi enviado.'); return false; }
+    await api.post('/operations/solicitacoes', { tipo, alvoId, motivo: motivo.trim(), depois });
+    return true;
+  };
 
   const cancelar = () => { setEditando(null); setForm(vazio(tipo, galpaoPadrao)); setErro(null); };
 
@@ -197,6 +204,13 @@ export const MonteUmidade: React.FC<Props> = ({ tipo, usuario, perfil, galpaoPad
     if (!corpo) { setErro(erroForm ?? 'Confira os dados.'); return; }
     setSalvando(true); setErro(null);
     try {
+      if (editando && !master) {
+        if (!(await pedirAoMaster('MU_EDITAR', editando, corpo))) return;
+        setAviso('Correção enviada para o Master aprovar. Ela só vale depois da aprovação.');
+        window.setTimeout(() => setAviso(null), 6000);
+        cancelar();
+        return;
+      }
       if (editando) await api.put(`${API}/${editando}`, corpo);
       else await api.post(API, corpo);
       cadastrarNovos(corpo.processos);
@@ -219,6 +233,18 @@ export const MonteUmidade: React.FC<Props> = ({ tipo, usuario, perfil, galpaoPad
   };
 
   const excluir = async (e: ExecucaoMU) => {
+    if (!master) {
+      if (!window.confirm(`Pedir ao Master a exclusão da execução de ${diaBR(e.inicio)} ${horaBR(e.inicio)}? Ela só é apagada se o Master aprovar.`)) return;
+      try {
+        if (await pedirAoMaster('MU_EXCLUIR', e.id)) {
+          setAviso('Pedido de exclusão enviado para o Master aprovar.');
+          window.setTimeout(() => setAviso(null), 6000);
+        }
+      } catch (err) {
+        setErro(err instanceof Error ? err.message : 'Não foi possível enviar o pedido.');
+      }
+      return;
+    }
     if (!window.confirm(`Excluir a execução de ${diaBR(e.inicio)} ${horaBR(e.inicio)} com ${e.processos.length} processo(s)?`)) return;
     try {
       await api.del(`${API}/${e.id}`);
@@ -302,7 +328,7 @@ export const MonteUmidade: React.FC<Props> = ({ tipo, usuario, perfil, galpaoPad
 
       <form onSubmit={salvar} className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 space-y-5">
         <div className="flex items-center justify-between">
-          <h3 className="text-sm font-black text-cyan-200">{editando ? 'Editar execução' : 'Nova execução'}</h3>
+          <h3 className="text-sm font-black text-cyan-200">{editando ? (master ? 'Editar execução' : 'Corrigir execução (vai para aprovação do Master)') : 'Nova execução'}</h3>
           {editando && (
             <button type="button" onClick={cancelar} className="inline-flex items-center gap-1 rounded-lg border border-slate-700 px-2.5 py-1 text-[11px] font-bold text-slate-300 hover:bg-slate-800">
               <X className="h-3.5 w-3.5" /> Cancelar edição
@@ -484,7 +510,7 @@ export const MonteUmidade: React.FC<Props> = ({ tipo, usuario, perfil, galpaoPad
           <button type="submit" disabled={salvando}
             className="inline-flex items-center gap-2 rounded-xl bg-cyan-500 px-4 py-2 text-xs font-black text-slate-950 hover:bg-cyan-400 disabled:opacity-60">
             {salvando ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
-            {editando ? 'Salvar alterações' : 'Lançar execução'}
+            {editando ? (master ? 'Salvar alterações' : 'Enviar correção para o Master') : 'Lançar execução'}
           </button>
         </div>
       </form>
@@ -597,8 +623,8 @@ export const MonteUmidade: React.FC<Props> = ({ tipo, usuario, perfil, galpaoPad
                             <Pencil className="h-3.5 w-3.5" />
                           </button>
                         )}
-                        {master && (
-                          <button type="button" title="Excluir" onClick={() => excluir(e)} className="rounded-md border border-slate-700 p-1 text-slate-300 hover:border-rose-400 hover:text-rose-300">
+                        {(
+                          <button type="button" title={master ? 'Excluir' : 'Pedir exclusão ao Master'} onClick={() => excluir(e)} className="rounded-md border border-slate-700 p-1 text-slate-300 hover:border-rose-400 hover:text-rose-300">
                             <Trash2 className="h-3.5 w-3.5" />
                           </button>
                         )}

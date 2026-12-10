@@ -1,9 +1,7 @@
 /**
- * Correção de processos.
- *
- * Desde dez/2026 (pedido do Renan) QUALQUER perfil pode corrigir o processo e a equipe:
- * PATCH /:id, POST /:id/sessoes, PATCH e DELETE /sessoes/:id.
- * Continuam SOMENTE Master: listar (GET /), reabrir, excluir processo e excluir em lote.
+ * Correção de processos — rota isolada, SOMENTE Master.
+ * Os outros perfis pedem a correção em /api/operations/solicitacoes; quando o Master
+ * aprova, a mudança é aplicada por estas mesmas funções (veja `executarCorrecao`).
  *
  *   GET    /api/processos-admin?busca=&status=          → lista processos com sessões
  *   PATCH  /api/processos-admin/:id                     → corrige dados do processo (rua, datas de início/fim)
@@ -25,14 +23,7 @@ import { ACAO_EXCLUIDO, ACAO_REABERTO, registrarExclusao } from '../lib/protecao
 import { RUAS_PRODUCAO } from '../lib/ruas.js';
 
 const router = Router();
-const somenteMaster = requireRole('Master');
-/** Rotas de correção liberadas para todos os perfis logados; o resto exige Master. */
-export function correcaoLiberada(metodo: string, caminho: string): boolean {
-  if (/^\/sessoes\/[^/]+$/.test(caminho)) return metodo === 'PATCH' || metodo === 'DELETE';
-  if (/^\/[^/]+\/sessoes$/.test(caminho)) return metodo === 'POST';
-  return metodo === 'PATCH' && /^\/[^/]+$/.test(caminho) && caminho !== '/excluir-lote';
-}
-router.use((req, res, next) => (correcaoLiberada(req.method, req.path) ? next() : somenteMaster(req, res, next)));
+router.use(requireRole('Master'));
 
 const seguro = (fn: (req: Request, res: Response) => Promise<void>) =>
   (req: Request, res: Response, next: NextFunction) => { fn(req, res).catch(next); };
@@ -132,7 +123,7 @@ router.get('/', seguro(async (req, res) => {
   })));
 }));
 
-router.patch('/sessoes/:id', seguro(async (req, res) => {
+async function patchSessao(req: Request, res: Response) {
   const id = z.string().min(1).parse(req.params.id);
   const input = sessaoPatch.parse(req.body);
   const atual = await prisma.sessaoOperador.findUnique({ where: { id } });
@@ -158,9 +149,10 @@ router.patch('/sessoes/:id', seguro(async (req, res) => {
     }),
   ]);
   res.json({ ok: true, alterados });
-}));
+}
+router.patch('/sessoes/:id', seguro(patchSessao));
 
-router.delete('/sessoes/:id', seguro(async (req, res) => {
+async function excluirSessao(req: Request, res: Response) {
   const id = z.string().min(1).parse(req.params.id);
   const motivo = motivoSchema.parse(req.query.motivo);
   const atual = await prisma.sessaoOperador.findUnique({ where: { id } });
@@ -170,9 +162,10 @@ router.delete('/sessoes/:id', seguro(async (req, res) => {
     registrarExclusao(prisma, 'SessaoOperador', id, autor(req), { motivo, sessao: atual }),
   ]);
   res.status(204).end();
-}));
+}
+router.delete('/sessoes/:id', seguro(excluirSessao));
 
-router.patch('/:id', seguro(async (req, res) => {
+async function patchProcesso(req: Request, res: Response) {
   const id = z.string().min(1).parse(req.params.id);
   const input = processoPatch.parse(req.body);
   const atual = await prisma.processoOperacional.findUnique({ where: { id } });
@@ -228,7 +221,8 @@ router.patch('/:id', seguro(async (req, res) => {
     }),
   ]);
   res.json({ ok: true, alterados });
-}));
+}
+router.patch('/:id', seguro(patchProcesso));
 
 /**
  * Reabre um processo finalizado para corrigir horários ou continuar o trabalho.
@@ -265,7 +259,7 @@ router.post('/:id/reabrir', seguro(async (req, res) => {
 }));
 
 /** Inclui uma entrada/saída de colaborador (ex.: alguém que trabalhou e não foi apontado). */
-router.post('/:id/sessoes', seguro(async (req, res) => {
+async function incluirSessao(req: Request, res: Response) {
   const processoId = z.string().min(1).parse(req.params.id);
   const input = novaSessao.parse(req.body);
   const processo = await prisma.processoOperacional.findUnique({ where: { id: processoId } });
@@ -293,7 +287,8 @@ router.post('/:id/sessoes', seguro(async (req, res) => {
     }),
   ]);
   res.status(201).json({ ok: true, id });
-}));
+}
+router.post('/:id/sessoes', seguro(incluirSessao));
 
 const loteSchema = z.object({
   ids: z.array(z.string().min(1).max(100)).min(1, 'Selecione pelo menos um processo.').max(2000),
@@ -323,7 +318,7 @@ router.post('/excluir-lote', seguro(async (req, res) => {
   res.json({ excluidos: alvo.length });
 }));
 
-router.delete('/:id', seguro(async (req, res) => {
+async function excluirProcesso(req: Request, res: Response) {
   const id = z.string().min(1).parse(req.params.id);
   const motivo = motivoSchema.parse(req.query.motivo);
   const atual = await prisma.processoOperacional.findUnique({ where: { id }, include: { sessoes: true } });
@@ -338,6 +333,34 @@ router.delete('/:id', seguro(async (req, res) => {
     }),
   ]);
   res.status(204).end();
-}));
+}
+router.delete('/:id', seguro(excluirProcesso));
+
+/** Funções de correção, para aplicar um pedido aprovado pelo Master. */
+const ACOES = { patchSessao, excluirSessao, patchProcesso, incluirSessao, excluirProcesso } as const;
+export type AcaoCorrecao = keyof typeof ACOES;
+
+/**
+ * Roda uma correção como se fosse a chamada HTTP do Master (mesmas validações e auditoria).
+ * `autor` fica registrado como "master (pedido de fulano)".
+ */
+export async function executarCorrecao(
+  acao: AcaoCorrecao,
+  entrada: { params?: Record<string, string>; query?: Record<string, string>; body?: unknown; autor: string },
+): Promise<{ status: number; corpo: unknown }> {
+  return new Promise((resolve, reject) => {
+    let status = 200;
+    const res = {
+      status(n: number) { status = n; return res; },
+      json(corpo: unknown) { resolve({ status, corpo }); return res; },
+      end() { resolve({ status, corpo: null }); return res; },
+    } as unknown as Response;
+    const req = {
+      params: entrada.params ?? {}, query: entrada.query ?? {}, body: entrada.body ?? {},
+      authUser: { usuario: entrada.autor, perfil: 'Master' },
+    } as unknown as Request;
+    ACOES[acao](req, res).catch(reject);
+  });
+}
 
 export default router;

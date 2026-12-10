@@ -29,7 +29,9 @@ interface Props {
   processo: ProcessoCacamba;
   alocacoes: AlocacaoOperador[];
   ruasOcupadas: string[];
-  onSalvar: (processo: PatchProcesso, sessoes: { id: string; patch: PatchSessao }[], excluir: string[], novas: NovaSessao[]) => void;
+  onSalvar: (processo: PatchProcesso, sessoes: { id: string; patch: PatchSessao }[], excluir: string[], novas: NovaSessao[], motivo?: string) => void;
+  /** Quem não é Master: a correção vira um pedido que só vale depois que o Master aprova. */
+  pedeAprovacao?: boolean;
   /** Opcional: controla a janela por fora (ex.: botão "Alterar / Editar" do Centro de Operação). */
   aberto?: boolean;
   onAbertoChange?: (aberto: boolean) => void;
@@ -88,7 +90,8 @@ interface LinhaSessao {
   /** Sessão aberta na rua mas ligada a outro processo. */ outroProcesso?: boolean;
 }
 
-const Janela: React.FC<Props & { onFechar: () => void }> = ({ processo, alocacoes, ruasOcupadas, onSalvar, onFechar }) => {
+const Janela: React.FC<Props & { onFechar: () => void }> = ({ processo, alocacoes, ruasOcupadas, onSalvar, onFechar, pedeAprovacao }) => {
+  const [motivo, setMotivo] = useState('');
   const [f, setF] = useState({
     numero_processo: processo.numero_processo, cacamba: processo.cacamba, cliente_id: processo.cliente_id,
     material: processo.material, peso_kg: String(processo.peso_kg ?? ''), molhado: !!processo.molhado,
@@ -143,8 +146,9 @@ const Janela: React.FC<Props & { onFechar: () => void }> = ({ processo, alocacoe
       const alm = Number(l.almoco || 0);
       if (!Number.isInteger(alm) || alm < 0 || alm > 600) return setErro(`Almoço de ${l.nome} inválido (0 a 600 min).`);
     }
+    if (pedeAprovacao && motivo.trim().length < 5) return setErro('Escreva o motivo da correção (o Master vai ler antes de aprovar).');
     const qtdExcluir = linhas.filter(l => l.excluir && !l.nova).length;
-    if (qtdExcluir && !window.confirm(`Excluir ${qtdExcluir} registro(s) de pessoa deste processo? Não tem como desfazer.`)) return;
+    if (!pedeAprovacao && qtdExcluir && !window.confirm(`Excluir ${qtdExcluir} registro(s) de pessoa deste processo? Não tem como desfazer.`)) return;
 
     const patchProc: PatchProcesso = {};
     const novo: PatchProcesso = {
@@ -180,7 +184,8 @@ const Janela: React.FC<Props & { onFechar: () => void }> = ({ processo, alocacoe
       data_hora_inicio: paraIso(l.inicio)!, data_hora_fim: paraIso(l.fim),
       desconto_almoco_min: Number(l.almoco || 0), motivo_parada: l.motivo.trim() || undefined,
     }));
-    onSalvar(patchProc, sessoes, linhas.filter(l => l.excluir && !l.nova).map(l => l.id), novas);
+    if (pedeAprovacao && !Object.keys(patchProc).length && !sessoes.length && !novas.length && !qtdExcluir) return setErro('Nada foi alterado.');
+    onSalvar(patchProc, sessoes, linhas.filter(l => l.excluir && !l.nova).map(l => l.id), novas, pedeAprovacao ? motivo.trim() : undefined);
     onFechar();
   };
 
@@ -190,7 +195,11 @@ const Janela: React.FC<Props & { onFechar: () => void }> = ({ processo, alocacoe
         <div className="flex items-start justify-between border-b border-slate-800 bg-slate-900 px-5 py-3">
           <div>
             <h2 className="flex items-center gap-2 text-sm font-black"><Pencil className="h-5 w-5 text-violet-400" /> Corrigir processo #{processo.numero_processo}</h2>
-            <p className="text-[11px] text-slate-400">Altere qualquer informação do processo e da equipe. As horas são recalculadas automaticamente.</p>
+            <p className="text-[11px] text-slate-400">
+              {pedeAprovacao
+                ? 'Altere o que estiver errado. A correção vai para o Master aprovar e só vale depois da aprovação.'
+                : 'Altere qualquer informação do processo e da equipe. As horas são recalculadas automaticamente.'}
+            </p>
           </div>
           <button type="button" onClick={onFechar} className="rounded-lg p-1.5 text-slate-400 hover:text-white" aria-label="Fechar"><X className="h-5 w-5" /></button>
         </div>
@@ -279,12 +288,18 @@ const Janela: React.FC<Props & { onFechar: () => void }> = ({ processo, alocacoe
               </table>
             </div>
           </div>
+          {pedeAprovacao && (
+            <label className="block text-[11px] font-bold text-amber-200">Motivo da correção (obrigatório — o Master vai ler)
+              <input value={motivo} onChange={e => setMotivo(e.target.value)} placeholder="Ex.: número do processo digitado errado"
+                className="mt-1 w-full rounded-lg border border-amber-500/40 bg-slate-900 px-2 py-1.5 text-xs font-normal text-white" />
+            </label>
+          )}
           {erro && <p className="flex items-center gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs font-bold text-amber-200"><AlertTriangle className="h-4 w-4" />{erro}</p>}
         </div>
 
         <div className="flex justify-end gap-2 border-t border-slate-800 px-5 py-3">
           <button type="button" onClick={onFechar} className="rounded-xl bg-slate-800 px-4 py-2 text-xs font-bold">Cancelar</button>
-          <button type="button" onClick={salvar} className="inline-flex items-center gap-1.5 rounded-xl bg-violet-600 px-5 py-2 text-xs font-black hover:bg-violet-500"><Save className="h-4 w-4" /> Salvar alterações</button>
+          <button type="button" onClick={salvar} className="inline-flex items-center gap-1.5 rounded-xl bg-violet-600 px-5 py-2 text-xs font-black hover:bg-violet-500"><Save className="h-4 w-4" /> {pedeAprovacao ? 'Enviar para aprovação do Master' : 'Salvar alterações'}</button>
         </div>
       </div>
     </div>
