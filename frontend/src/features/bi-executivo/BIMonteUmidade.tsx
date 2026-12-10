@@ -7,7 +7,7 @@
  * Só lê (GET /operations/monte-umidade/execucoes?de&ate&tipo): não grava nada.
  * O lançamento, a edição e as fotos continuam na aba Monte/Umidade do Iniciar Processo.
  */
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as XLSX from 'xlsx';
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import {
@@ -23,6 +23,15 @@ import { GALPOES } from '../funcoes/funcoesOperacionais';
 import { GraficoBarrasPercentual } from '../bi-avancado/GraficoBarrasPercentual';
 import { BarrasHorizontais, Pizza } from '../operacao-ao-vivo/PainelOperacaoAoVivo';
 import { agruparOutros, type Fatia } from '../operacao-ao-vivo/operacaoAoVivoEngine';
+import { pareto } from './visaoGeralEngine';
+import { BarrasPorDia, CartaoGrafico, Chips, CLS_ESCOLHIDO, frasePareto, GraficoPareto, PizzaClicavel } from './GraficosVisaoGeral';
+
+type DimMU = 'cliente' | 'material' | 'colaborador';
+const DIMS_MU: { id: DimMU; rotulo: string; plural: string; medida: string }[] = [
+  { id: 'cliente', rotulo: 'Peso por cliente', plural: 'clientes', medida: 'do peso' },
+  { id: 'material', rotulo: 'Peso por material', plural: 'materiais', medida: 'do peso' },
+  { id: 'colaborador', rotulo: 'Horas por colaborador', plural: 'colaboradores', medida: 'das horas' },
+];
 
 const TITULO: Record<TipoMonteUmidade, string> = { MONTE: 'Monte', UMIDADE: 'Umidade' };
 const SEMPRE = '2000-01-01';
@@ -63,6 +72,8 @@ export const BIMonteUmidade: React.FC<{ tipo: TipoMonteUmidade }> = ({ tipo }) =
   const [erro, setErro] = useState<string | null>(null);
   const [maisFiltros, setMaisFiltros] = useState(false);
   const [graficos, setGraficos] = useState(false);
+  const [tabelas, setTabelas] = useState(false);
+  const [dimPareto, setDimPareto] = useState<DimMU>('cliente');
   const [verExecucoes, setVerExecucoes] = useState(false);
   const [abertas, setAbertas] = useState<Set<string>>(new Set());
 
@@ -181,6 +192,19 @@ export const BIMonteUmidade: React.FC<{ tipo: TipoMonteUmidade }> = ({ tipo }) =
     XLSX.writeFile(wb, porID ? `${titulo}_processo_${f.processo.trim()}.xlsx` : `${titulo}_${de}_a_${ate}.xlsx`);
   };
 
+  const paretoMU = useMemo(() => pareto(dimPareto === 'colaborador'
+    ? porColaborador.map(c => ({ nome: c.nome, valor: Math.round(c.min) }))
+    : (dimPareto === 'cliente' ? porCliente : porMaterial).map(x => ({ nome: x.chave, valor: Math.round(x.pesoKg) }))),
+  [dimPareto, porColaborador, porCliente, porMaterial]);
+  const refExec = useRef<HTMLDivElement>(null);
+  const abrirExecucoes = () => {
+    setVerExecucoes(true);
+    setTimeout(() => refExec.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
+  };
+  const filtrarPor = (k: DimMU, valor: string) => { set(k, f[k] === valor ? '' : valor); abrirExecucoes(); };
+  const br = (d: string) => d.split('-').reverse().join('/');
+  const periodo = porID ? `processo ${f.processo.trim()}` : f.de && f.ate ? (f.de === f.ate ? br(f.de) : `${br(f.de).slice(0, 5)} a ${br(f.ate)}`) : 'todas as datas';
+
   const cartoes = [
     { titulo: 'Execuções', valor: String(t.execucoes), detalhe: t.emAberto ? `${t.emAberto} em aberto` : 'todas com fim' },
     { titulo: 'Processos', valor: String(t.processos), detalhe: 'no período' },
@@ -234,7 +258,7 @@ export const BIMonteUmidade: React.FC<{ tipo: TipoMonteUmidade }> = ({ tipo }) =
             {([['Hoje', dataISO(0), dataISO(0)], ['Ontem', dataISO(1), dataISO(1)], ['7 dias', dataISO(6), dataISO(0)],
               ['30 dias', dataISO(29), dataISO(0)], ['Este mês', inicioMes(), dataISO(0)]] as const).map(([r, a, b]) => (
               <button key={r} type="button" onClick={() => setF(x => ({ ...x, de: a, ate: b }))}
-                className={`rounded-lg border px-2.5 py-1.5 text-xs font-bold ${f.de === a && f.ate === b ? 'border-cyan-400 bg-cyan-500/20 text-cyan-100' : 'border-slate-700 text-slate-300 hover:bg-slate-800'}`}>{r}</button>
+                className={`rounded-lg border px-2.5 py-1.5 text-xs font-bold ${f.de === a && f.ate === b ? CLS_ESCOLHIDO : 'border-slate-700 text-slate-300 hover:bg-slate-800'}`}>{r}</button>
             ))}
           </div>
           <button type="button" onClick={() => setMaisFiltros(v => !v)} aria-expanded={maisFiltros}
@@ -291,6 +315,49 @@ export const BIMonteUmidade: React.FC<{ tipo: TipoMonteUmidade }> = ({ tipo }) =
         ))}
       </div>
 
+      {/* Visão geral: gráficos do filtro (clicar abre as execuções daquilo) */}
+      <CartaoGrafico titulo={`Pareto — ${DIMS_MU.find(d => d.id === dimPareto)!.rotulo.toLowerCase()} (${periodo})`}
+        subtitulo={paretoMU.itens.length ? frasePareto(paretoMU, DIMS_MU.find(d => d.id === dimPareto)!.plural, DIMS_MU.find(d => d.id === dimPareto)!.medida) : undefined}
+        acoes={<Chips rotulo="Pareto por" opcoes={DIMS_MU} valor={dimPareto} onChange={setDimPareto} />}>
+        <GraficoPareto pareto={paretoMU} formato={dimPareto === 'colaborador' ? (v => hm(v)) : (v => `${kg(v)} kg`)}
+          selecionado={f[dimPareto] || undefined} onClicar={nome => filtrarPor(dimPareto, nome)} vazio="Sem dados neste filtro." />
+      </CartaoGrafico>
+      <div className="grid gap-4 lg:grid-cols-2">
+        <CartaoGrafico titulo="Peso por material" subtitulo="Clique numa fatia para ver as execuções daquele material.">
+          <PizzaClicavel dados={agruparOutros(fatias(porMaterial))} formato={v => `${kg(v)} kg`} selecionado={f.material || undefined}
+            onClicar={nome => filtrarPor('material', nome)} />
+        </CartaoGrafico>
+        <CartaoGrafico titulo="Peso por condição">
+          <PizzaClicavel dados={fatias(porCondicao)} formato={v => `${kg(v)} kg`}
+            selecionado={CONDICOES.find(c => c.id === f.condicao)?.rotulo}
+            onClicar={nome => { const id = CONDICOES.find(c => c.rotulo === nome)?.id ?? ''; set('condicao', f.condicao === id ? '' : id); abrirExecucoes(); }} />
+        </CartaoGrafico>
+      </div>
+      {dias.length > 1 && (
+        <CartaoGrafico titulo="Hora-homem por dia" subtitulo="Clique num dia para ver as execuções dele.">
+          <BarrasPorDia nome="Hora-homem" formato={v => `${num(v)} HH`} diaAtivo={!porID && f.de === f.ate ? f.de : null}
+            onClicar={d => { setF(x => ({ ...x, processo: '', de: d, ate: d })); abrirExecucoes(); }}
+            dados={dias.map(d => ({ dia: d.dia, valor: +d.hh.toFixed(1), detalhe: `${d.execucoes} execução(ões) • ${kg(d.pesoKg)} kg` }))} />
+        </CartaoGrafico>
+      )}
+
+      {/* Detalhes só quando pedidos */}
+      <div className="flex flex-wrap gap-2 border-t border-slate-800 pt-4">
+        <button type="button" onClick={() => (verExecucoes ? setVerExecucoes(false) : abrirExecucoes())} aria-expanded={verExecucoes}
+          className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-sm font-black ${verExecucoes ? CLS_ESCOLHIDO : 'border-green-500/60 text-green-300 hover:bg-green-500/10'}`}>
+          <ListChecks className="h-4 w-4" /> {verExecucoes ? 'Esconder execuções' : `Ver as execuções (${execucoes.length})`}
+        </button>
+        <button type="button" onClick={() => setTabelas(v => !v)} aria-expanded={tabelas}
+          className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-bold ${tabelas ? 'bg-slate-700 text-white' : 'border border-slate-700 text-slate-200 hover:bg-slate-800'}`}>
+          <CalendarDays className="h-4 w-4" /> {tabelas ? 'Esconder tabelas' : 'Tabelas (resumo por dia, cliente, material e condição)'}
+        </button>
+        <button type="button" onClick={() => setGraficos(v => !v)} aria-expanded={graficos}
+          className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-bold ${graficos ? 'bg-violet-600 text-white' : 'border border-violet-500/50 text-violet-200 hover:bg-violet-500/10'}`}>
+          <BarChart3 className="h-4 w-4" /> {graficos ? 'Esconder mais gráficos' : 'Mais gráficos (peso e HH por dia, colaboradores)'}
+        </button>
+      </div>
+
+      {tabelas && <>
       {/* Resumo por dia */}
       <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-3">
         <h3 className="mb-2 flex items-center gap-2 text-xs font-black text-cyan-200"><CalendarDays className="h-4 w-4" /> Resumo por dia</h3>
@@ -368,17 +435,7 @@ export const BIMonteUmidade: React.FC<{ tipo: TipoMonteUmidade }> = ({ tipo }) =
         ))}
       </div>
 
-      {/* Sob demanda: execuções e gráficos */}
-      <div className="flex flex-wrap gap-2">
-        <button type="button" onClick={() => setGraficos(v => !v)} aria-expanded={graficos}
-          className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-bold ${graficos ? 'bg-violet-600 text-white' : 'border border-violet-500/50 text-violet-200 hover:bg-violet-500/10'}`}>
-          <BarChart3 className="h-4 w-4" /> {graficos ? 'Esconder gráficos' : 'Ver gráficos'}
-        </button>
-        <button type="button" onClick={() => setVerExecucoes(v => !v)} aria-expanded={verExecucoes}
-          className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-bold ${verExecucoes ? 'bg-slate-700 text-white' : 'border border-slate-700 text-slate-200 hover:bg-slate-800'}`}>
-          <ListChecks className="h-4 w-4" /> {verExecucoes ? 'Esconder execuções' : `Ver execuções (${execucoes.length})`}
-        </button>
-      </div>
+      </>}
 
       {graficos && (
         <div className="space-y-3">
@@ -404,14 +461,6 @@ export const BIMonteUmidade: React.FC<{ tipo: TipoMonteUmidade }> = ({ tipo }) =
             <GraficoBarrasPercentual nomeValor="Peso (kg)" formato={v => kg(v)} vazio="Sem processos no período."
               dados={porCliente.map(x => ({ linha1: x.chave, valor: Math.round(x.pesoKg), pct: Math.round(x.pct * 1000) / 10 }))} />
           </Cartao>
-          <div className="grid gap-3 md:grid-cols-2">
-            <Cartao titulo="Peso por material">
-              {porMaterial.length ? <Pizza dados={agruparOutros(fatias(porMaterial))} unidade="kg" /> : <Vazio />}
-            </Cartao>
-            <Cartao titulo="Peso por condição">
-              {porCondicao.length ? <Pizza dados={fatias(porCondicao)} unidade="kg" /> : <Vazio />}
-            </Cartao>
-          </div>
           <div className="grid gap-3 lg:grid-cols-2">
             <Cartao titulo="Horas por colaborador (maior → menor)">
               {porColaborador.length
@@ -434,6 +483,7 @@ export const BIMonteUmidade: React.FC<{ tipo: TipoMonteUmidade }> = ({ tipo }) =
         </div>
       )}
 
+      <div ref={refExec} className="scroll-mt-4" />
       {verExecucoes && (
         <div className="overflow-x-auto rounded-xl border border-slate-800">
           <table className="w-full min-w-[960px] text-left text-xs">

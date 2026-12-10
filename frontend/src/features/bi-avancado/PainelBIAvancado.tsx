@@ -81,7 +81,8 @@ export const PainelBIAvancado: React.FC<{
   /** Só estes processos (BI Executivo → Manual). */
   somenteIds?: Set<string> | null;
 }> = ({ embutido = false, externo, somenteIds }) => {
-  const [mostrarGraficos, setMostrarGraficos] = useState(false);
+  // No BI (embutido) os gráficos já abrem: o Renan quer ver os gráficos sem procurar botão.
+  const [mostrarGraficos, setMostrarGraficos] = useState(embutido);
   const [dadosTodos, setDados] = useState<Snapshot | null>(null);
   const dados = useMemo(() => {
     if (!dadosTodos || !somenteIds) return dadosTodos;
