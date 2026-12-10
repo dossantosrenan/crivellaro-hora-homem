@@ -61,7 +61,7 @@ export const Topbar: React.FC<TopbarProps> = ({
             <div className="font-bold tracking-wider text-sm sm:text-base leading-tight">
               CRIVELLARO AMBIENTAL
             </div>
-            <div className="text-[11px] text-emerald-300/90 font-medium tracking-wide uppercase">
+            <div className="text-xs text-emerald-300/90 font-medium tracking-wide uppercase">
               Telemetria &amp; Hora-Homem
             </div>
           </div>

@@ -62,7 +62,7 @@ export const RelatorioHHColaboradores: React.FC = () => {
     <section className="mb-6 space-y-4 rounded-2xl border border-sky-500/25 bg-slate-950/90 p-4 text-white shadow-xl sm:p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="flex items-center gap-2 text-base font-black"><Users className="h-5 w-5 text-sky-400" /> Hora-homem por colaborador</h2>
+          <h2 className="flex items-center gap-2 text-lg font-black"><Users className="h-5 w-5 text-sky-400" /> Hora-homem por colaborador</h2>
           <p className="text-xs text-slate-400">Horas líquidas (sem almoço) de cada pessoa, por dia, rua e processo — com pausas e produção atribuída.</p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -73,26 +73,26 @@ export const RelatorioHHColaboradores: React.FC = () => {
       </div>
 
       <div className="flex flex-wrap items-end gap-2">
-        <label className="text-[10px] font-bold uppercase text-slate-400">De
+        <label className="text-xs font-bold uppercase text-slate-400">De
           <input type="date" className={`${campo} mt-1 block`} value={de} max={ate} onChange={e => setDe(e.target.value)} />
         </label>
-        <label className="text-[10px] font-bold uppercase text-slate-400">Até
+        <label className="text-xs font-bold uppercase text-slate-400">Até
           <input type="date" className={`${campo} mt-1 block`} value={ate} min={de} onChange={e => setAte(e.target.value)} />
         </label>
         <div className="flex gap-1">
           {([['Hoje', 0], ['Ontem', 1], ['7 dias', 6], ['30 dias', 29]] as const).map(([r, n]) => (
             <button key={r} type="button"
               onClick={() => { setDe(dataISO(n)); setAte(r === 'Ontem' ? dataISO(1) : dataISO(0)); }}
-              className="rounded-lg border border-slate-700 px-2.5 py-1.5 text-[11px] font-bold text-slate-300 hover:bg-slate-800">{r}</button>
+              className="rounded-lg border border-slate-700 px-2.5 py-1.5 text-xs font-bold text-slate-300 hover:bg-slate-800">{r}</button>
           ))}
         </div>
-        <label className="text-[10px] font-bold uppercase text-slate-400">Galpão
+        <label className="text-xs font-bold uppercase text-slate-400">Galpão
           <select className={`${campo} mt-1 block`} value={galpao} onChange={e => setGalpao(e.target.value)}>
             <option value="">Todos</option>
             {GALPOES.map(g => <option key={g}>{g}</option>)}
           </select>
         </label>
-        <label className="min-w-[200px] flex-1 text-[10px] font-bold uppercase text-slate-400">Buscar
+        <label className="min-w-[200px] flex-1 text-xs font-bold uppercase text-slate-400">Buscar
           <div className="relative mt-1">
             <Search className="absolute left-2 top-2 h-3.5 w-3.5 text-slate-500" />
             <input className={`${campo} w-full pl-7`} value={busca} onChange={e => setBusca(e.target.value)} placeholder="Nome ou função" />
@@ -145,7 +145,7 @@ export const ListaColaboradores: React.FC<{
 
           {mostrarGrafico && rel.colaboradores.length > 0 && (
             <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-3">
-              <h3 className="mb-2 text-[11px] font-black uppercase tracking-wide text-slate-300">Horas líquidas por colaborador (maior para menor)</h3>
+              <h3 className="mb-2 text-xs font-black uppercase tracking-wide text-slate-300">Horas líquidas por colaborador (maior para menor)</h3>
               <ResponsiveContainer width="100%" height={Math.max(200, Math.min(rel.colaboradores.length, 15) * 28 + 30)}>
                 <BarChart data={rel.colaboradores.slice(0, 15).map(c => ({ nome: c.nome, horas: Math.round((c.minutos / 60) * 10) / 10 }))}
                   layout="vertical" margin={{ top: 4, right: 48, bottom: 4, left: 4 }}>
@@ -166,7 +166,7 @@ export const ListaColaboradores: React.FC<{
 
           <div className="overflow-x-auto rounded-xl border border-slate-800">
             <table className="w-full min-w-[960px] text-xs">
-              <thead className="bg-slate-900 text-[10px] uppercase tracking-wide text-slate-400">
+              <thead className="bg-slate-900 text-xs uppercase tracking-wide text-slate-400">
                 <tr>
                   <th className="px-3 py-2 text-left">Colaborador</th>
                   <th className="px-3 py-2 text-left">Função</th>
@@ -199,12 +199,12 @@ export const ListaColaboradores: React.FC<{
                       <td className="px-3 py-2 text-right">{c.kgPorHH ? c.kgPorHH.toLocaleString('pt-BR') : '—'}</td>
                       <td className="px-3 py-2">
                         {c.trabalhandoAgora
-                          ? <span className="rounded-full border border-emerald-500/40 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-300">Rua {c.trabalhandoAgora}</span>
+                          ? <span className="rounded-full border border-emerald-500/40 bg-emerald-500/15 px-2 py-0.5 text-xs font-bold text-emerald-300">Rua {c.trabalhandoAgora}</span>
                           : <span className="text-slate-500">—</span>}
                       </td>
                       <td className="px-3 py-2 text-right">
                         <button type="button" onClick={() => setAberto(a => (a === c.chave ? null : c.chave))}
-                          className="inline-flex items-center gap-1 rounded-lg border border-slate-700 px-2 py-1 text-[11px] font-bold hover:bg-slate-800">
+                          className="inline-flex items-center gap-1 rounded-lg border border-slate-700 px-2 py-1 text-xs font-bold hover:bg-slate-800">
                           Detalhar {aberto === c.chave ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
                         </button>
                       </td>
@@ -232,13 +232,13 @@ const Detalhe: React.FC<{ c: ColaboradorHH; onVerProcesso?: (numero: string) => 
       <Mini titulo="Tempo parado por motivo" vazio="Sem pausas no período."
         linhas={c.pausas.map(p => [`${p.motivo} (${p.vezes}x)`, hm(p.minutos)])} />
     </div>
-    <div className="text-[11px] text-slate-400">
+    <div className="text-xs text-slate-400">
       Primeira entrada: <b className="text-slate-200">{c.primeiraEntrada ? new Date(c.primeiraEntrada).toLocaleString('pt-BR') : '—'}</b>
       {' • '}Última saída: <b className="text-slate-200">{c.ultimaSaida ? new Date(c.ultimaSaida).toLocaleString('pt-BR') : '—'}</b>
     </div>
     <div className="overflow-x-auto rounded-lg border border-slate-800">
       <table className="w-full min-w-[820px] text-xs">
-        <thead className="bg-slate-950 text-[10px] uppercase text-slate-400">
+        <thead className="bg-slate-950 text-xs uppercase text-slate-400">
           <tr>
             <th className="px-2 py-1.5 text-left">Data</th><th className="px-2 py-1.5 text-left">Galpão / Rua</th>
             <th className="px-2 py-1.5 text-left">Processo</th><th className="px-2 py-1.5 text-left">Cliente</th>
@@ -277,7 +277,7 @@ const Detalhe: React.FC<{ c: ColaboradorHH; onVerProcesso?: (numero: string) => 
 
 const Mini: React.FC<{ titulo: string; linhas: string[][]; vazio?: string }> = ({ titulo, linhas, vazio }) => (
   <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-3">
-    <h4 className="mb-1.5 text-[10px] font-black uppercase tracking-wide text-slate-400">{titulo}</h4>
+    <h4 className="mb-1.5 text-xs font-black uppercase tracking-wide text-slate-400">{titulo}</h4>
     {linhas.length === 0 ? <p className="text-xs text-slate-500">{vazio ?? '—'}</p> : (
       <ul className="space-y-1 text-xs">
         {linhas.map(([a, b]) => (
@@ -290,7 +290,7 @@ const Mini: React.FC<{ titulo: string; linhas: string[][]; vazio?: string }> = (
 
 const Kpi: React.FC<{ icone: React.ElementType; rotulo: string; valor: string }> = ({ icone: Icone, rotulo, valor }) => (
   <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-3">
-    <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wide text-slate-400"><Icone className="h-3.5 w-3.5" /> {rotulo}</div>
+    <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-slate-400"><Icone className="h-3.5 w-3.5" /> {rotulo}</div>
     <div className="mt-1 text-lg font-black tabular-nums">{valor}</div>
   </div>
 );

@@ -55,7 +55,7 @@ export const FinalizarProcessosMaster: React.FC = () => {
     <section className="space-y-4 rounded-2xl border border-emerald-500/40 bg-slate-950/90 p-5 text-white shadow-xl">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <h2 className="flex items-center gap-2 text-base font-black"><CheckSquare className="h-5 w-5 text-emerald-400" /> Finalizar processos esquecidos (somente Master)</h2>
+          <h2 className="flex items-center gap-2 text-lg font-black"><CheckSquare className="h-5 w-5 text-emerald-400" /> Finalizar processos esquecidos (somente Master)</h2>
           <p className="text-xs text-slate-400">Encerra os processos ainda abertos e a hora de quem estava neles, no horário que você escolher. Fica registrado na auditoria.</p>
         </div>
         <button type="button" onClick={() => void carregar()} className="inline-flex items-center gap-1 rounded-lg bg-slate-800 px-3 py-2 text-xs font-bold">
@@ -68,7 +68,7 @@ export const FinalizarProcessosMaster: React.FC = () => {
 
       <div className="overflow-x-auto rounded-xl border border-slate-800">
         <table className="w-full text-xs">
-          <thead className="bg-slate-900 text-[10px] uppercase text-slate-400">
+          <thead className="bg-slate-900 text-xs uppercase text-slate-400">
             <tr>
               <th className="px-2 py-2"><input type="checkbox" checked={todos} disabled={!lista.length} onChange={() => setSel(todos ? new Set() : new Set(lista.map(p => p.id)))} /></th>
               <th className="px-2 py-2 text-left">Processo</th><th className="px-2 py-2 text-left">Rua</th><th className="px-2 py-2 text-left">Galpão</th>
@@ -99,10 +99,10 @@ export const FinalizarProcessosMaster: React.FC = () => {
 
       {lista.length > 0 && (
         <div className="flex flex-wrap items-end gap-3 rounded-xl border border-slate-800 bg-slate-900/60 p-3">
-          <label className="text-[10px] font-bold uppercase text-slate-400">Encerrar a hora em
+          <label className="text-xs font-bold uppercase text-slate-400">Encerrar a hora em
             <input type="datetime-local" value={fim} max={agoraInput()} onChange={e => setFim(e.target.value)} className={`mt-1 block ${campo}`} />
           </label>
-          <label className="min-w-[240px] flex-1 text-[10px] font-bold uppercase text-slate-400">Motivo
+          <label className="min-w-[240px] flex-1 text-xs font-bold uppercase text-slate-400">Motivo
             <input value={motivo} onChange={e => setMotivo(e.target.value)} className={`mt-1 block w-full ${campo}`} />
           </label>
           <button type="button" onClick={() => void finalizar()} disabled={!sel.size || enviando}

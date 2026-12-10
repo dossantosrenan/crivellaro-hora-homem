@@ -57,7 +57,7 @@ export const FiltroBusca: React.FC<{
   });
 
   return (
-    <label className="block text-[10px] font-bold uppercase text-slate-400">
+    <label className="block text-xs font-bold uppercase text-slate-400">
       {rotulo}
       <div ref={caixa} className="relative mt-1">
         <input

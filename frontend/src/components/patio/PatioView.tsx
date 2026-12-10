@@ -286,7 +286,7 @@ export const PatioView: React.FC<PatioViewProps> = ({ onDataChanged }) => {
                       }`}
                     >
                       <div className="truncate font-semibold">{c.nome}</div>
-                      <div className={`text-[10px] ${selected ? 'text-emerald-300' : 'text-slate-400'}`}>
+                      <div className={`text-xs ${selected ? 'text-emerald-300' : 'text-slate-400'}`}>
                         {c.matricula} • {c.turno}
                       </div>
                     </button>
@@ -405,7 +405,7 @@ export const PatioView: React.FC<PatioViewProps> = ({ onDataChanged }) => {
                       • {ap.atividade.nome}
                       {ap.maquina ? ` • ${ap.maquina.nome}` : ''}
                     </div>
-                    <div className="text-[11px] text-slate-400 mt-1">
+                    <div className="text-xs text-slate-400 mt-1">
                       Início: {new Date(ap.inicio).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
                       {ap.pausas && ap.pausas.length > 0 && (
                         <span className="ml-2 text-[#F59E0B] font-medium">

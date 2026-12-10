@@ -56,7 +56,7 @@ export const MaquinasEquipamentosView: React.FC<MaquinasEquipamentosViewProps> =
         <div className="flex items-center justify-between border-b border-slate-800 pb-3">
           <div className="flex items-center gap-2">
             <Wrench className="w-5 h-5 text-emerald-400" />
-            <h2 className="text-base font-black text-white">
+            <h2 className="text-lg font-black text-white">
               Máquinas e Equipamentos — Galpão {galpaoAtivo}
             </h2>
           </div>
@@ -128,7 +128,7 @@ export const MaquinasEquipamentosView: React.FC<MaquinasEquipamentosViewProps> =
 
               {/* Operadores ("Rapazes da Prensa") */}
               <div className="space-y-2">
-                <p className="text-[11px] font-bold uppercase text-slate-400">
+                <p className="text-xs font-bold uppercase text-slate-400">
                   Operadores Alocados ({m.operadores.length})
                 </p>
                 <div className="flex flex-wrap gap-1.5">
@@ -173,7 +173,7 @@ export const MaquinasEquipamentosView: React.FC<MaquinasEquipamentosViewProps> =
       <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-5 space-y-4 shadow-xl">
         <div className="flex items-center gap-2 border-b border-slate-800 pb-3">
           <Truck className="w-5 h-5 text-amber-400" />
-          <h2 className="text-base font-black text-white">
+          <h2 className="text-lg font-black text-white">
             Apontamento de Empilhadeiristas & Tratoristas
           </h2>
         </div>
@@ -235,7 +235,7 @@ export const MaquinasEquipamentosView: React.FC<MaquinasEquipamentosViewProps> =
                 <p className="text-xs font-black text-white">
                   {a.operador_nome} • <span className="text-amber-300">{a.funcao}</span>
                 </p>
-                <p className="text-[11px] text-slate-400">
+                <p className="text-xs text-slate-400">
                   Alocação: {a.alocacao} • Início:{' '}
                   {new Date(a.inicio).toLocaleTimeString('pt-BR')}
                   {a.fim ? ` • Fim: ${new Date(a.fim).toLocaleTimeString('pt-BR')}` : ''}
@@ -251,7 +251,7 @@ export const MaquinasEquipamentosView: React.FC<MaquinasEquipamentosViewProps> =
                   <span>Finalizar</span>
                 </button>
               ) : (
-                <span className="text-[11px] font-bold text-slate-400">Finalizado</span>
+                <span className="text-xs font-bold text-slate-400">Finalizado</span>
               )}
             </div>
           ))}

@@ -138,7 +138,7 @@ export const QuadroProcessosColaboradores: React.FC<{
     <section className="mb-6 space-y-4 rounded-2xl border border-sky-500/25 bg-slate-950/90 p-4 text-white shadow-xl sm:p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="flex items-center gap-2 text-base font-black">
+          <h2 className="flex items-center gap-2 text-lg font-black">
             <ClipboardList className="h-5 w-5 text-sky-400" /> {titulo}
           </h2>
           <p className="text-xs text-slate-400">
@@ -162,7 +162,7 @@ export const QuadroProcessosColaboradores: React.FC<{
               onClick={() => setF(x => ({ ...x, processo: '', de: d, ate: d }))}
               className={`shrink-0 rounded-lg border px-3 py-1.5 text-left ${ativo ? 'border-emerald-400 bg-emerald-500/20 text-emerald-50' : 'border-slate-700 text-slate-300 hover:bg-slate-800'}`}>
               <div className="text-xs font-black">{r.data}</div>
-              <div className="text-[10px] font-bold opacity-80">{r.sem} • {n} processo(s)</div>
+              <div className="text-xs font-bold opacity-80">{r.sem} • {n} processo(s)</div>
             </button>
           );
         })}
@@ -171,7 +171,7 @@ export const QuadroProcessosColaboradores: React.FC<{
       {/* O filtro (único) */}
       <div className="space-y-2 rounded-xl border border-slate-800 bg-slate-900/60 p-3">
         <div className="flex flex-wrap items-end gap-2">
-          <label className="min-w-[200px] flex-1 text-[10px] font-bold uppercase text-sky-300">Nº do processo (ID)
+          <label className="min-w-[200px] flex-1 text-xs font-bold uppercase text-sky-300">Nº do processo (ID)
             <div className="relative mt-1">
               <Hash className="absolute left-2 top-2 h-3.5 w-3.5 text-slate-500" />
               <input className={`${campo} w-full pl-7 text-sm font-bold`} value={f.processo} onChange={e => set('processo', e.target.value)}
@@ -179,32 +179,32 @@ export const QuadroProcessosColaboradores: React.FC<{
               <datalist id="bi-processos">{opcoes.processos.slice(0, 300).map(p => <option key={p} value={p} />)}</datalist>
             </div>
           </label>
-          <label className="text-[10px] font-bold uppercase text-slate-400">Situação
+          <label className="text-xs font-bold uppercase text-slate-400">Situação
             <select className={`${campo} mt-1 block`} value={f.status} onChange={e => set('status', e.target.value as Filtros['status'])}>
               <option value="">Todos</option>
               <option value="EM_ANDAMENTO">Em execução / pausados</option>
               <option value="FINALIZADO">Finalizados</option>
             </select>
           </label>
-          <label className="text-[10px] font-bold uppercase text-slate-400">Galpão
+          <label className="text-xs font-bold uppercase text-slate-400">Galpão
             <select className={`${campo} mt-1 block`} value={f.galpao} onChange={e => set('galpao', e.target.value)}>
               <option value="">Todos</option>
               {GALPOES.map(g => <option key={g}>{g}</option>)}
             </select>
           </label>
-          <label className={`text-[10px] font-bold uppercase text-slate-400 ${porID ? 'opacity-40' : ''}`}>De
+          <label className={`text-xs font-bold uppercase text-slate-400 ${porID ? 'opacity-40' : ''}`}>De
             <input type="date" disabled={porID} className={`${campo} mt-1 block`} value={f.de} max={f.ate || undefined} onChange={e => set('de', e.target.value)} />
           </label>
-          <label className={`text-[10px] font-bold uppercase text-slate-400 ${porID ? 'opacity-40' : ''}`}>Até
+          <label className={`text-xs font-bold uppercase text-slate-400 ${porID ? 'opacity-40' : ''}`}>Até
             <input type="date" disabled={porID} className={`${campo} mt-1 block`} value={f.ate} min={f.de || undefined} onChange={e => set('ate', e.target.value)} />
           </label>
           <div className={`flex flex-wrap gap-1 ${porID ? 'pointer-events-none opacity-40' : ''}`}>
             {([['Hoje', 0, 0], ['Ontem', 1, 1], ['7 dias', 6, 0], ['30 dias', 29, 0]] as const).map(([r, a, b]) => (
               <button key={r} type="button" onClick={() => setF(x => ({ ...x, de: dataISO(a), ate: dataISO(b) }))}
-                className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-bold ${f.de === dataISO(a) && f.ate === dataISO(b) ? 'border-emerald-400 bg-emerald-500/20 text-emerald-100' : 'border-slate-700 text-slate-300 hover:bg-slate-800'}`}>{r}</button>
+                className={`rounded-lg border px-2.5 py-1.5 text-xs font-bold ${f.de === dataISO(a) && f.ate === dataISO(b) ? 'border-emerald-400 bg-emerald-500/20 text-emerald-100' : 'border-slate-700 text-slate-300 hover:bg-slate-800'}`}>{r}</button>
             ))}
             <button type="button" onClick={() => setF(x => ({ ...x, de: '', ate: '' }))} title="Mostrar todas as datas"
-              className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-bold ${!f.de && !f.ate ? 'border-emerald-400 bg-emerald-500/20 text-emerald-100' : 'border-slate-700 text-slate-300 hover:bg-slate-800'}`}>Tudo</button>
+              className={`rounded-lg border px-2.5 py-1.5 text-xs font-bold ${!f.de && !f.ate ? 'border-emerald-400 bg-emerald-500/20 text-emerald-100' : 'border-slate-700 text-slate-300 hover:bg-slate-800'}`}>Tudo</button>
           </div>
           <button type="button" onClick={() => setMaisFiltros(v => !v)} aria-expanded={maisFiltros}
             className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold ${maisFiltros || extras ? 'bg-violet-600 text-white' : 'border border-violet-500/50 text-violet-200 hover:bg-violet-500/10'}`}>
@@ -217,10 +217,10 @@ export const QuadroProcessosColaboradores: React.FC<{
             </button>
           )}
         </div>
-        {porID && <p className="text-[11px] text-sky-300">Buscando pelo nº do processo em todas as datas.</p>}
+        {porID && <p className="text-xs text-sky-300">Buscando pelo nº do processo em todas as datas.</p>}
         {maisFiltros && (
           <div className="border-t border-slate-800 pt-2">
-            <p className="mb-2 text-[11px] text-slate-400">Pergunte o que quiser: escolha um colaborador e o dia para ver as horas e quanto ele produziu, em quais processos e caçambas.</p>
+            <p className="mb-2 text-xs text-slate-400">Pergunte o que quiser: escolha um colaborador e o dia para ver as horas e quanto ele produziu, em quais processos e caçambas.</p>
             <FiltrosAvancados f={f} setF={setF} opcoes={opcoes} ocultar={['processo', 'status', 'galpao']} />
           </div>
         )}

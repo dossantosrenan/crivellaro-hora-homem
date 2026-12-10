@@ -13,7 +13,7 @@ export const SecaoRecolhivel: React.FC<{ titulo: string; descricao?: string; chi
       >
         <span>
           <span className="block text-xs font-black">{titulo}</span>
-          {descricao && <span className="block text-[11px] text-slate-400">{descricao}</span>}
+          {descricao && <span className="block text-xs text-slate-400">{descricao}</span>}
         </span>
         {aberto ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
       </button>

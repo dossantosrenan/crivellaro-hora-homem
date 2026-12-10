@@ -89,13 +89,13 @@ export const FotosManual: React.FC<{
   const botaoExcluir = (f: FotoManual, compacto?: boolean) => confirmaId === f.id ? (
     <span className="inline-flex items-center gap-1">
       <button type="button" onClick={() => excluir(f.id)}
-        className="rounded-lg bg-rose-600 px-2.5 py-1.5 text-[11px] font-black text-white hover:bg-rose-500">Sim, excluir</button>
+        className="rounded-lg bg-rose-600 px-2.5 py-1.5 text-xs font-black text-white hover:bg-rose-500">Sim, excluir</button>
       <button type="button" onClick={() => setConfirmaId(null)}
-        className="rounded-lg bg-slate-800 px-2.5 py-1.5 text-[11px] font-bold text-slate-200">Não</button>
+        className="rounded-lg bg-slate-800 px-2.5 py-1.5 text-xs font-bold text-slate-200">Não</button>
     </span>
   ) : (
     <button type="button" onClick={() => setConfirmaId(f.id)}
-      className="inline-flex items-center gap-1 rounded-lg border border-rose-500/30 bg-rose-500/10 px-2.5 py-1.5 text-[11px] font-bold text-rose-200 hover:bg-rose-500/20">
+      className="inline-flex items-center gap-1 rounded-lg border border-rose-500/30 bg-rose-500/10 px-2.5 py-1.5 text-xs font-bold text-rose-200 hover:bg-rose-500/20">
       <Trash2 className="h-3.5 w-3.5" /> {compacto ? 'Excluir' : 'Excluir foto'}
     </button>
   );
@@ -116,12 +116,12 @@ export const FotosManual: React.FC<{
                 <ZoomIn className="h-6 w-6 text-white" />
               </span>
             </button>
-            <div className="space-y-1 p-2 text-[11px] text-slate-300">
+            <div className="space-y-1 p-2 text-xs text-slate-300">
               <p><b className="text-sky-300">{f.categoria}</b> • {horaFoto(f.capturadaEm)}</p>
               {f.observacao && <p className="truncate text-slate-400" title={f.observacao}>{f.observacao}</p>}
               <div className="flex flex-wrap gap-1.5 pt-1">
                 <button type="button" onClick={() => setVendoId(f.id)}
-                  className="rounded-lg border border-sky-500/30 bg-sky-500/10 px-2.5 py-1.5 text-[11px] font-bold text-sky-200 hover:bg-sky-500/20">Ver</button>
+                  className="rounded-lg border border-sky-500/30 bg-sky-500/10 px-2.5 py-1.5 text-xs font-bold text-sky-200 hover:bg-sky-500/20">Ver</button>
                 {botaoExcluir(f, true)}
               </div>
             </div>

@@ -137,17 +137,17 @@ export const CartaoPedido: React.FC<{ p: Pedido; master: boolean; onDecidido?: (
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <p className="font-black text-white">{p.resumo}</p>
-          <p className="text-[11px] text-slate-400">
+          <p className="text-xs text-slate-400">
             {TIPO[p.tipo]} • pedido por <b className="text-slate-200">{p.solicitadoPor}</b> ({p.solicitadoPerfil}) em {quando(p.createdAt)}
           </p>
         </div>
-        {p.status !== 'PENDENTE' && <span className={`rounded-md border px-2 py-0.5 text-[10px] font-black ${SELO[p.status]}`}>{NOME_STATUS[p.status]}</span>}
+        {p.status !== 'PENDENTE' && <span className={`rounded-md border px-2 py-0.5 text-xs font-black ${SELO[p.status]}`}>{NOME_STATUS[p.status]}</span>}
       </div>
       <p className="mt-1 text-slate-300">Motivo: <i>{p.motivo}</i></p>
       {linhas.length > 0 && (
         <div className="mt-2 overflow-x-auto">
-          <table className="w-full min-w-[520px] text-left text-[11px]">
-            <thead className="text-[10px] uppercase text-slate-500"><tr><th className="px-2 py-1">O quê</th><th className="px-2 py-1">Antes</th><th className="px-2 py-1 text-red-400">Depois</th></tr></thead>
+          <table className="w-full min-w-[520px] text-left text-xs">
+            <thead className="text-xs uppercase text-slate-500"><tr><th className="px-2 py-1">O quê</th><th className="px-2 py-1">Antes</th><th className="px-2 py-1 text-red-400">Depois</th></tr></thead>
             <tbody className="divide-y divide-slate-800">
               {linhas.map((l, i) => (
                 <tr key={i}>
@@ -161,7 +161,7 @@ export const CartaoPedido: React.FC<{ p: Pedido; master: boolean; onDecidido?: (
         </div>
       )}
       {p.status !== 'PENDENTE' && (
-        <p className="mt-2 text-[11px] text-slate-400">
+        <p className="mt-2 text-xs text-slate-400">
           {p.decididoPor ? `Decidido por ${p.decididoPor}${p.decididoEm ? ` em ${quando(p.decididoEm)}` : ''}.` : ''} {p.observacao ?? ''}
         </p>
       )}
@@ -210,7 +210,7 @@ const PainelMaster: React.FC = () => {
       <button type="button" onClick={() => setAberto(v => !v)} className="flex w-full items-center gap-2 text-left text-sm font-black text-amber-100">
         <BellRing className="h-5 w-5 text-amber-300" />
         <span className="flex-1">{titulo}</span>
-        <span className="text-[11px] font-bold text-amber-200">{aberto ? 'Esconder' : 'Ver'}</span>
+        <span className="text-xs font-bold text-amber-200">{aberto ? 'Esconder' : 'Ver'}</span>
         {aberto ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
       </button>
       {aberto && (
@@ -218,7 +218,7 @@ const PainelMaster: React.FC = () => {
           {pendentes.map(p => <CartaoPedido key={p.id} p={p} master={master} onDecidido={ler} />)}
           {!pendentes.length && <p className="text-xs text-slate-300">Nenhuma correção aguardando.</p>}
           {master && (
-            <button type="button" onClick={() => setVerHistorico(v => !v)} className="text-[11px] font-bold text-amber-200 underline">
+            <button type="button" onClick={() => setVerHistorico(v => !v)} className="text-xs font-bold text-amber-200 underline">
               {verHistorico ? 'Esconder histórico' : 'Ver pedidos já decididos'}
             </button>
           )}

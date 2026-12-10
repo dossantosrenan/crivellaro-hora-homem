@@ -131,7 +131,7 @@ export const PainelBIAvancado: React.FC<{
     <section className={embutido ? 'space-y-4 rounded-xl border border-violet-500/30 bg-slate-950/60 p-3 text-white' : 'mb-6 space-y-4 rounded-2xl border border-violet-500/30 bg-slate-950/90 p-4 text-white shadow-xl sm:p-5'}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="flex items-center gap-2 text-base font-black"><Filter className="h-5 w-5 text-violet-400" /> {externo ? 'Análises do filtro acima' : 'Filtro avançado e análises'}</h2>
+          <h2 className="flex items-center gap-2 text-lg font-black"><Filter className="h-5 w-5 text-violet-400" /> {externo ? 'Análises do filtro acima' : 'Filtro avançado e análises'}</h2>
           <p className="text-xs text-slate-400">{externo
             ? 'Indicadores, colaboradores e gráficos do que está filtrado acima. Clique num colaborador ou numa barra para filtrar por ele.'
             : 'Filtre por dia, galpão, rua, processo, caçamba, colaborador, cliente, material, turno ou desempenho.'}</p>
@@ -165,7 +165,7 @@ export const PainelBIAvancado: React.FC<{
             {([['Hoje', diasAtras(0), diasAtras(0)], ['Ontem', diasAtras(1), diasAtras(1)], ['7 dias', diasAtras(6), diasAtras(0)],
               ['30 dias', diasAtras(29), diasAtras(0)], ['Este mês', inicioMes(), diasAtras(0)]] as const).map(([r, de, ate]) => (
               <button key={r} type="button" onClick={() => setF(x => ({ ...x, de, ate }))}
-                className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-bold ${f.de === de && f.ate === ate ? 'border-violet-400 bg-violet-500/20 text-violet-100' : 'border-slate-700 text-slate-300 hover:bg-slate-800'}`}>{r}</button>
+                className={`rounded-lg border px-2.5 py-1.5 text-xs font-bold ${f.de === de && f.ate === ate ? 'border-violet-400 bg-violet-500/20 text-violet-100' : 'border-slate-700 text-slate-300 hover:bg-slate-800'}`}>{r}</button>
             ))}
           </div>
           <Campo rotulo="Meta kg/HH" largura="w-28">
@@ -207,7 +207,7 @@ export const PainelBIAvancado: React.FC<{
           {/* Tabela */}
           <div className="overflow-x-auto rounded-xl border border-slate-800">
             <table className="w-full min-w-[980px] text-xs">
-              <thead className="bg-slate-900 text-[10px] uppercase tracking-wide text-slate-400">
+              <thead className="bg-slate-900 text-xs uppercase tracking-wide text-slate-400">
                 <tr>
                   {['Colaborador', 'Função', 'Horas', 'Parado', 'Ocupação', 'Kg', 'Kg/HH', 'Eficiência', 'Faixa', 'Processos', 'Ruas', 'Paradas s/ motivo', 'Horas esquecidas'].map((h, i) => (
                     <th key={h} className={`px-3 py-2 ${i === 0 || i === 1 || i === 10 ? 'text-left' : 'text-right'}`}>{h}</th>
@@ -238,7 +238,7 @@ export const PainelBIAvancado: React.FC<{
               </tbody>
             </table>
           </div>
-          <p className="text-[11px] text-slate-500">
+          <p className="text-xs text-slate-500">
             Eficiência = kg/HH ÷ meta. Sem meta definida, compara cada pessoa com a média da equipe no período (100% = média).
             Kg vem de processos finalizados no período, rateado pelas horas de cada pessoa. Clique num colaborador para filtrar por ele.
           </p>
@@ -402,14 +402,14 @@ export const FiltrosAvancados: React.FC<{
 };
 
 const Campo: React.FC<{ rotulo: string; largura?: string; children: React.ReactNode }> = ({ rotulo, largura = 'w-36', children }) => (
-  <label className={`block text-[10px] font-bold uppercase text-slate-400 ${largura}`}>
+  <label className={`block text-xs font-bold uppercase text-slate-400 ${largura}`}>
     {rotulo}<div className="mt-1">{children}</div>
   </label>
 );
 
 const Bloco: React.FC<{ titulo: string; cor: string; children: React.ReactNode }> = ({ titulo, cor, children }) => (
   <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-3">
-    <h3 className={`mb-2 text-[11px] font-black uppercase tracking-wide ${cor}`}>{titulo}</h3>
+    <h3 className={`mb-2 text-xs font-black uppercase tracking-wide ${cor}`}>{titulo}</h3>
     <div className="grid grid-cols-2 gap-2">{children}</div>
   </div>
 );
@@ -418,15 +418,15 @@ const Kpi: React.FC<{ icone: React.ElementType; rotulo: string; valor: string; d
   { icone: Icone, rotulo, valor, dica, alerta },
 ) => (
   <div className={`rounded-lg border p-2.5 ${alerta ? 'border-amber-500/50 bg-amber-500/10' : 'border-slate-800 bg-slate-950/60'}`}>
-    <div className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-wide text-slate-400"><Icone className="h-3.5 w-3.5" /> {rotulo}</div>
+    <div className="flex items-center gap-1 text-xs font-bold uppercase tracking-wide text-slate-400"><Icone className="h-3.5 w-3.5" /> {rotulo}</div>
     <div className="mt-0.5 text-lg font-black tabular-nums">{valor}</div>
-    {dica && <div className="text-[10px] text-slate-500">{dica}</div>}
+    {dica && <div className="text-xs text-slate-500">{dica}</div>}
   </div>
 );
 
 const Cartao: React.FC<{ titulo: string; children: React.ReactNode }> = ({ titulo, children }) => (
   <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-3">
-    <h3 className="mb-2 text-[11px] font-black uppercase tracking-wide text-slate-300">{titulo}</h3>
+    <h3 className="mb-2 text-xs font-black uppercase tracking-wide text-slate-300">{titulo}</h3>
     {children}
   </div>
 );
@@ -434,7 +434,7 @@ const Cartao: React.FC<{ titulo: string; children: React.ReactNode }> = ({ titul
 const Selo: React.FC<{ faixa: Faixa | null }> = ({ faixa }) => {
   if (!faixa) return <span className="text-slate-500">sem produção</span>;
   const estilo = faixa === 'ALTA' ? 'bg-emerald-500/15 text-emerald-300' : faixa === 'MEDIA' ? 'bg-sky-500/15 text-sky-300' : 'bg-rose-500/15 text-rose-300';
-  return <span className={`rounded-full px-2 py-0.5 text-[10px] font-black ${estilo}`}>{faixa === 'ALTA' ? 'Alta' : faixa === 'MEDIA' ? 'Média' : 'Gargalo'}</span>;
+  return <span className={`rounded-full px-2 py-0.5 text-xs font-black ${estilo}`}>{faixa === 'ALTA' ? 'Alta' : faixa === 'MEDIA' ? 'Média' : 'Gargalo'}</span>;
 };
 
 /** Pizza (rosca) com legenda — no máximo 6 fatias (o resto vira "Outros"). */

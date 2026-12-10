@@ -33,7 +33,7 @@ export const RegistroPorDia: React.FC<{
           <CalendarDays className="h-4 w-4" /> {titulo}
         </h4>
         {dias.length > 1 && (
-          <span className="rounded-full border border-sky-400/40 bg-sky-500/10 px-2.5 py-0.5 text-[11px] font-black text-sky-200">
+          <span className="rounded-full border border-sky-400/40 bg-sky-500/10 px-2.5 py-0.5 text-xs font-black text-sky-200">
             Rua trabalhada em {dias.length} dias
           </span>
         )}
@@ -45,7 +45,7 @@ export const RegistroPorDia: React.FC<{
             <span className="text-sm font-black capitalize text-white">
               Dia {i + 1} — {formatarDia(d.dia)}
             </span>
-            <span className="text-[11px] text-slate-400">
+            <span className="text-xs text-slate-400">
               {horaSeg(d.inicioMs)} até {d.fimMs ? horaSeg(d.fimMs) : <b className="text-emerald-300">agora (em andamento)</b>}
               {' '}• {d.pessoas.length} pessoa(s) • <b className="text-emerald-300">{hm(d.minutos)}</b> trabalhadas
             </span>
@@ -55,7 +55,7 @@ export const RegistroPorDia: React.FC<{
               <li key={p.nome} className="rounded-lg bg-slate-900/70 px-3 py-2 text-xs">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="font-bold text-white">{p.nome}</span>
-                  <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]">
+                  <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
                     <span className="inline-flex items-center gap-1 text-emerald-300"><LogIn className="h-3.5 w-3.5" /> entrou {horaSeg(p.entradaMs)}</span>
                     {p.situacao === 'SAIU' && p.saidaMs !== null && (
                       <span className="inline-flex items-center gap-1 text-slate-300">
@@ -73,12 +73,12 @@ export const RegistroPorDia: React.FC<{
                   </span>
                 </div>
                 {p.retornoDe && (
-                  <div className="mt-1 text-[11px] text-sky-300">
+                  <div className="mt-1 text-xs text-sky-300">
                     ↩ Continuação: parou em {dataHoraSeg(p.retornoDe.paradaMs)} ({p.retornoDe.motivo}) e voltou em {dataHoraSeg(p.entradaMs)}
                   </div>
                 )}
                 {p.paradas.length > 0 && (
-                  <ul className="mt-1 space-y-0.5 pl-1 text-[11px] text-amber-200/90">
+                  <ul className="mt-1 space-y-0.5 pl-1 text-xs text-amber-200/90">
                     {p.paradas.map((pa, k) => (
                       <li key={k}>
                         ⏸ parou {horaOuData(pa.inicioMs, d.dia)} – {pa.fimMs ? <>voltou {horaOuData(pa.fimMs, d.dia)}</> : 'ainda parado'} • {pa.motivo}

@@ -167,13 +167,13 @@ export const MidiasEvidencia: React.FC<Props> = ({ dono, comFotos = false, video
             ({comFotos ? `${nFotos} foto(s), ` : ''}{nVideos} vídeo(s))
           </span>
         </p>
-        <label className="text-[10px] font-bold uppercase text-slate-400">Categoria
+        <label className="text-xs font-bold uppercase text-slate-400">Categoria
           <select value={categoria} onChange={e => setCategoria(e.target.value as EvidenceCategory)}
             className="mt-0.5 block rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-xs text-white">
             {EVIDENCE_CATEGORIES.map(c => <option key={c}>{c}</option>)}
           </select>
         </label>
-        <label className="min-w-[160px] flex-1 text-[10px] font-bold uppercase text-slate-400">Observação (opcional)
+        <label className="min-w-[160px] flex-1 text-xs font-bold uppercase text-slate-400">Observação (opcional)
           <input value={observacao} onChange={e => setObservacao(e.target.value)}
             className="mt-0.5 block w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-xs text-white" />
         </label>
@@ -189,7 +189,7 @@ export const MidiasEvidencia: React.FC<Props> = ({ dono, comFotos = false, video
         </button>
         <input ref={inputRef} type="file" accept="video/*" capture="environment" multiple className="hidden" onChange={aoEscolherVideo} />
       </div>
-      <p className="text-[10px] text-slate-500">Vídeo de até {LIMITE_VIDEO_MB} MB (cerca de 1 minuto no celular).</p>
+      <p className="text-xs text-slate-500">Vídeo de até {LIMITE_VIDEO_MB} MB (cerca de 1 minuto no celular).</p>
 
       {erro && <p className="text-xs text-rose-300">{erro}</p>}
 
@@ -210,17 +210,17 @@ export const MidiasEvidencia: React.FC<Props> = ({ dono, comFotos = false, video
                     : <div className="flex h-44 items-center justify-center text-xs text-slate-500">Foto</div>}
                 </button>
               )}
-              <div className="space-y-1 p-2 text-[11px] text-slate-300">
+              <div className="space-y-1 p-2 text-xs text-slate-300">
                 <p><b className="text-sky-300">{m.tipo === 'video' ? 'Vídeo' : 'Foto'} • {m.categoria}</b> • {horaBR(m.capturadaEm)}</p>
                 {m.observacao && <p className="truncate text-slate-400" title={m.observacao}>{m.observacao}</p>}
                 {confirmaId === m.id ? (
                   <span className="inline-flex items-center gap-1">
-                    <button type="button" onClick={() => excluir(m.id)} className="rounded-lg bg-rose-600 px-2.5 py-1.5 text-[11px] font-black text-white hover:bg-rose-500">Sim, excluir</button>
-                    <button type="button" onClick={() => setConfirmaId(null)} className="rounded-lg bg-slate-800 px-2.5 py-1.5 text-[11px] font-bold text-slate-200">Não</button>
+                    <button type="button" onClick={() => excluir(m.id)} className="rounded-lg bg-rose-600 px-2.5 py-1.5 text-xs font-black text-white hover:bg-rose-500">Sim, excluir</button>
+                    <button type="button" onClick={() => setConfirmaId(null)} className="rounded-lg bg-slate-800 px-2.5 py-1.5 text-xs font-bold text-slate-200">Não</button>
                   </span>
                 ) : (
                   <button type="button" onClick={() => setConfirmaId(m.id)}
-                    className="inline-flex items-center gap-1 rounded-lg border border-rose-500/30 bg-rose-500/10 px-2.5 py-1.5 text-[11px] font-bold text-rose-200 hover:bg-rose-500/20">
+                    className="inline-flex items-center gap-1 rounded-lg border border-rose-500/30 bg-rose-500/10 px-2.5 py-1.5 text-xs font-bold text-rose-200 hover:bg-rose-500/20">
                     <Trash2 className="h-3.5 w-3.5" /> Excluir {m.tipo === 'video' ? 'vídeo' : 'foto'}
                   </button>
                 )}

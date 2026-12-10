@@ -104,7 +104,7 @@ export const ProcessClosingModal: React.FC<ProcessClosingModalProps> = ({ report
           {/* Detailed Table */}
           <div className="overflow-x-auto rounded-2xl border border-slate-800">
             <table className="w-full text-left text-xs">
-              <thead className="bg-slate-900 text-slate-300 uppercase text-[11px]">
+              <thead className="bg-slate-900 text-slate-300 uppercase text-xs">
                 <tr>
                   <th className="px-4 py-3">Colaborador</th>
                   <th className="px-4 py-3 text-center">Sessões</th>
@@ -134,7 +134,7 @@ export const ProcessClosingModal: React.FC<ProcessClosingModalProps> = ({ report
               </tbody>
             </table>
           </div>
-          <p className="text-[11px] text-slate-500">
+          <p className="text-xs text-slate-500">
             Os kg por colaborador são rateados proporcionalmente às HH; não representam medição individual de produção.
           </p>
         </div>
