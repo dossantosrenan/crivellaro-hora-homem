@@ -2,12 +2,17 @@
  * <CentroExecucaoMU /> — "Centro de Operação" de uma execução do Monte ou da Umidade
  * (pedido do Renan, dez/2026): os mesmos botões inteligentes da Rua e do Manual.
  *
- *  - barra de comando: Execução (tempo), Tirar Foto (Câmera), Ver Fotos e Vídeos,
- *    Corrigir execução (formulário completo), Excluir Execução, Fechar Tela;
+ *  - cabeçalho igual ao da rua (campos com rótulo) e barra de comando: Execução (tempo),
+ *    Tirar Foto (Câmera), Lançar Almoço, Corrigir processo, Excluir Processo, Finalizar,
+ *    Alterar / Editar, Fechar Tela;
+ *  - "Adicionar Efetivo" e colunas "Em execução" (equipe) e "Processos (caçambas)";
  *  - equipe com lápis (editar nome/função) e lixeira (tirar da equipe) por colaborador,
  *    e "Adicionar colaborador";
  *  - processos (caçambas) com lápis e lixeira por processo, e "Adicionar processo";
  *  - fotos e vídeos de evidência (livres para qualquer perfil).
+ *
+ * Finalizar e Lançar Almoço são operação do dia: livres enquanto a execução está em aberto
+ * (POST /execucoes/:id/operacao). Depois de finalizada, viram pedido como o resto.
  *
  * Toda mudança de dado já lançado vai por /api/operations/solicitacoes (MU_EDITAR):
  *  - Master: vale na hora (e fica no histórico de pedidos);
@@ -16,7 +21,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
-  ArrowLeft, Camera, Check, Clock, Droplets, Edit3, Images, Loader2, Mountain, PackagePlus, Pencil, Trash2, UserPlus, X,
+  ArrowLeft, Camera, Check, Clock, Droplets, Edit3, Flag, Images, Loader2, Mountain, Package, PackagePlus, PauseCircle, Pencil, Play, Trash2, Truck,
+  UserPlus, UtensilsCrossed, X,
 } from 'lucide-react';
 import { api } from '../../api/client';
 import { MidiasEvidencia } from '../evidencias/MidiasEvidencia';
@@ -26,7 +32,7 @@ import { FUNCAO_PADRAO, funcaoDoNome, rotuloComFuncao } from '../funcoes/funcoes
 import { FuncaoSelect } from '../funcoes/FuncaoSelect';
 import { MATERIAIS_DESTAQUE } from '../../services/sessionAllocationEngine';
 import {
-  CONDICOES, Condicao, ExecucaoMU, ProcessoMU, diaLocal, horaHomem, kgPorHH, pesoExecucao, qtdCacambas, rotuloCondicao,
+  CONDICOES, Condicao, ExecucaoMU, MOTIVOS_PARADA_LOTE, ProcessoMU, diaLocal, minutosParados, paradaAberta, horaHomem, kgPorHH, pesoExecucao, qtdCacambas, rotuloCondicao,
 } from './monteUmidadeEngine';
 import { normalizarMaterial } from './useMateriais';
 
@@ -75,13 +81,13 @@ function validarProcesso(p: ProcessoEdicao): { processo?: ProcessoMU; erro?: str
 }
 
 /** Corpo completo da execução (o mesmo do PUT), com as mudanças pedidas. */
-function corpoDe(e: ExecucaoMU, mudar: { operadores?: string[]; processos?: ProcessoMU[] }) {
+function corpoDe(e: ExecucaoMU, mudar: { operadores?: string[]; processos?: ProcessoMU[]; almocoMin?: number }) {
   const processos = (mudar.processos ?? e.processos).map(p => ({
     cliente: p.cliente, numeroProcesso: p.numeroProcesso, cacamba: p.cacamba, material: p.material,
     pesoKg: Number(p.pesoKg) || 0, rua: p.rua ?? '', condicao: (p.condicao as Condicao) ?? 'SECO',
   }));
   return {
-    tipo: e.tipo, inicio: e.inicio, fim: e.fim, almocoMin: e.almocoMin ?? 0,
+    tipo: e.tipo, inicio: e.inicio, fim: e.fim, almocoMin: mudar.almocoMin ?? e.almocoMin ?? 0,
     operadores: mudar.operadores ?? e.operadores, galpao: e.galpao, observacao: e.observacao, processos,
   };
 }
@@ -155,14 +161,16 @@ export const CentroExecucaoMU: React.FC<Props> = ({
   }, [onFechar, editandoPessoa, editandoProc, novaPessoa]);
 
   const fimMs = e.fim ? new Date(e.fim).getTime() : agora;
-  const execucaoMin = Math.max(0, (fimMs - new Date(e.inicio).getTime()) / 60_000 - (e.fim ? e.almocoMin || 0 : 0));
+  const execucaoMin = Math.max(0, (fimMs - new Date(e.inicio).getTime()) / 60_000 - (e.fim ? e.almocoMin || 0 : 0) - minutosParados(e, fimMs));
+  const parada = paradaAberta(e);
+  const [escolhendoParada, setEscolhendoParada] = useState(false);
   const hh = horaHomem(e);
   const prod = kgPorHH(e);
 
   const mostrarAviso = (msg: string) => { setAviso(msg); window.setTimeout(() => setAviso(a => (a === msg ? null : a)), 7000); };
 
   /** Manda a mudança. Master: vale na hora. Demais: motivo + pedido ao Master. */
-  const enviar = async (mudar: { operadores?: string[]; processos?: ProcessoMU[] }, oQue: string): Promise<boolean> => {
+  const enviar = async (mudar: { operadores?: string[]; processos?: ProcessoMU[]; almocoMin?: number }, oQue: string): Promise<boolean> => {
     let motivo = MOTIVO_MASTER;
     if (!master) {
       const m = window.prompt(`${oQue}\n\nMotivo (obrigatório, mín. 5 letras). O Master lê antes de aprovar:`, '');
@@ -194,17 +202,16 @@ export const CentroExecucaoMU: React.FC<Props> = ({
     setPessoaNome(funcao === FUNCAO_PADRAO ? rot : rot.replace(/\s*\([^)]*\)\s*$/, ''));
     setPessoaFuncao(funcao);
   };
-  const abrirNovaPessoa = () => { setNovaPessoa(true); setEditandoPessoa(null); setPessoaNome(''); setPessoaFuncao(FUNCAO_PADRAO); };
   const fecharPessoa = () => { setEditandoPessoa(null); setNovaPessoa(false); };
 
-  const salvarPessoa = async () => {
+  const salvarPessoa = async (incluir = novaPessoa) => {
     const nome = pessoaNome.replace(/\s+/g, ' ').trim();
     if (nome.length < 2) { setErro('Informe o nome do colaborador.'); return; }
     const rot = rotuloComFuncao(nome, pessoaFuncao);
-    const repetido = e.operadores.some((o, j) => j !== editandoPessoa && o.trim().toLowerCase() === rot.toLowerCase());
+    const repetido = e.operadores.some((o, j) => (incluir || j !== editandoPessoa) && o.trim().toLowerCase() === rot.toLowerCase());
     if (repetido) { setErro(`${rot} já está na equipe.`); return; }
-    if (novaPessoa) {
-      if (await enviar({ operadores: [...e.operadores, rot] }, `Incluir ${rot} na equipe`)) fecharPessoa();
+    if (incluir) {
+      if (await enviar({ operadores: [...e.operadores, rot] }, `Incluir ${rot} na equipe`)) { fecharPessoa(); setPessoaNome(''); }
       return;
     }
     if (editandoPessoa === null) return;
@@ -253,6 +260,54 @@ export const CentroExecucaoMU: React.FC<Props> = ({
     if (e.processos.length <= 1) { window.alert('A execução precisa de pelo menos 1 processo. Para apagar tudo, use "Excluir Execução".'); return; }
     if (!window.confirm(`Excluir o processo #${p.numeroProcesso} (caçamba ${p.cacamba}) desta execução?${master ? '' : '\n\nVai como pedido para o Master aprovar.'}`)) return;
     await enviar({ processos: e.processos.filter((_, j) => j !== i) }, `Excluir processo #${p.numeroProcesso}`);
+  };
+
+  // ---- Operação do dia (livre enquanto aberta) ----
+  const operacao = async (
+    corpo: { acao: 'finalizar' } | { acao: 'retomar' } | { acao: 'almoco'; almocoMin: number } | { acao: 'pausar'; motivo: string }, feito: string,
+  ) => {
+    setEnviando(true); setErro(null);
+    try {
+      await api.post(`/operations/monte-umidade/execucoes/${e.id}/operacao`, corpo);
+      mostrarAviso(feito);
+      await recarregar();
+    } catch (err) {
+      setErro(err instanceof Error ? err.message : 'Não foi possível salvar.');
+    } finally {
+      setEnviando(false);
+    }
+  };
+
+  const lancarAlmoco = async () => {
+    const v = window.prompt(`Almoço da equipe (em minutos). Hoje: ${e.almocoMin || 0} min.`, String(e.almocoMin || 60));
+    if (v === null) return;
+    const min = Math.round(Number(v.replace(',', '.')));
+    if (!Number.isFinite(min) || min < 0) { window.alert('Informe os minutos de almoço (ex.: 60).'); return; }
+    if (!e.fim || master) {
+      if (e.fim) { await enviar({ almocoMin: min }, `Almoço: ${e.almocoMin || 0} → ${min} min`); return; }
+      await operacao({ acao: 'almoco', almocoMin: min }, `Almoço de ${min} min lançado para a equipe.`);
+    } else {
+      await enviar({ almocoMin: min }, `Almoço: ${e.almocoMin || 0} → ${min} min`);
+    }
+  };
+
+  const finalizar = async () => {
+    if (!window.confirm('Finalizar esta execução agora? A hora de fim fica gravada como agora.')) return;
+    await operacao({ acao: 'finalizar' }, 'Execução finalizada.');
+  };
+
+  const [editandoPeso, setEditandoPeso] = useState(false);
+  const [pesos, setPesos] = useState<string[]>([]);
+  const abrirAlterar = () => {
+    setPesos(e.processos.map(p => String(p.pesoKg ?? '')));
+    setEditandoPeso(v => !v);
+  };
+  const salvarPesos = async () => {
+    const novos = pesos.map(x => Number(x.replace(/\./g, '').replace(',', '.') || 0));
+    if (novos.some(n => !Number.isFinite(n) || n < 0)) { setErro('Peso inválido.'); return; }
+    if (novos.every((n, i) => n === e.processos[i].pesoKg)) { setEditandoPeso(false); return; }
+    const oQue = e.processos.filter((p, i) => novos[i] !== p.pesoKg).map(p => `#${p.numeroProcesso}: ${kg(p.pesoKg)} → ${kg(novos[e.processos.indexOf(p)])} kg`).join(', ');
+    if (await enviar({ processos: e.processos.map((p, i) => ({ ...p, pesoKg: novos[i] })) }, `Peso ${oQue}`)) setEditandoPeso(false);
   };
 
   const controlesPessoa = (i: number) => (
@@ -335,45 +390,66 @@ export const CentroExecucaoMU: React.FC<Props> = ({
     </div>
   );
 
+  const unicos = (l: string[]) => [...new Set(l.filter(Boolean))];
+  const clientes = unicos(e.processos.map(p => p.cliente));
+  const materiais = unicos(e.processos.map(p => p.material));
+  const condicoes = unicos(e.processos.map(p => rotuloCondicao(p.condicao)));
+  const campos: { rotulo: string; valor: string; cor: string; largo?: boolean }[] = [
+    { rotulo: e.processos.length > 1 ? `Processos (${e.processos.length})` : 'Processo', valor: e.processos.map(p => `#${p.numeroProcesso}`).join(' • ') || '—', cor: 'text-white', largo: true },
+    { rotulo: 'Caçamba', valor: e.processos.map(p => p.cacamba).join(' • ') || '—', cor: 'text-amber-200', largo: true },
+    { rotulo: 'Cliente', valor: clientes.join(' • ') || '—', cor: 'text-white', largo: true },
+    { rotulo: 'Galpão', valor: e.galpao || 'não informado', cor: 'text-emerald-200' },
+    { rotulo: 'Material', valor: materiais.join(' • ') || '—', cor: 'text-white' },
+    { rotulo: 'Condição', valor: condicoes.join(' • ') || '—', cor: 'text-white' },
+    { rotulo: 'Peso', valor: `${kg(pesoExecucao(e))} kg`, cor: 'text-white' },
+    { rotulo: 'Almoço', valor: e.almocoMin ? `${e.almocoMin} min` : '—', cor: 'text-orange-200' },
+  ];
+  if (hh !== null) campos.push({ rotulo: 'HH', valor: num(hh, 2), cor: 'text-sky-200' });
+  if (prod !== null) campos.push({ rotulo: 'kg/HH', valor: kg(prod), cor: 'text-sky-200' });
+
   // Portal no <body>: a tela cobre tudo, como o Centro de Operação da rua.
   return createPortal(
     <div className="fixed inset-0 z-[70] flex flex-col overflow-hidden bg-slate-950 text-white">
-      {/* Barra de comando (a mesma da Rua e do Manual) */}
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-cyan-500/30 bg-gradient-to-r from-cyan-950 via-slate-900 to-slate-950 px-6 py-4">
+      {/* Cabeçalho e barra de comando — os mesmos do Centro de Operação da rua */}
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-emerald-500/30 bg-gradient-to-r from-emerald-950 via-slate-900 to-slate-950 px-6 py-4">
         <div className="flex items-center gap-3">
           <button type="button" onClick={onFechar}
-            className={`${HOVER_BOTAO} inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 px-3.5 py-2 text-xs font-black text-white hover:border-cyan-400`}>
+            className={`${HOVER_BOTAO} inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 px-3.5 py-2 text-xs font-black text-white hover:border-emerald-400`}>
             <ArrowLeft className="h-4 w-4" /> Voltar
           </button>
-          <div className="flex h-11 w-11 items-center justify-center rounded-2xl border border-cyan-400/40 bg-cyan-500/20">
-            <Icone className="h-6 w-6 text-cyan-300" />
+          <div className="flex h-11 w-11 items-center justify-center rounded-2xl border border-emerald-400/40 bg-emerald-500/20">
+            <Icone className="h-6 w-6 text-emerald-400" />
           </div>
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="text-xl font-black sm:text-2xl">Centro de Operação — {titulo}</h2>
+              <span className="rounded-full border border-emerald-400/30 bg-emerald-500/20 px-2.5 py-0.5 text-[11px] font-black text-emerald-300">
+                {e.operadores.length} {e.fim ? 'na equipe' : 'ativo(s)'}
+              </span>
               <span className={`rounded-full border px-2 py-0.5 text-[10px] font-black ${e.fim
-                ? 'border-slate-500/40 bg-slate-700/60 text-slate-200' : 'border-amber-400/30 bg-amber-500/20 text-amber-300'}`}>
-                {e.fim ? 'EXECUÇÃO FINALIZADA' : 'EXECUÇÃO EM ABERTO'}
+                ? 'border-slate-500/40 bg-slate-700/60 text-slate-200' : parada ? 'border-amber-400/30 bg-amber-500/20 text-amber-300' : 'border-emerald-400/20 bg-emerald-500/15 text-emerald-300'}`}>
+                {e.fim ? `${titulo.toUpperCase()} FINALIZADO` : parada ? 'OPERAÇÃO PAUSADA' : 'OPERAÇÃO EM EXECUÇÃO'}
               </span>
             </div>
-            <p className="mt-1 text-sm font-semibold text-slate-200">
-              <span>Iniciada em {dataHora(e.inicio)}</span>
-              {e.fim && <span className="ml-2 text-slate-300">• Finalizada em {diaLocal(e.fim) !== diaLocal(e.inicio) ? dataHora(e.fim) : horaBR(e.fim)}</span>}
-            </p>
-            <div className="mt-1.5 flex flex-wrap gap-1.5 text-[11px] font-bold">
-              <span className="rounded-md border border-slate-700 bg-slate-900 px-2 py-0.5">{e.processos.length} processo(s)</span>
-              <span className="rounded-md border border-slate-700 bg-slate-900 px-2 py-0.5">{qtdCacambas(e.processos)} caçamba(s)</span>
-              <span className="rounded-md border border-slate-700 bg-slate-900 px-2 py-0.5">{kg(pesoExecucao(e))} kg</span>
-              <span className="rounded-md border border-slate-700 bg-slate-900 px-2 py-0.5">{e.operadores.length} pessoa(s)</span>
-              {e.galpao && <span className="rounded-md border border-slate-700 bg-slate-900 px-2 py-0.5">{e.galpao}</span>}
-              {hh !== null && <span className="rounded-md border border-slate-700 bg-slate-900 px-2 py-0.5">HH {num(hh, 2)}</span>}
-              {prod !== null && <span className="rounded-md border border-slate-700 bg-slate-900 px-2 py-0.5">{kg(prod)} kg/HH</span>}
+            <div className="mt-2 space-y-1.5">
+              <div className="flex flex-wrap gap-2">
+                {campos.map(c => (
+                  <div key={c.rotulo} className={`rounded-xl border border-slate-600 bg-slate-950/80 px-2.5 py-1 ${c.largo ? 'max-w-[22rem]' : ''}`}>
+                    <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">{c.rotulo}</div>
+                    <div className={`text-sm font-black leading-tight ${c.cor} ${c.largo ? 'truncate' : ''}`} title={c.valor}>{c.valor}</div>
+                  </div>
+                ))}
+              </div>
+              <p className="text-sm font-semibold text-slate-200">
+                <span>Iniciada em {dataHora(e.inicio)}</span>
+                {e.fim && <span className="ml-2 text-slate-300">• Finalizada em {diaLocal(e.fim) !== diaLocal(e.inicio) ? dataHora(e.fim) : horaBR(e.fim)}</span>}
+              </p>
             </div>
           </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-900 px-3.5 py-2.5 text-sm font-bold text-emerald-300">
+          <div className="flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-900 px-3.5 py-2 text-xs font-bold text-emerald-300">
             <Clock className="h-4 w-4" /> Execução: {hm(execucaoMin)}
           </div>
           <BotaoBarra cor="bg-sky-600 hover:bg-sky-500" onClick={() => setCamera(n => n + 1)}>
@@ -382,13 +458,33 @@ export const CentroExecucaoMU: React.FC<Props> = ({
           <BotaoBarra cor="bg-sky-900 hover:bg-sky-800" onClick={() => midiasRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>
             <Images className="h-4 w-4" /> Ver Fotos e Vídeos
           </BotaoBarra>
+          <BotaoBarra cor="bg-orange-600 hover:bg-orange-500" onClick={() => void lancarAlmoco()} disabled={enviando}>
+            <UtensilsCrossed className="h-4 w-4" /> Lançar Almoço
+          </BotaoBarra>
           <BotaoBarra cor="bg-violet-600 hover:bg-violet-500" onClick={() => onCorrigirTudo(e)}
             title={master ? 'Abre o formulário completo da execução' : 'Abre o formulário completo; a correção vai para o Master aprovar'}>
-            <Pencil className="h-4 w-4" /> Corrigir execução
+            <Pencil className="h-4 w-4" /> Corrigir processo
           </BotaoBarra>
           <BotaoBarra cor="bg-rose-700 hover:bg-rose-600" onClick={() => void onExcluir(e)}
             title={master ? 'Excluir esta execução' : 'Pedir ao Master a exclusão desta execução'}>
-            <Trash2 className="h-4 w-4" /> Excluir Execução
+            <Trash2 className="h-4 w-4" /> Excluir Processo
+          </BotaoBarra>
+          {!e.fim && (parada ? (
+            <BotaoBarra cor="bg-emerald-600 hover:bg-emerald-500" onClick={() => void operacao({ acao: 'retomar' }, 'Operação retomada.')} disabled={enviando}>
+              <Play className="h-4 w-4" /> Retomar Operação
+            </BotaoBarra>
+          ) : (
+            <BotaoBarra cor="bg-amber-500 hover:bg-amber-400 text-slate-950" onClick={() => setEscolhendoParada(v => !v)} disabled={enviando}>
+              <PauseCircle className="h-4 w-4" /> Pausar Operação
+            </BotaoBarra>
+          ))}
+          {!e.fim && (
+            <BotaoBarra cor="bg-emerald-700 hover:bg-emerald-600" onClick={() => void finalizar()} disabled={enviando}>
+              <Flag className="h-4 w-4" /> Finalizar {titulo}
+            </BotaoBarra>
+          )}
+          <BotaoBarra cor="bg-slate-800 hover:bg-slate-700" onClick={abrirAlterar}>
+            <Edit3 className="h-4 w-4" /> {editandoPeso ? 'Fechar Edição' : 'Alterar / Editar'}
           </BotaoBarra>
           <BotaoBarra cor="border border-rose-500/40 bg-rose-600/20 text-rose-200 hover:bg-rose-600/30" onClick={onFechar}>
             <X className="h-4 w-4" /> Fechar Tela
@@ -397,9 +493,30 @@ export const CentroExecucaoMU: React.FC<Props> = ({
       </div>
 
       <div className="mx-auto w-full max-w-7xl flex-1 space-y-6 overflow-y-auto p-6">
-        {!master && (
+        {escolhendoParada && !parada && !e.fim && (
+          <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-amber-400/50 bg-amber-950/40 p-4 text-sm text-amber-100">
+            <span className="font-bold">Motivo da parada da equipe:</span>
+            {MOTIVOS_PARADA_LOTE.map(t => (
+              <button key={t.motivo} type="button" disabled={enviando}
+                onClick={() => { setEscolhendoParada(false); void operacao({ acao: 'pausar', motivo: t.motivo }, `Equipe parada: ${t.rotulo}.`); }}
+                className={`${HOVER_BOTAO} rounded-xl border border-amber-400/40 px-4 py-2.5 font-black text-amber-100 hover:bg-amber-500/20`}>
+                {t.rotulo}
+              </button>
+            ))}
+            <button type="button" onClick={() => setEscolhendoParada(false)}
+              className={`${HOVER_BOTAO} ml-auto rounded-lg border border-slate-600 px-4 py-2.5 font-bold text-slate-200 hover:bg-slate-800`}>
+              Cancelar
+            </button>
+          </div>
+        )}
+        {parada && !e.fim && (
+          <p className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-2 text-sm font-bold text-amber-100">
+            Equipe parada desde {horaBR(parada.inicio)} — {parada.motivo}. O tempo parado não conta como hora trabalhada. Clique em "Retomar Operação" para voltar.
+          </p>
+        )}
+        {!master && e.fim && (
           <p className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-2 text-sm font-semibold text-amber-100">
-            Qualquer correção ou exclusão aqui vira pedido para o Master aprovar. Fotos e vídeos são livres.
+            Execução finalizada: correção ou exclusão aqui vira pedido para o Master aprovar. Fotos e vídeos são livres.
           </p>
         )}
         {aviso && (
@@ -415,75 +532,114 @@ export const CentroExecucaoMU: React.FC<Props> = ({
           </p>
         )}
 
-        {/* Equipe */}
-        <section className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-base font-black text-cyan-200">Equipe ({e.operadores.length})</h3>
-            <button type="button" onClick={abrirNovaPessoa}
-              className={`${HOVER_BOTAO} inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-black text-white hover:bg-emerald-500`}>
-              <UserPlus className="h-4 w-4" /> Adicionar colaborador
+        {/* Alterar / Editar: peso de cada processo, como na rua */}
+        {editandoPeso && (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-500/40 bg-slate-900 p-4">
+            <div className="flex flex-wrap items-center gap-3">
+              <Package className="h-5 w-5 text-amber-400" />
+              {e.processos.map((p, i) => (
+                <label key={p.id ?? i} className="flex items-center gap-2 text-xs font-bold text-white">
+                  Peso #{p.numeroProcesso}:
+                  <input value={pesos[i] ?? ''} inputMode="decimal" onChange={ev => setPesos(l => l.map((x, j) => (j === i ? ev.target.value : x)))}
+                    className="w-28 rounded-xl border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs text-white" />
+                </label>
+              ))}
+            </div>
+            <button type="button" onClick={() => void salvarPesos()} disabled={enviando}
+              className={`${HOVER_BOTAO} inline-flex items-center gap-1 rounded-xl bg-emerald-600 px-3.5 py-1.5 text-xs font-bold text-white disabled:opacity-50`}>
+              <Check className="h-4 w-4" /> Salvar Alteração
             </button>
           </div>
-          <div className="divide-y divide-slate-800 rounded-xl border border-slate-800 bg-slate-950/60">
-            {e.operadores.map((o, i) => (
-              <div key={`${o}-${i}`} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
-                {editandoPessoa === i ? editorPessoa : (
-                  <>
-                    <span className="text-sm font-bold text-white">
-                      {o.replace(/\s*\([^)]*\)\s*$/, '')}
-                      <span className="ml-2 rounded-md border border-slate-700 px-1.5 py-0.5 text-[10px] font-bold text-slate-300">{funcaoDoNome(o)}</span>
-                    </span>
-                    {controlesPessoa(i)}
-                  </>
-                )}
-              </div>
-            ))}
-            {!e.operadores.length && <p className="px-3 py-3 text-sm text-slate-500">Nenhum colaborador.</p>}
-            {novaPessoa && <div className="px-3 py-2">{editorPessoa}</div>}
-          </div>
-        </section>
+        )}
 
-        {/* Processos */}
-        <section className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-base font-black text-cyan-200">Processos (caçambas) desta execução ({e.processos.length})</h3>
-            <button type="button" onClick={abrirNovoProc}
-              className={`${HOVER_BOTAO} inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-black text-white hover:bg-emerald-500`}>
-              <PackagePlus className="h-4 w-4" /> Adicionar processo
-            </button>
+        {/* Adicionar Efetivo — igual ao da rua */}
+        <form onSubmit={ev => { ev.preventDefault(); setEditandoPessoa(null); void salvarPessoa(true); }}
+          className="flex flex-wrap items-center gap-3 rounded-2xl border border-emerald-500/25 bg-slate-900/90 p-4">
+          <div className="flex items-center gap-2 text-xs font-black text-emerald-300">
+            <Truck className="h-4 w-4" /> <span>Adicionar Efetivo no {titulo}:</span>
           </div>
-          <div className="space-y-2">
-            {e.processos.map((p, i) => (
-              <div key={p.id ?? i}>
-                {editandoProc === i ? editorProcesso : (
-                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-950/60 px-3 py-2.5">
-                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
-                      <span className="font-black text-white">#{p.numeroProcesso}</span>
-                      <span className="text-slate-200">{p.cliente}</span>
-                      <span className="text-slate-400">Caçamba <b className="text-slate-200">{p.cacamba}</b></span>
-                      <span className="text-slate-400">{p.material}</span>
-                      <span className="font-bold text-emerald-300">{kg(p.pesoKg)} kg</span>
-                      {p.rua && <span className="text-slate-400">Rua {p.rua}</span>}
-                      <span className="rounded-md border border-slate-700 px-1.5 py-0.5 text-[10px] font-bold text-slate-300">{rotuloCondicao(p.condicao)}</span>
-                    </div>
-                    <div className="flex items-center gap-1">
-                      <button type="button" onClick={() => abrirEdicaoProc(i)} title="Editar processo" aria-label={`Editar processo ${p.numeroProcesso}`}
-                        className={`${HOVER_BOTAO} rounded-lg bg-slate-800 p-2 text-slate-300 hover:bg-slate-700 hover:text-white`}>
-                        <Edit3 className="h-4 w-4" />
-                      </button>
-                      <button type="button" onClick={() => void removerProc(i)} title="Excluir processo" aria-label={`Excluir processo ${p.numeroProcesso}`}
-                        className={`${HOVER_BOTAO} rounded-lg bg-rose-950/60 p-2 text-rose-300 hover:bg-rose-900 hover:text-white`}>
-                        <Trash2 className="h-4 w-4" />
-                      </button>
-                    </div>
+          <FuncaoSelect value={pessoaFuncao} onChange={f => { setPessoaFuncao(f); if (editandoPessoa !== null) setEditandoPessoa(null); }} className="w-52 !rounded-xl" />
+          <input value={editandoPessoa === null ? pessoaNome : ''} onChange={ev => { setEditandoPessoa(null); setPessoaNome(ev.target.value); }}
+            placeholder="Nome do colaborador..." list={LISTA_COLABORADORES_ID} autoComplete="off" aria-label="Nome do novo colaborador"
+            className="min-w-[200px] flex-1 rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-xs text-white focus:border-emerald-400 focus:outline-none" />
+          <button type="submit" disabled={enviando}
+            className={`${HOVER_BOTAO} inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-black text-white hover:bg-emerald-500 disabled:opacity-50`}>
+            <UserPlus className="h-4 w-4" /> <span>+ Adicionar Colaborador</span>
+          </button>
+        </form>
+
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+          {/* Equipe */}
+          <div className={`space-y-3 rounded-2xl border p-5 ${e.fim ? 'border-slate-500/30 bg-slate-900/70' : parada ? 'border-amber-500/25 bg-slate-900/70' : 'border-emerald-500/25 bg-slate-900/70'}`}>
+            <h4 className={`text-xs font-extrabold uppercase tracking-wider ${e.fim ? 'text-slate-200' : parada ? 'text-amber-400' : 'text-emerald-400'}`}>
+              {e.fim ? '⚪ Equipe do processo' : parada ? `🟡 Em Pausa — ${parada.motivo}` : '🟢 Em Execução'} ({e.operadores.length})
+            </h4>
+            {e.operadores.length === 0 ? (
+              <p className="py-6 text-center text-xs text-slate-500">Nenhum colaborador. Adicione acima.</p>
+            ) : (
+              <div className="space-y-2.5">
+                {e.operadores.map((o, i) => (
+                  <div key={`${o}-${i}`} className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border p-4 ${e.fim
+                    ? 'border-slate-700 bg-slate-950/60' : parada ? 'border-amber-500/30 bg-amber-950/25' : 'border-emerald-500/30 bg-emerald-950/25'}`}>
+                    {editandoPessoa === i ? editorPessoa : (
+                      <>
+                        <div>
+                          <p className="text-sm font-black text-white">
+                            {o.replace(/\s*\([^)]*\)\s*$/, '')}
+                            <span className="ml-2 rounded-md border border-slate-700 px-1.5 py-0.5 text-[10px] font-bold text-slate-300">{funcaoDoNome(o)}</span>
+                          </p>
+                          <p className="mt-0.5 text-xs font-bold text-emerald-300">{e.fim ? 'Trabalhou' : 'Tempo ativo'}: {hm(execucaoMin)}</p>
+                          <p className="mt-0.5 text-[11px] text-slate-400">
+                            Entrou: {dataHora(e.inicio)}{e.fim && <> • saiu: {dataHora(e.fim)}</>}
+                          </p>
+                        </div>
+                        {controlesPessoa(i)}
+                      </>
+                    )}
                   </div>
-                )}
+                ))}
               </div>
-            ))}
-            {editandoProc === 'novo' && editorProcesso}
+            )}
           </div>
-          {e.observacao && <p className="mt-2 text-xs text-slate-400">Obs.: {e.observacao}</p>}
-        </section>
+
+          {/* Processos (caçambas) */}
+          <div className="space-y-3 rounded-2xl border border-amber-500/25 bg-slate-900/70 p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h4 className="text-xs font-extrabold uppercase tracking-wider text-amber-400">🟡 Processos (caçambas) ({e.processos.length})</h4>
+              <button type="button" onClick={abrirNovoProc}
+                className={`${HOVER_BOTAO} inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-black text-white hover:bg-emerald-500`}>
+                <PackagePlus className="h-4 w-4" /> Adicionar processo
+              </button>
+            </div>
+            <div className="space-y-2.5">
+              {e.processos.map((p, i) => (
+                <div key={p.id ?? i}>
+                  {editandoProc === i ? editorProcesso : (
+                    <div className="flex items-center justify-between gap-3 rounded-xl border border-amber-500/30 bg-amber-950/20 p-4">
+                      <div>
+                        <p className="text-sm font-black text-white">#{p.numeroProcesso} <span className="font-bold text-slate-300">• {p.cliente}</span></p>
+                        <p className="mt-0.5 text-xs font-bold text-amber-200">Caçamba {p.cacamba} • {kg(p.pesoKg)} kg</p>
+                        <p className="mt-0.5 text-[11px] text-slate-400">{p.material} • {rotuloCondicao(p.condicao)}{p.rua ? ` • Rua ${p.rua}` : ''}</p>
+                      </div>
+                      <div className="flex items-center gap-1">
+                        <button type="button" onClick={() => abrirEdicaoProc(i)} title="Editar processo" aria-label={`Editar processo ${p.numeroProcesso}`}
+                          className={`${HOVER_BOTAO} rounded-lg bg-slate-800 p-2 text-slate-300 hover:bg-slate-700 hover:text-white`}>
+                          <Edit3 className="h-4 w-4" />
+                        </button>
+                        <button type="button" onClick={() => void removerProc(i)} title="Excluir processo" aria-label={`Excluir processo ${p.numeroProcesso}`}
+                          className={`${HOVER_BOTAO} rounded-lg bg-rose-950/60 p-2 text-rose-300 hover:bg-rose-900 hover:text-white`}>
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              ))}
+              {editandoProc === 'novo' && editorProcesso}
+            </div>
+            {e.observacao && <p className="text-xs text-slate-400">Obs.: {e.observacao}</p>}
+          </div>
+        </div>
 
         {/* Fotos e vídeos */}
         <section ref={midiasRef} className="scroll-mt-4 rounded-2xl border border-slate-800 bg-slate-900/60 p-4">

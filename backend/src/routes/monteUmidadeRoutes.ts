@@ -11,6 +11,9 @@
  *   PUT    /api/operations/monte-umidade/execucoes/:id      → edita (somente Master; os outros perfis
  *                                                              pedem em /api/operations/solicitacoes)
  *   DELETE /api/operations/monte-umidade/execucoes/:id      → exclui (somente Master)
+ *   POST   /api/operations/monte-umidade/execucoes/:id/operacao → operação do dia, livre para todos enquanto a
+ *                                                              execução está EM ABERTO: {acao:'finalizar'} (fim = agora)
+ *                                                              ou {acao:'almoco', almocoMin}. Depois de finalizada, vira pedido.
  *
  * Fica dentro de /api/operations para que o apontador (perfil de campo) possa usar.
  * Toda criação/edição/exclusão fica registrada no AuditLog.
@@ -48,7 +51,8 @@ const execucaoSchema = z.object({
   operadores: z.array(z.string().max(200)).max(50).default([]),
   galpao: z.enum(['G1', 'G2', 'G3', 'G4']).nullable().optional(),
   observacao: z.string().trim().max(500).nullable().optional(),
-  processos: z.array(processoSchema).min(1, 'Adicione pelo menos um processo.').max(200),
+  // Vazio só enquanto a execução está em aberto (Start em lote: equipe e caçambas entram depois).
+  processos: z.array(processoSchema).max(200),
 });
 
 type Execucao = z.infer<typeof execucaoSchema>;
@@ -57,6 +61,7 @@ function validarHorarios(e: Execucao): string | null {
   const ini = new Date(e.inicio).getTime();
   const agora = Date.now() + 5 * 60_000;
   if (ini > agora) return 'Não é possível lançar horários no futuro.';
+  if (e.fim && e.processos.length === 0) return 'Adicione pelo menos um processo (caçamba) antes de finalizar.';
   if (e.fim) {
     const fim = new Date(e.fim).getTime();
     if (!(fim > ini)) return 'O fim precisa ser depois do início.';
@@ -189,6 +194,68 @@ export async function editarExecucao(req: Request, res: Response) {
   res.json(salva);
 }
 router.put('/execucoes/:id', seguro(editarExecucao));
+
+const operacaoSchema = z.discriminatedUnion('acao', [
+  z.object({ acao: z.literal('finalizar') }),
+  z.object({ acao: z.literal('almoco'), almocoMin: z.number().int().min(0).max(24 * 60) }),
+  z.object({ acao: z.literal('pausar'), motivo: z.string().trim().min(2).max(80) }),
+  z.object({ acao: z.literal('retomar') }),
+]);
+
+type Parada = { motivo: string; inicio: string; fim: string | null };
+const lerParadas = (v: unknown): Parada[] => (Array.isArray(v) ? (v as Parada[]).filter(p => p && typeof p.inicio === 'string') : []);
+const fecharParadas = (l: Parada[], quando: Date) => l.map(p => (p.fim ? p : { ...p, fim: quando.toISOString() }));
+
+/** Operação do dia (como na rua: finalizar e lançar almoço são livres enquanto a execução está aberta). */
+router.post('/execucoes/:id/operacao', seguro(async (req, res) => {
+  const id = String(req.params.id);
+  const op = operacaoSchema.parse(req.body);
+  const atual = await prisma.execucaoMonteUmidade.findUnique({ where: { id } });
+  if (!atual) { res.status(404).json({ error: 'Execução não encontrada.' }); return; }
+  if (atual.fim && req.authUser?.perfil !== 'Master') {
+    res.status(403).json({ error: 'Execução já finalizada: a correção vai como pedido para o Master aprovar.' }); return;
+  }
+  const autor = req.authUser?.usuario ?? 'SISTEMA';
+  const data: { fim?: Date; almocoMin?: number } = {};
+  const paradas = lerParadas(atual.paradas);
+  let novasParadas: Parada[] | null = null;
+  if (op.acao === 'pausar' || op.acao === 'retomar') {
+    if (atual.fim) { res.status(409).json({ error: 'Esta execução já foi finalizada.' }); return; }
+    const agora = new Date();
+    if (op.acao === 'pausar') {
+      if (paradas.some(p => !p.fim)) { res.status(409).json({ error: 'A equipe já está parada. Use "Retomar Operação".' }); return; }
+      novasParadas = [...paradas, { motivo: op.motivo, inicio: agora.toISOString(), fim: null }];
+    } else {
+      novasParadas = fecharParadas(paradas, agora);
+    }
+  } else if (op.acao === 'finalizar') {
+    if (atual.fim) { res.status(409).json({ error: 'Esta execução já foi finalizada.' }); return; }
+    const qtd = await prisma.monteUmidade.count({ where: { execucaoId: id } });
+    if (!qtd) { res.status(400).json({ error: 'Adicione pelo menos um processo (caçamba) antes de finalizar.' }); return; }
+    data.fim = new Date();
+    if (paradas.some(p => !p.fim)) novasParadas = fecharParadas(paradas, data.fim);
+    if ((atual.almocoMin ?? 0) * 60_000 >= data.fim.getTime() - atual.inicio.getTime()) {
+      res.status(400).json({ error: 'O almoço é maior que o tempo da execução. Ajuste o almoço antes de finalizar.' }); return;
+    }
+  } else {
+    const fimRef = atual.fim ?? new Date();
+    if (op.almocoMin * 60_000 >= fimRef.getTime() - atual.inicio.getTime()) {
+      res.status(400).json({ error: 'O almoço não pode ser maior que o tempo da execução.' }); return;
+    }
+    data.almocoMin = op.almocoMin;
+  }
+  const salva = await prisma.$transaction(async tx => {
+    const e = await tx.execucaoMonteUmidade.update({
+      where: { id }, data: { ...data, ...(novasParadas ? { paradas: novasParadas } : {}), atualizadoPor: autor }, include: comProcessos,
+    });
+    if (Object.keys(data).length) await tx.monteUmidade.updateMany({ where: { execucaoId: id }, data: { ...data, atualizadoPor: autor } });
+    return e;
+  });
+  await prisma.auditLog.create({
+    data: { entidade: ENTIDADE, entidadeId: id, acao: op.acao.toUpperCase(), autor, payload: JSON.stringify({ antes: atual, depois: { ...data, paradas: novasParadas ?? undefined } }) },
+  });
+  res.json(salva);
+}));
 
 export async function excluirExecucao(req: Request, res: Response) {
   if (req.authUser?.perfil !== 'Master') { res.status(403).json({ error: 'Só o Master pode excluir execuções.' }); return; }

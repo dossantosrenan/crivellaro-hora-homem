@@ -254,6 +254,8 @@ model ExecucaoMonteUmidade {
   operadores    String[]       @default([])
   galpao        String?
   observacao    String?
+  /// Paradas da equipe (Parada em lote / Pausar Operação): [{ motivo, inicio, fim }] — fim null = parada agora.
+  paradas       Json           @default("[]")
   criadoPor     String         @default("SISTEMA")
   atualizadoPor String?
   createdAt     DateTime       @default(now())

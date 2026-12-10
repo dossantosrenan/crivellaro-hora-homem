@@ -34,6 +34,8 @@ import {
 } from './monteUmidadeEngine';
 import { normalizarMaterial, recarregarMateriais, useTodosMateriais } from './useMateriais';
 import { CentroExecucaoMU, HOVER_BOTAO } from './CentroExecucaoMU';
+import { CartoesStartParada } from '../start-parada/CartoesStartParada';
+import { paradaAberta } from './monteUmidadeEngine';
 import { MATERIAIS_DESTAQUE } from '../../services/sessionAllocationEngine';
 
 const API = '/operations/monte-umidade/execucoes';
@@ -113,10 +115,12 @@ function montarCorpo(f: Formulario): { corpo?: Record<string, unknown> & { proce
   const almoco = Math.round(Number(f.almocoMin || 0));
   if (!Number.isFinite(almoco) || almoco < 0) return { erro: 'Almoço inválido (em minutos).' };
   const operadores = f.equipe.filter(p => p.nome.trim()).map(p => rotuloComFuncao(p.nome.replace(/\s+/g, ' ').trim(), p.funcao));
-  if (!operadores.length) return { erro: 'Informe pelo menos um colaborador na equipe.' };
+  // Execução em aberto (Start em lote) pode ficar sem equipe/caçamba por enquanto.
+  if (!operadores.length && fim) return { erro: 'Informe pelo menos um colaborador na equipe.' };
 
   const linhas = f.processos.filter(processoPreenchido);
-  if (!linhas.length) return { erro: 'Adicione pelo menos um processo (caçamba).' };
+  if (!linhas.length && fim) return { erro: 'Adicione pelo menos um processo (caçamba).' };
+  if (!linhas.length && !operadores.length) return { erro: 'Informe a equipe ou pelo menos um processo.' };
   const processos: ProcessoMU[] = [];
   for (const [i, p] of linhas.entries()) {
     const n = `Processo ${i + 1}`;
@@ -273,6 +277,37 @@ export const MonteUmidade: React.FC<Props> = ({ tipo, usuario, perfil, galpaoPad
     }
   };
 
+  /** Start em lote: abre N execuções agora (equipe e caçambas entram depois, no Centro de Operação). */
+  const startEmLote = async (_ids: string[], quantidade: number) => {
+    const g = galpaoPadrao && (GALPOES as readonly string[]).includes(galpaoPadrao) ? galpaoPadrao : null;
+    const inicio = new Date().toISOString();
+    try {
+      const criadas: ExecucaoMU[] = [];
+      for (let i = 0; i < quantidade; i++) {
+        criadas.push(await api.post<ExecucaoMU>(API, { tipo, inicio, fim: null, almocoMin: 0, operadores: [], galpao: g, observacao: null, processos: [] }));
+      }
+      setMes(mesAtual());
+      await carregar();
+      setAviso(`Start dado em ${quantidade} equipe(s) às ${horaBR(inicio)}. Abra cada uma para lançar a equipe e as caçambas.`);
+      window.setTimeout(() => setAviso(null), 8000);
+      if (criadas.length === 1) setCentroId(criadas[0].id);
+    } catch (err) {
+      setErroLista(err instanceof Error ? err.message : 'Não foi possível dar o start.');
+    }
+  };
+
+  /** Parada em lote: mesma regra da rua (a equipe fica parada até "Retomar Operação"). */
+  const pararEmLote = async (ids: string[], motivo: string) => {
+    const erros: string[] = [];
+    for (const id of ids) {
+      try { await api.post(`${API}/${id}/operacao`, { acao: 'pausar', motivo }); }
+      catch (err) { erros.push(err instanceof Error ? err.message : 'falha'); }
+    }
+    await carregar();
+    if (erros.length) setErroLista(`Algumas não pararam: ${erros.join(' | ')}`);
+    else { setAviso(`Parada (${motivo}) lançada em ${ids.length} equipe(s).`); window.setTimeout(() => setAviso(null), 6000); }
+  };
+
   const alternar = (id: string) => setAbertas(s => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
 
 
@@ -297,6 +332,24 @@ export const MonteUmidade: React.FC<Props> = ({ tipo, usuario, perfil, galpaoPad
           O tempo líquido desconta o almoço; a hora-homem é o tempo líquido vezes o número de pessoas da equipe.
         </p>
       </div>
+
+      <CartoesStartParada
+        plural="equipes"
+        startPorQuantidade
+        itens={execucoes.filter(x => !x.fim).map(x => {
+          const parada = paradaAberta(x);
+          return {
+            id: x.id,
+            rotulo: `${diaBR(x.inicio)} ${horaBR(x.inicio).slice(0, 5)}`,
+            sub: parada ? `Parada: ${parada.motivo}` : (x.operadores.length ? x.operadores.map(o => o.replace(/\s*\([^)]*\)\s*$/, '')).join(', ') : 'sem equipe ainda'),
+            podeStart: false,
+            podeParar: !parada,
+          };
+        })}
+        onStart={startEmLote}
+        onParar={pararEmLote}
+      />
+      {aviso && !editando && <p className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-xs font-bold text-emerald-200">{aviso}</p>}
 
       <form onSubmit={salvar} className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 space-y-5">
         <div className="flex items-center justify-between">
@@ -550,7 +603,7 @@ export const MonteUmidade: React.FC<Props> = ({ tipo, usuario, perfil, galpaoPad
                       </button>
                     </td>
                     <td className={td}>{horaBR(e.inicio)}</td>
-                    <td className={`${td} whitespace-nowrap`}>{e.fim ? `${diaLocal(e.fim) !== diaLocal(e.inicio) ? `${diaBR(e.fim)} ` : ''}${horaBR(e.fim)}` : <span className="text-amber-300">em aberto</span>}</td>
+                    <td className={`${td} whitespace-nowrap`}>{e.fim ? `${diaLocal(e.fim) !== diaLocal(e.inicio) ? `${diaBR(e.fim)} ` : ''}${horaBR(e.fim)}` : <span className="text-amber-300">{paradaAberta(e) ? `parada (${paradaAberta(e)!.motivo})` : 'em aberto'}</span>}</td>
                     <td className={td}>{e.operadores.join(' / ') || '—'}</td>
                     <td className={`${td} font-bold`}>{e.processos.length}</td>
                     <td className={td}>{qtdCacambas(e.processos)}</td>
