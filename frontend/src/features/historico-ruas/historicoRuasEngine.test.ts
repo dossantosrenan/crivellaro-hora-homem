@@ -60,3 +60,16 @@ test('situação: abertos e todos (processo em andamento medido até agora, fora
   assert.equal(todos.resumo.ruas, 2);
   assert.equal(todos.resumo.totalKg, 1200);
 });
+
+test('dia do processo: finalizado = dia do fim; aberto = hoje; marca quem começou antes', async () => {
+  const { diaDoProcesso, comecouAntes } = await import('./historicoRuasEngine.ts');
+  const agoraMs = t(9, 10);
+  const virou = proc('V', { criado_em: iso(t(7, 22)), finalizado_em: iso(t(8, 3)) });
+  assert.equal(diaDoProcesso(virou as never, agoraMs), '2026-12-08');
+  assert.equal(comecouAntes(virou as never, agoraMs), '2026-12-07');
+  const aberto = proc('A', { status: 'EM_ANDAMENTO', finalizado_em: null, criado_em: iso(t(8, 15)) });
+  assert.equal(diaDoProcesso(aberto as never, agoraMs), '2026-12-09');
+  assert.equal(comecouAntes(proc('P1', {}) as never, agoraMs), null);
+  const h = montarHistorico([aberto] as never, [], { situacao: 'TODOS', de: '2026-12-09', ate: '2026-12-09', agoraMs });
+  assert.equal(h.itens.length, 1);
+});

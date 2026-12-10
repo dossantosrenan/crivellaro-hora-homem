@@ -32,13 +32,28 @@ const dia = (iso: string) => {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 };
 
+/**
+ * Dia a que o processo pertence (abas de data do BI):
+ *  - finalizado → dia em que terminou (mesmo que tenha começado antes);
+ *  - ainda aberto (em execução ou pausado) → hoje, porque está na rua agora.
+ */
+export function diaDoProcesso(p: ProcessoCacamba, agoraMs = Date.now()): string {
+  return dia(p.status === 'FINALIZADO' && p.finalizado_em ? p.finalizado_em : new Date(agoraMs).toISOString());
+}
+
+/** Começou num dia e terminou (ou segue) em outro? Devolve o dia em que começou. */
+export function comecouAntes(p: ProcessoCacamba, agoraMs = Date.now()): string | null {
+  const inicio = dia(p.criado_em);
+  return inicio < diaDoProcesso(p, agoraMs) ? inicio : null;
+}
+
 export function montarHistorico(processos: ProcessoCacamba[], alocacoes: AlocacaoOperador[], f: FiltrosHistorico = {}) {
   const termo = (f.busca ?? '').trim().toLowerCase();
   const situacao = f.situacao ?? 'FINALIZADO';
   const agora = f.agoraMs ?? Date.now();
   const finalizado = (p: ProcessoCacamba) => p.status === 'FINALIZADO' && !!p.finalizado_em;
-  // Data de referência: fim do processo; se ainda está aberto, o dia em que começou.
-  const referencia = (p: ProcessoCacamba) => (finalizado(p) ? p.finalizado_em! : p.criado_em);
+  // Data de referência: fim do processo; se ainda está aberto, hoje (está na rua agora).
+  const referencia = (p: ProcessoCacamba) => (finalizado(p) ? p.finalizado_em! : new Date(agora).toISOString());
   const itens: ItemHistorico[] = processos
     .filter(p => (situacao === 'TODOS' ? true : situacao === 'FINALIZADO' ? finalizado(p) : !finalizado(p) && p.status !== 'FINALIZADO'))
     .filter(p => !f.galpao || (p.galpao ?? 'G2') === f.galpao)
