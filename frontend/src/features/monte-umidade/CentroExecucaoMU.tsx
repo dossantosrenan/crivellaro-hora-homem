@@ -308,7 +308,9 @@ export const CentroExecucaoMU: React.FC<Props> = ({
       mostrarAviso(feito);
       await recarregar();
     } catch (err) {
-      setErro(err instanceof Error ? err.message : 'Não foi possível salvar.');
+      const msg = err instanceof Error ? err.message : 'Não foi possível salvar.';
+      if (/foto ou grave 1 vídeo/i.test(msg)) avisarFaltaEvidencia();
+      else setErro(msg);
     } finally {
       setEnviando(false);
     }
@@ -327,8 +329,23 @@ export const CentroExecucaoMU: React.FC<Props> = ({
     }
   };
 
+  /** Monte só finaliza com pelo menos 1 foto ou vídeo (pedido do Renan, dez/2026; o servidor confere também). */
+  const exigeEvidencia = e.tipo === 'MONTE';
+  const [faltaEvidencia, setFaltaEvidencia] = useState(false);
+  const avisarFaltaEvidencia = () => {
+    setFaltaEvidencia(true);
+    window.setTimeout(() => midiasRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 50);
+  };
+
   const finalizar = async () => {
+    if (exigeEvidencia) {
+      try {
+        const midias = await api.get<unknown[]>(`/operations/evidence?${new URLSearchParams({ midia: 'todas', rua: `MU-${e.id}` })}`);
+        if (!midias.length) { avisarFaltaEvidencia(); return; }
+      } catch { /* sem conexão: o servidor confere ao finalizar */ }
+    }
     if (!window.confirm('Finalizar esta execução agora? A hora de fim fica gravada como agora.')) return;
+    setFaltaEvidencia(false);
     await operacao({ acao: 'finalizar' }, 'Execução finalizada.');
   };
 
@@ -531,7 +548,8 @@ export const CentroExecucaoMU: React.FC<Props> = ({
             </BotaoBarra>
           ))}
           {!e.fim && (
-            <BotaoBarra cor="bg-emerald-700 hover:bg-emerald-600" onClick={() => void finalizar()} disabled={enviando}>
+            <BotaoBarra cor="bg-emerald-700 hover:bg-emerald-600" onClick={() => void finalizar()} disabled={enviando}
+              title={exigeEvidencia ? 'Precisa de pelo menos 1 foto ou vídeo para finalizar' : undefined}>
               <Flag className="h-4 w-4" /> Finalizar {titulo}
             </BotaoBarra>
           )}
@@ -710,9 +728,24 @@ export const CentroExecucaoMU: React.FC<Props> = ({
           </div>
         </div>
 
+        {faltaEvidencia && (
+          <div className="flex flex-wrap items-center gap-3 rounded-2xl border-2 border-rose-500/70 bg-rose-950/60 p-4 text-rose-100">
+            <Camera className="h-6 w-6 shrink-0 text-rose-300" />
+            <div className="min-w-[220px] flex-1">
+              <p className="text-base font-black">Falta a foto ou o vídeo para finalizar o Monte</p>
+              <p className="text-sm">Tire pelo menos 1 foto ou grave 1 vídeo aqui embaixo. Depois clique de novo em "Finalizar {titulo}".</p>
+            </div>
+            <BotaoBarra cor="bg-sky-600 hover:bg-sky-500" onClick={() => setCamera(n => n + 1)}>
+              <Camera className="h-4 w-4" /> Tirar Foto (Câmera)
+            </BotaoBarra>
+            <button type="button" onClick={() => setFaltaEvidencia(false)} aria-label="Fechar aviso" className="text-rose-300 hover:text-white"><X className="h-5 w-5" /></button>
+          </div>
+        )}
+
         {/* Fotos e vídeos */}
         <section ref={midiasRef} className="scroll-mt-4 rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
-          <MidiasEvidencia comFotos dono={{ processoId: null, rua: `MU-${e.id}` }} abrirCamera={camera} />
+          <MidiasEvidencia comFotos dono={{ processoId: null, rua: `MU-${e.id}` }} abrirCamera={camera}
+            obrigatoria={exigeEvidencia && !e.fim ? 'obrigatório pelo menos 1 para finalizar o Monte.' : undefined} />
         </section>
       </div>
     </div>,

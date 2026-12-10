@@ -77,9 +77,11 @@ interface Props {
   titulo?: string;
   /** Muda o número (1, 2, 3...) para abrir a câmera por um botão de fora (ex.: "Tirar Foto" do Monte & Umidade). */
   abrirCamera?: number;
+  /** Texto da lista vazia diz que é obrigatório (ex.: Monte só finaliza com foto ou vídeo). */
+  obrigatoria?: string;
 }
 
-export const MidiasEvidencia: React.FC<Props> = ({ dono, comFotos = false, videos, onAdicionado, onExcluido, titulo, abrirCamera }) => {
+export const MidiasEvidencia: React.FC<Props> = ({ dono, comFotos = false, videos, onAdicionado, onExcluido, titulo, abrirCamera, obrigatoria }) => {
   const controlado = videos !== undefined;
   const [lista, setLista] = useState<MidiaEvidencia[]>([]);
   const [carregando, setCarregando] = useState(!controlado);
@@ -196,7 +198,9 @@ export const MidiasEvidencia: React.FC<Props> = ({ dono, comFotos = false, video
       {carregando ? (
         <p className="flex items-center gap-2 text-xs text-slate-400"><Loader2 className="h-4 w-4 animate-spin" /> Carregando...</p>
       ) : itens.length === 0 && enviando === 0 ? (
-        <p className="text-xs text-slate-500">Nenhum{comFotos ? 'a foto ou' : ''} vídeo ainda (opcional).</p>
+        obrigatoria
+          ? <p className="text-xs font-bold text-rose-300">Nenhum{comFotos ? 'a foto ou' : ''} vídeo ainda — {obrigatoria}</p>
+          : <p className="text-xs text-slate-500">Nenhum{comFotos ? 'a foto ou' : ''} vídeo ainda (opcional).</p>
       ) : (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {itens.map(m => (
