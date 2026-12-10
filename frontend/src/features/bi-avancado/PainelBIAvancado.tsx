@@ -52,10 +52,10 @@ const tooltipEstilo = {
   cursor: { fill: 'rgba(148,163,184,0.08)' },
 };
 
-type Filtros = Required<Omit<FiltrosBI, 'metaKgHH' | 'agoraMs' | 'turno' | 'status' | 'faixa'>> & {
+export type Filtros = Required<Omit<FiltrosBI, 'metaKgHH' | 'agoraMs' | 'turno' | 'status' | 'faixa'>> & {
   turno: Turno | ''; status: 'EM_ANDAMENTO' | 'FINALIZADO' | ''; faixa: Faixa | '';
 };
-const filtrosIniciais = (): Filtros => ({
+export const filtrosIniciais = (): Filtros => ({
   de: diasAtras(0), ate: diasAtras(0), galpao: '', rua: '', maquina: '', funcao: '', colaborador: '',
   cliente: '', material: '', processo: '', cacamba: '', turno: '', status: '', faixa: '',
 });
@@ -74,12 +74,18 @@ function baixar(conteudo: string, nome: string) {
   URL.revokeObjectURL(a.href);
 }
 
-export const PainelBIAvancado: React.FC<{ embutido?: boolean }> = ({ embutido = false }) => {
+export const PainelBIAvancado: React.FC<{
+  embutido?: boolean;
+  /** Filtro de fora (quadro de Processos): o painel não mostra filtro próprio. */
+  externo?: { f: Filtros; setF: React.Dispatch<React.SetStateAction<Filtros>> };
+}> = ({ embutido = false, externo }) => {
   const [mostrarGraficos, setMostrarGraficos] = useState(false);
   const [dados, setDados] = useState<Snapshot | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [agora, setAgora] = useState(Date.now());
-  const [f, setF] = useState<Filtros>(filtrosIniciais);
+  const [fLocal, setFLocal] = useState<Filtros>(filtrosIniciais);
+  const f = externo?.f ?? fLocal;
+  const setF = externo?.setF ?? setFLocal;
   const [meta, setMeta] = useState<number>(lerMeta);
   const cadastro = useColaboradoresCadastrados();
 
@@ -101,13 +107,13 @@ export const PainelBIAvancado: React.FC<{ embutido?: boolean }> = ({ embutido = 
     [dados, f, meta, agora],
   );
 
-  const set = <K extends keyof Filtros>(k: K) => (v: Filtros[K]) => setF(x => ({ ...x, [k]: v }));
   const alternar = <K extends 'colaborador' | 'rua' | 'cliente' | 'processo' | 'cacamba'>(k: K, v: string) => setF(x => ({ ...x, [k]: x[k] === v ? '' : v }));
-  const ativos = (Object.keys(f) as (keyof Filtros)[]).filter(k => k !== 'de' && k !== 'ate' && f[k]).length;
   const nomesColab = useMemo(
     () => [...new Set([...cadastro.map(c => c.nome), ...(rel?.opcoes.colaboradores ?? [])])].sort((a, b) => a.localeCompare(b, 'pt-BR')),
     [cadastro, rel?.opcoes.colaboradores],
   );
+  const opcoesFiltro = { colaboradores: nomesColab, processos: rel?.opcoes.processos ?? [], cacambas: rel?.opcoes.cacambas ?? [],
+    clientes: rel?.opcoes.clientes ?? [], materiais: rel?.opcoes.materiais ?? [] };
   const k = rel?.kpis;
   // Retrato de agora (independe do período): quem está em cada rua, funções e material nas ruas abertas.
   const agoraOp = useMemo(
@@ -119,8 +125,10 @@ export const PainelBIAvancado: React.FC<{ embutido?: boolean }> = ({ embutido = 
     <section className={embutido ? 'space-y-4 rounded-xl border border-violet-500/30 bg-slate-950/60 p-3 text-white' : 'mb-6 space-y-4 rounded-2xl border border-violet-500/30 bg-slate-950/90 p-4 text-white shadow-xl sm:p-5'}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="flex items-center gap-2 text-base font-black"><Filter className="h-5 w-5 text-violet-400" /> Filtro avançado e análises</h2>
-          <p className="text-xs text-slate-400">Filtre por dia, galpão, rua, processo, caçamba, colaborador, cliente, material, turno ou desempenho. Ex.: escolha o colaborador e o dia para ver quanto ele produziu, em quantos processos e caçambas.</p>
+          <h2 className="flex items-center gap-2 text-base font-black"><Filter className="h-5 w-5 text-violet-400" /> {externo ? 'Análises do filtro acima' : 'Filtro avançado e análises'}</h2>
+          <p className="text-xs text-slate-400">{externo
+            ? 'Indicadores, colaboradores e gráficos do que está filtrado acima. Clique num colaborador ou numa barra para filtrar por ele.'
+            : 'Filtre por dia, galpão, rua, processo, caçamba, colaborador, cliente, material, turno ou desempenho.'}</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <button type="button" onClick={carregar} className="rounded-lg border border-slate-700 p-2 text-slate-300 hover:bg-slate-800" title="Atualizar">
@@ -134,11 +142,19 @@ export const PainelBIAvancado: React.FC<{ embutido?: boolean }> = ({ embutido = 
         </div>
       </div>
 
-      {/* Filtros */}
+      {/* Filtros (quando embutido no quadro de Processos, o filtro é o de lá) */}
+      {externo ? (
+        <div className="flex flex-wrap items-end gap-2">
+          <Campo rotulo="Meta kg/HH" largura="w-28">
+            <input type="number" min={0} className={campo} value={meta || ''} placeholder="sem meta"
+              onChange={e => { const v = Number(e.target.value) || 0; setMeta(v); gravarMeta(v); }} />
+          </Campo>
+        </div>
+      ) : (
       <div className="space-y-2 rounded-xl border border-slate-800 bg-slate-900/60 p-3">
         <div className="flex flex-wrap items-end gap-2">
-          <Campo rotulo="De"><input type="date" className={campo} value={f.de} max={f.ate} onChange={e => set('de')(e.target.value)} /></Campo>
-          <Campo rotulo="Até"><input type="date" className={campo} value={f.ate} min={f.de} onChange={e => set('ate')(e.target.value)} /></Campo>
+          <Campo rotulo="De"><input type="date" className={campo} value={f.de} max={f.ate} onChange={e => setF(x => ({ ...x, de: e.target.value }))} /></Campo>
+          <Campo rotulo="Até"><input type="date" className={campo} value={f.ate} min={f.de} onChange={e => setF(x => ({ ...x, ate: e.target.value }))} /></Campo>
           <div className="flex flex-wrap gap-1">
             {([['Hoje', diasAtras(0), diasAtras(0)], ['Ontem', diasAtras(1), diasAtras(1)], ['7 dias', diasAtras(6), diasAtras(0)],
               ['30 dias', diasAtras(29), diasAtras(0)], ['Este mês', inicioMes(), diasAtras(0)]] as const).map(([r, de, ate]) => (
@@ -151,32 +167,9 @@ export const PainelBIAvancado: React.FC<{ embutido?: boolean }> = ({ embutido = 
               onChange={e => { const v = Number(e.target.value) || 0; setMeta(v); gravarMeta(v); }} />
           </Campo>
         </div>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
-          <FiltroBusca rotulo="Galpão" valor={f.galpao} onChange={set('galpao')} todos="Todos os galpões"
-            opcoes={[...GALPOES.map(g => [g, g] as const), [SEM_GALPAO, SEM_GALPAO] as const]} />
-          <FiltroBusca rotulo="Rua" valor={f.rua} onChange={set('rua')} todos="Todas as ruas" opcoes={RUAS_PRODUCAO.map(r => [r, `Rua ${r}`] as const)} />
-          <FiltroBusca rotulo="Máquina" valor={f.maquina} onChange={set('maquina')} todos="Todas as máquinas" opcoes={MAQUINAS.map(m => [m.id, m.rotulo] as const)} />
-          <FiltroBusca rotulo="Função" valor={f.funcao} onChange={set('funcao')} todos="Todas as funções" opcoes={FUNCOES_OPERACIONAIS.map(x => [x, x] as const)} />
-          <FiltroBusca rotulo="Colaborador" valor={f.colaborador} onChange={set('colaborador')} todos="Todos os colaboradores" livre
-            opcoes={nomesColab.map(n => [n, n] as const)} />
-          <FiltroBusca rotulo="Processo" valor={f.processo} onChange={set('processo')} todos="Todos os processos" livre
-            opcoes={(rel?.opcoes.processos ?? []).map(p => [p, `#${p}`] as const)} />
-          <FiltroBusca rotulo="Caçamba" valor={f.cacamba} onChange={set('cacamba')} todos="Todas as caçambas" livre
-            opcoes={(rel?.opcoes.cacambas ?? []).map(c => [c, `Caçamba ${c}`] as const)} />
-          <FiltroBusca rotulo="Cliente" valor={f.cliente} onChange={set('cliente')} todos="Todos os clientes" opcoes={(rel?.opcoes.clientes ?? []).map(c => [c, c] as const)} />
-          <FiltroBusca rotulo="Material" valor={f.material} onChange={set('material')} todos="Todos os materiais" opcoes={(rel?.opcoes.materiais ?? []).map(m => [m, m] as const)} />
-          <FiltroBusca rotulo="Turno" valor={f.turno} onChange={v => set('turno')(v as Turno | '')} todos="Todos os turnos" opcoes={TURNOS.map(t => [t.id, t.rotulo] as const)} />
-          <FiltroBusca rotulo="Situação" valor={f.status} onChange={v => set('status')(v as Filtros['status'])} todos="Abertos e finalizados"
-            opcoes={[['EM_ANDAMENTO', 'Em andamento'], ['FINALIZADO', 'Finalizados']] as const} />
-          <FiltroBusca rotulo="Faixa de desempenho" valor={f.faixa} onChange={v => set('faixa')(v as Faixa | '')} todos="Todas as faixas" opcoes={FAIXAS.map(x => [x.id, x.rotulo] as const)} />
-          <div className="flex items-end">
-            <button type="button" disabled={!ativos} onClick={() => setF(x => ({ ...filtrosIniciais(), de: x.de, ate: x.ate }))}
-              className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-slate-700 px-3 py-1.5 text-xs font-bold text-slate-300 hover:bg-slate-800 disabled:opacity-40">
-              <X className="h-3.5 w-3.5" /> Limpar filtros{ativos ? ` (${ativos})` : ''}
-            </button>
-          </div>
-        </div>
+        <FiltrosAvancados f={f} setF={setF} opcoes={opcoesFiltro} />
       </div>
+      )}
 
       {erro && <p className="rounded-lg bg-rose-500/10 p-2 text-xs text-rose-300">{erro}</p>}
       {!rel || !k ? <p className="text-xs text-slate-400">Carregando...</p> : (
@@ -357,6 +350,50 @@ function comPct(fatias: Fatia[]): ItemBarraPct[] {
   const total = fatias.reduce((t, f) => t + f.valor, 0);
   return fatias.map(f => ({ linha1: f.nome, valor: f.valor, pct: total > 0 ? Math.round((f.valor / total) * 1000) / 10 : 0 }));
 }
+
+export interface OpcoesFiltro { colaboradores: string[]; processos: string[]; cacambas: string[]; clientes: string[]; materiais: string[] }
+
+/** Campos do filtro (galpão, rua, colaborador, processo, caçamba, cliente...). Usado aqui e no quadro de Processos. */
+export const FiltrosAvancados: React.FC<{
+  f: Filtros;
+  setF: React.Dispatch<React.SetStateAction<Filtros>>;
+  opcoes: OpcoesFiltro;
+  /** Campos que já aparecem em outro lugar da tela. */
+  ocultar?: (keyof Filtros)[];
+}> = ({ f, setF, opcoes, ocultar = [] }) => {
+  const set = <K extends keyof Filtros>(k: K) => (v: Filtros[K]) => setF(x => ({ ...x, [k]: v }));
+  const ver = (k: keyof Filtros) => !ocultar.includes(k);
+  const nomesColab = opcoes.colaboradores;
+  const rel = { opcoes };
+  const ativos = (Object.keys(f) as (keyof Filtros)[]).filter(k => k !== 'de' && k !== 'ate' && f[k]).length;
+  return (
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+          {ver('galpao') && <FiltroBusca rotulo="Galpão" valor={f.galpao} onChange={set('galpao')} todos="Todos os galpões"
+            opcoes={[...GALPOES.map(g => [g, g] as const), [SEM_GALPAO, SEM_GALPAO] as const]} />}
+          <FiltroBusca rotulo="Rua" valor={f.rua} onChange={set('rua')} todos="Todas as ruas" opcoes={RUAS_PRODUCAO.map(r => [r, `Rua ${r}`] as const)} />
+          <FiltroBusca rotulo="Máquina" valor={f.maquina} onChange={set('maquina')} todos="Todas as máquinas" opcoes={MAQUINAS.map(m => [m.id, m.rotulo] as const)} />
+          <FiltroBusca rotulo="Função" valor={f.funcao} onChange={set('funcao')} todos="Todas as funções" opcoes={FUNCOES_OPERACIONAIS.map(x => [x, x] as const)} />
+          <FiltroBusca rotulo="Colaborador" valor={f.colaborador} onChange={set('colaborador')} todos="Todos os colaboradores" livre
+            opcoes={nomesColab.map(n => [n, n] as const)} />
+          {ver('processo') && <FiltroBusca rotulo="Processo" valor={f.processo} onChange={set('processo')} todos="Todos os processos" livre
+            opcoes={(rel?.opcoes.processos ?? []).map(p => [p, `#${p}`] as const)} />}
+          <FiltroBusca rotulo="Caçamba" valor={f.cacamba} onChange={set('cacamba')} todos="Todas as caçambas" livre
+            opcoes={(rel?.opcoes.cacambas ?? []).map(c => [c, `Caçamba ${c}`] as const)} />
+          <FiltroBusca rotulo="Cliente" valor={f.cliente} onChange={set('cliente')} todos="Todos os clientes" opcoes={(rel?.opcoes.clientes ?? []).map(c => [c, c] as const)} />
+          <FiltroBusca rotulo="Material" valor={f.material} onChange={set('material')} todos="Todos os materiais" opcoes={(rel?.opcoes.materiais ?? []).map(m => [m, m] as const)} />
+          <FiltroBusca rotulo="Turno" valor={f.turno} onChange={v => set('turno')(v as Turno | '')} todos="Todos os turnos" opcoes={TURNOS.map(t => [t.id, t.rotulo] as const)} />
+          {ver('status') && <FiltroBusca rotulo="Situação" valor={f.status} onChange={v => set('status')(v as Filtros['status'])} todos="Abertos e finalizados"
+            opcoes={[['EM_ANDAMENTO', 'Em andamento'], ['FINALIZADO', 'Finalizados']] as const} />}
+          <FiltroBusca rotulo="Faixa de desempenho" valor={f.faixa} onChange={v => set('faixa')(v as Faixa | '')} todos="Todas as faixas" opcoes={FAIXAS.map(x => [x.id, x.rotulo] as const)} />
+          <div className="flex items-end">
+            <button type="button" disabled={!ativos} onClick={() => setF(x => ({ ...filtrosIniciais(), de: x.de, ate: x.ate, ...Object.fromEntries(ocultar.map(k => [k, x[k]])) }))}
+              className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-slate-700 px-3 py-1.5 text-xs font-bold text-slate-300 hover:bg-slate-800 disabled:opacity-40">
+              <X className="h-3.5 w-3.5" /> Limpar filtros{ativos ? ` (${ativos})` : ''}
+            </button>
+          </div>
+        </div>
+  );
+};
 
 const Campo: React.FC<{ rotulo: string; largura?: string; children: React.ReactNode }> = ({ rotulo, largura = 'w-36', children }) => (
   <label className={`block text-[10px] font-bold uppercase text-slate-400 ${largura}`}>
