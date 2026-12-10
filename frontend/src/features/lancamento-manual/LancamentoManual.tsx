@@ -37,6 +37,7 @@ import {
 import { EVENTO_PROCESSO_LANCADO } from '../../hooks/useProcessSessions';
 import { FichaManualModal } from './FichaManualModal';
 import { FotosManual, guardarImagemManual } from './FotosManual';
+import { MidiasEvidencia } from '../evidencias/MidiasEvidencia';
 
 const API_RASCUNHOS = '/operations/lancamento-manual/rascunhos';
 type RespostaServidor = Record<string, { rascunho?: RascunhoManual; limpoEm?: string; salvoPor?: string }>;
@@ -139,7 +140,7 @@ export const LancamentoManual: React.FC<{ galpaoPadrao?: string }> = ({ galpaoPa
 
   /** Limpa a posição: apaga o rascunho (aqui e no servidor) e as fotos que não foram lançadas. */
   const limpar = (slot: SlotManual) => {
-    const fotos = rascunhos[slot]?.fotos ?? [];
+    const fotos = [...(rascunhos[slot]?.fotos ?? []), ...(rascunhos[slot]?.videos ?? [])];
     salvar(slot, null);
     fotos.forEach(f => api.del(`/operations/evidence/${encodeURIComponent(f.id)}`).catch(() => undefined));
     api.del(`${API_RASCUNHOS}/${slot}`).catch(() => undefined);
@@ -374,7 +375,7 @@ const EditorManual: React.FC<{
       await api.post('/operations/lancamento-manual', {
         processo: resultado.processo,
         sessoes: resultado.sessoes,
-        evidencias: (r.fotos ?? []).map(f => f.id),
+        evidencias: [...(r.fotos ?? []), ...(r.videos ?? [])].map(f => f.id),
         slot: String(r.slot),
       });
       const aberto = resultado.processo.status !== 'FINALIZADO';
@@ -661,7 +662,7 @@ const EditorManual: React.FC<{
           {/* Fotos */}
           <div ref={fotosRef} className="scroll-mt-40">
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-              <h4 className="text-[11px] font-black uppercase tracking-wide text-amber-300">3. Fotos (CDR, balança, caçamba)</h4>
+              <h4 className="text-[11px] font-black uppercase tracking-wide text-amber-300">3. Fotos e vídeos (CDR, balança, caçamba)</h4>
               <button type="button" onClick={() => setCameraAberta(true)}
                 className="inline-flex items-center gap-1.5 rounded-lg bg-sky-600 px-3 py-1.5 text-xs font-bold hover:bg-sky-500">
                 <Camera className="h-4 w-4" /> Tirar foto (câmera)
@@ -669,6 +670,14 @@ const EditorManual: React.FC<{
             </div>
             <FotosManual fotos={fotos} enviando={fotosEnviando} onExcluir={removerFoto} />
             {fotoMsg && <p className="mt-1 text-xs font-bold text-rose-300">{fotoMsg}</p>}
+            <div className="mt-3 border-t border-slate-800 pt-3">
+              <MidiasEvidencia
+                dono={{ processoId: null, rua: r.rua || `MANUAL ${r.slot}` }}
+                videos={(r.videos ?? []).map(v => ({ ...v, tipo: 'video' as const }))}
+                onAdicionado={m => onChange({ ...atual.current, videos: [...(atual.current.videos ?? []), { id: m.id, categoria: m.categoria, observacao: m.observacao, capturadaEm: m.capturadaEm }] })}
+                onExcluido={id => onChange({ ...atual.current, videos: (atual.current.videos ?? []).filter(v => v.id !== id) })}
+              />
+            </div>
           </div>
 
           {/* Conferência */}

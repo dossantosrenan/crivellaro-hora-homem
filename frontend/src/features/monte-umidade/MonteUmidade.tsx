@@ -14,9 +14,10 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import * as XLSX from 'xlsx';
 import {
   CalendarDays, ChevronDown, ChevronRight, Copy, Download, Droplets, Loader2, Mountain, PackagePlus, Pencil, RefreshCw, Save, Scale,
-  Trash2, UserPlus, X,
+  Trash2, UserPlus, Video, X,
 } from 'lucide-react';
 import { api } from '../../api/client';
+import { MidiasEvidencia } from '../evidencias/MidiasEvidencia';
 import { normalizarNomeCliente } from '../clientes/clientes';
 import { recarregarClientes, useTodosClientes } from '../clientes/useClientesCadastrados';
 import { LISTA_COLABORADORES_ID } from '../colaboradores/ColaboradoresSugestoes';
@@ -173,7 +174,8 @@ export const MonteUmidade: React.FC<Props> = ({ tipo, usuario, perfil, galpaoPad
   const set = <K extends keyof Formulario>(k: K, v: Formulario[K]) => setForm(f => ({ ...f, [k]: v }));
   const setPessoa = (i: number, p: Partial<PessoaForm>) => setForm(f => ({ ...f, equipe: f.equipe.map((x, j) => (j === i ? { ...x, ...p } : x)) }));
   const setProcesso = (i: number, p: Partial<ProcessoForm>) => setForm(f => ({ ...f, processos: f.processos.map((x, j) => (j === i ? { ...x, ...p } : x)) }));
-  const podeEditar = (e: ExecucaoMU) => master || e.criadoPor === usuario;
+  // Qualquer perfil corrige qualquer execução (decisão do Renan, dez/2026). Excluir continua só do Master.
+  const podeEditar = (_e: ExecucaoMU) => true;
 
   const cancelar = () => { setEditando(null); setForm(vazio(tipo, galpaoPadrao)); setErro(null); };
 
@@ -570,7 +572,7 @@ export const MonteUmidade: React.FC<Props> = ({ tipo, usuario, perfil, galpaoPad
                 <React.Fragment key={e.id}>
                   <tr className={editando === e.id ? 'bg-cyan-500/10' : 'hover:bg-slate-900/60'}>
                     <td className={td}>
-                      <button type="button" onClick={() => alternar(e.id)} title={aberta ? 'Esconder processos' : 'Ver processos'} className="text-slate-400 hover:text-white">
+                      <button type="button" onClick={() => alternar(e.id)} title={aberta ? 'Esconder processos, fotos e vídeos' : 'Ver processos, fotos e vídeos'} className="text-slate-400 hover:text-white">
                         {aberta ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
                       </button>
                     </td>
@@ -587,6 +589,9 @@ export const MonteUmidade: React.FC<Props> = ({ tipo, usuario, perfil, galpaoPad
                     <td className={td}>{prod === null ? '—' : kg(prod)}</td>
                     <td className={td}>
                       <div className="flex justify-end gap-1">
+                        <button type="button" title="Fotos e vídeos de evidência" onClick={() => alternar(e.id)} className="rounded-md border border-slate-700 p-1 text-slate-300 hover:border-sky-400 hover:text-sky-200">
+                          <Video className="h-3.5 w-3.5" />
+                        </button>
                         {podeEditar(e) && (
                           <button type="button" title="Editar" onClick={() => editar(e)} className="rounded-md border border-slate-700 p-1 text-slate-300 hover:border-cyan-400 hover:text-cyan-200">
                             <Pencil className="h-3.5 w-3.5" />
@@ -620,6 +625,9 @@ export const MonteUmidade: React.FC<Props> = ({ tipo, usuario, perfil, galpaoPad
                           </tbody>
                         </table>
                         {e.observacao && <p className="mt-1 px-2 text-[11px] text-slate-400">Obs.: {e.observacao}</p>}
+                        <div className="mt-3 rounded-lg border border-slate-800 bg-slate-950/50 p-3">
+                          <MidiasEvidencia comFotos dono={{ processoId: null, rua: `MU-${e.id}` }} />
+                        </div>
                       </td>
                     </tr>
                   )}

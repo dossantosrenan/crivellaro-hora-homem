@@ -1,5 +1,9 @@
 /**
- * Correção de processos — rota isolada, SOMENTE Master.
+ * Correção de processos.
+ *
+ * Desde dez/2026 (pedido do Renan) QUALQUER perfil pode corrigir o processo e a equipe:
+ * PATCH /:id, POST /:id/sessoes, PATCH e DELETE /sessoes/:id.
+ * Continuam SOMENTE Master: listar (GET /), reabrir, excluir processo e excluir em lote.
  *
  *   GET    /api/processos-admin?busca=&status=          → lista processos com sessões
  *   PATCH  /api/processos-admin/:id                     → corrige dados do processo (rua, datas de início/fim)
@@ -21,7 +25,14 @@ import { ACAO_EXCLUIDO, ACAO_REABERTO, registrarExclusao } from '../lib/protecao
 import { RUAS_PRODUCAO } from '../lib/ruas.js';
 
 const router = Router();
-router.use(requireRole('Master'));
+const somenteMaster = requireRole('Master');
+/** Rotas de correção liberadas para todos os perfis logados; o resto exige Master. */
+export function correcaoLiberada(metodo: string, caminho: string): boolean {
+  if (/^\/sessoes\/[^/]+$/.test(caminho)) return metodo === 'PATCH' || metodo === 'DELETE';
+  if (/^\/[^/]+\/sessoes$/.test(caminho)) return metodo === 'POST';
+  return metodo === 'PATCH' && /^\/[^/]+$/.test(caminho) && caminho !== '/excluir-lote';
+}
+router.use((req, res, next) => (correcaoLiberada(req.method, req.path) ? next() : somenteMaster(req, res, next)));
 
 const seguro = (fn: (req: Request, res: Response) => Promise<void>) =>
   (req: Request, res: Response, next: NextFunction) => { fn(req, res).catch(next); };

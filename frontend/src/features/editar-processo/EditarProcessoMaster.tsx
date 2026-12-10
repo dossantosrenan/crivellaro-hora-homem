@@ -1,5 +1,5 @@
 /**
- * <EditarProcessoMaster /> — botão "Editar Tudo (Master)" + janela com controle
+ * <EditarProcessoMaster /> — botão "Corrigir processo" (todos os perfis desde dez/2026) + janela com controle
  * total do processo aberto: dados do processo (nº, caçamba, cliente, material,
  * peso, condição, galpão, rua, data/hora de início) e de cada pessoa da equipe
  * (nome, início, fim, almoço, motivo da parada, excluir, incluir pessoa nova).
@@ -73,9 +73,9 @@ export const EditarProcessoMaster: React.FC<Props> = props => {
   const setAberto = (v: boolean) => (props.onAbertoChange ? props.onAbertoChange(v) : setAbertoInterno(v));
   return (
     <>
-      <button type="button" onClick={() => setAberto(true)} title="Editar todos os dados do processo (somente Master)"
+      <button type="button" onClick={() => setAberto(true)} title="Corrigir todos os dados do processo"
         className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-violet-700 hover:bg-violet-600 text-white text-xs font-black">
-        <Pencil className="w-4 h-4" /><span>Editar Tudo (Master)</span>
+        <Pencil className="w-4 h-4" /><span>Corrigir processo</span>
       </button>
       {aberto && <Janela {...props} onFechar={() => setAberto(false)} />}
     </>
@@ -189,7 +189,7 @@ const Janela: React.FC<Props & { onFechar: () => void }> = ({ processo, alocacoe
       <div role="dialog" aria-modal="true" className="flex max-h-[94vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-violet-500/40 bg-slate-950 text-white shadow-2xl">
         <div className="flex items-start justify-between border-b border-slate-800 bg-slate-900 px-5 py-3">
           <div>
-            <h2 className="flex items-center gap-2 text-sm font-black"><Pencil className="h-5 w-5 text-violet-400" /> Editar processo #{processo.numero_processo} — somente Master</h2>
+            <h2 className="flex items-center gap-2 text-sm font-black"><Pencil className="h-5 w-5 text-violet-400" /> Corrigir processo #{processo.numero_processo}</h2>
             <p className="text-[11px] text-slate-400">Altere qualquer informação do processo e da equipe. As horas são recalculadas automaticamente.</p>
           </div>
           <button type="button" onClick={onFechar} className="rounded-lg p-1.5 text-slate-400 hover:text-white" aria-label="Fechar"><X className="h-5 w-5" /></button>

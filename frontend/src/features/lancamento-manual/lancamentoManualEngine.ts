@@ -54,6 +54,8 @@ export interface RascunhoManual {
   rua: string;                // rua real onde a caçamba foi trabalhada
   colaboradores: ColaboradorManual[];
   fotos?: FotoManual[];
+  /** Vídeos gravados no rascunho (já enviados sem processo) — ligados a ele no lançamento. */
+  videos?: FotoManual[];
   atualizadoEm: string;
 }
 
@@ -485,7 +487,7 @@ export function rascunhoTemConteudo(r: RascunhoManual | undefined | null): boole
   if (!r) return false;
   return Boolean(
     r.numeroProcesso.trim() || r.cacamba.trim() || r.pesoKg.trim() || r.condicao || r.cliente.trim() ||
-    r.material.trim() || r.rua || r.colaboradores.length > 0 || (r.fotos ?? []).length > 0
+    r.material.trim() || r.rua || r.colaboradores.length > 0 || (r.fotos ?? []).length > 0 || (r.videos ?? []).length > 0
   );
 }
 

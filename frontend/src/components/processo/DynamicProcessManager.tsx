@@ -1021,7 +1021,8 @@ export const DynamicProcessManager: React.FC<{ galpao?: string; perfil?: string 
           }
         }}
         acoesMaster={
-          perfil === 'Master' && drawerProcess ? (
+          // Corrigir o processo é liberado para todos os perfis (decisão do Renan, dez/2026).
+          drawerProcess ? (
             <EditarProcessoMaster
               aberto={editarTudoAberto}
               onAbertoChange={setEditarTudoAberto}
@@ -1036,7 +1037,7 @@ export const DynamicProcessManager: React.FC<{ galpao?: string; perfil?: string 
                 for (const sid of excluir) {
                   removerSessaoLocal(sid);
                   // Apaga também no servidor (deixa lápide para não voltar pela sincronização).
-                  api.del(`/processos-admin/sessoes/${encodeURIComponent(sid)}?motivo=${encodeURIComponent('Excluído pelo Master na edição do processo')}`).catch(() => undefined);
+                  api.del(`/processos-admin/sessoes/${encodeURIComponent(sid)}?motivo=${encodeURIComponent(`Excluído por ${perfil ?? "usuário"} na correção do processo`)}`).catch(() => undefined);
                 }
                 for (const n of novas) adicionarSessaoLocal(id, ruaFinal, n);
                 if (patchProc.rua) setDrawerRua(normalizarRua(patchProc.rua));
@@ -1044,7 +1045,7 @@ export const DynamicProcessManager: React.FC<{ galpao?: string; perfil?: string 
             />
           ) : undefined
         }
-        onAbrirEdicaoCompleta={perfil === 'Master' && drawerProcess ? () => setEditarTudoAberto(true) : undefined}
+        onAbrirEdicaoCompleta={drawerProcess ? () => setEditarTudoAberto(true) : undefined}
         onEditarPeso={pesoKg => {
           if (drawerProcess) editarProcessoLocal(drawerProcess.id, { peso_kg: pesoKg });
         }}

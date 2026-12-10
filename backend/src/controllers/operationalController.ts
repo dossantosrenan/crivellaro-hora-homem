@@ -64,6 +64,22 @@ const evidenceQuerySchema = z.object({
   rua: z.string().max(40).optional(),
   /** Fotos específicas (ex.: as do Lançamento Manual), separadas por vírgula. */
   ids: z.string().max(5000).optional(),
+  /** foto (padrão, como sempre foi) | video | todas. Vídeo vem sem o arquivo: use /evidence/:id/arquivo. */
+  midia: z.enum(['foto', 'video', 'todas']).optional(),
+});
+
+/** Vídeo de evidência: até 40 MB (≈ 1 a 2 min no celular em qualidade normal). */
+export const LIMITE_VIDEO_BYTES = 40 * 1024 * 1024;
+const TIPOS_VIDEO = ['video/mp4', 'video/webm', 'video/quicktime', 'video/3gpp', 'video/x-matroska'];
+
+const videoQuerySchema = z.object({
+  id: z.string().min(1).max(100),
+  processoId: z.string().max(100).optional().transform(v => v || null),
+  rua: z.string().min(1).max(40),
+  categoria: z.enum(['CDR', 'BALANÇA', 'CAÇAMBA']),
+  observacao: z.string().max(2000).default(''),
+  localizacao: z.string().max(200).default('Localização não informada'),
+  capturadaEm: z.string().datetime(),
 });
 
 function roleFromName(name: string): string {
@@ -473,24 +489,102 @@ export async function listOperationalEvidence(req: Request, res: Response) {
     return;
   }
 
-  const evidence = await prisma.evidenciaOperacional.findMany({
-    where: ids.length > 0
+  const midia = query.midia ?? 'foto';
+  const where = {
+    ...(ids.length > 0
       ? { id: { in: ids } }
       : query.processoId
         ? { processoId: query.processoId }
-        : { processoId: null, rua: query.rua },
+        : { processoId: null, rua: query.rua }),
+    ...(midia === 'foto' ? { NOT: { mimeType: { startsWith: 'video/' } } } : {}),
+    ...(midia === 'video' ? { mimeType: { startsWith: 'video/' } } : {}),
+  };
+  // Primeiro só os dados (sem o arquivo); a imagem é lida só para as fotos.
+  const itens = await prisma.evidenciaOperacional.findMany({
+    where,
+    select: { id: true, processoId: true, rua: true, categoria: true, observacao: true, mimeType: true, localizacao: true, capturadaEm: true },
     orderBy: { capturadaEm: 'desc' },
   });
-  res.json(evidence.map(item => ({
-    id: item.id,
-    processoId: item.processoId,
-    rua: item.rua,
-    categoria: item.categoria,
-    observacao: item.observacao,
-    dataUrl: `data:${item.mimeType};base64,${Buffer.from(item.imagem).toString('base64')}`,
-    localizacao: item.localizacao,
-    capturadaEm: item.capturadaEm.toISOString(),
-  })));
+  const idsFotos = itens.filter(i => !i.mimeType.startsWith('video/')).map(i => i.id);
+  const imagens = idsFotos.length
+    ? await prisma.evidenciaOperacional.findMany({ where: { id: { in: idsFotos } }, select: { id: true, imagem: true } })
+    : [];
+  const porId = new Map(imagens.map(i => [i.id, i.imagem]));
+  res.json(itens.map(item => {
+    const video = item.mimeType.startsWith('video/');
+    const bytes = porId.get(item.id);
+    return {
+      id: item.id,
+      processoId: item.processoId,
+      rua: item.rua,
+      categoria: item.categoria,
+      observacao: item.observacao,
+      tipo: video ? 'video' : 'foto',
+      mimeType: item.mimeType,
+      dataUrl: !video && bytes ? `data:${item.mimeType};base64,${Buffer.from(bytes).toString('base64')}` : null,
+      localizacao: item.localizacao,
+      capturadaEm: item.capturadaEm.toISOString(),
+    };
+  }));
+}
+
+/** Recebe o vídeo cru (corpo binário) e os dados pela query string. */
+export async function saveOperationalVideo(req: Request, res: Response) {
+  const input = videoQuerySchema.parse(req.query);
+  const tipo = String(req.headers['content-type'] ?? '').split(';')[0].trim().toLowerCase();
+  if (!TIPOS_VIDEO.includes(tipo)) {
+    res.status(400).json({ error: 'Formato de vídeo não aceito. Use MP4, MOV ou WebM.' });
+    return;
+  }
+  const corpo = req.body;
+  if (!Buffer.isBuffer(corpo) || corpo.byteLength === 0) {
+    res.status(400).json({ error: 'Vídeo vazio.' });
+    return;
+  }
+  const dados = {
+    processoId: input.processoId,
+    rua: input.rua,
+    categoria: input.categoria,
+    observacao: input.observacao,
+    imagem: corpo,
+    mimeType: tipo,
+    localizacao: input.localizacao,
+    capturadaEm: new Date(input.capturadaEm),
+  };
+  await prisma.evidenciaOperacional.upsert({ where: { id: input.id }, create: { id: input.id, ...dados }, update: dados });
+  res.status(201).json({ id: input.id, saved: true });
+}
+
+/** Devolve o arquivo (vídeo ou foto) para tocar/abrir direto no navegador. */
+export async function getOperationalEvidenceFile(req: Request, res: Response) {
+  const id = z.string().min(1).max(100).parse(req.params.id);
+  const item = await prisma.evidenciaOperacional.findUnique({ where: { id }, select: { imagem: true, mimeType: true } });
+  if (!item) {
+    res.status(404).json({ error: 'Evidência não encontrada.' });
+    return;
+  }
+  const bytes = Buffer.from(item.imagem);
+  const total = bytes.byteLength;
+  res.setHeader('Content-Type', item.mimeType);
+  res.setHeader('Accept-Ranges', 'bytes');
+  res.setHeader('Cache-Control', 'private, max-age=3600');
+  // Celular (principalmente iPhone) pede o vídeo em pedaços (Range).
+  const range = /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range ?? ''));
+  if (range && (range[1] || range[2])) {
+    const inicio = range[1] ? Number(range[1]) : Math.max(0, total - Number(range[2]));
+    const fim = range[1] && range[2] ? Math.min(Number(range[2]), total - 1) : total - 1;
+    if (inicio >= total || inicio > fim) {
+      res.status(416).setHeader('Content-Range', `bytes */${total}`).end();
+      return;
+    }
+    res.status(206);
+    res.setHeader('Content-Range', `bytes ${inicio}-${fim}/${total}`);
+    res.setHeader('Content-Length', String(fim - inicio + 1));
+    res.end(bytes.subarray(inicio, fim + 1));
+    return;
+  }
+  res.setHeader('Content-Length', String(total));
+  res.end(bytes);
 }
 
 export async function saveOperationalEvidence(req: Request, res: Response) {

@@ -36,6 +36,7 @@ import { FinalizarRuaButton } from '../finalizar-rua/FinalizarRuaButton';
 import { LancarAlmocoEquipe } from '../almoco-equipe/LancarAlmocoEquipe';
 import { ExcluirProcessoButton } from '../excluir-processo/ExcluirProcessoButton';
 import { EVIDENCE_CATEGORIES, EvidenceCategory, LiveCameraModal } from './LiveCameraModal';
+import { MidiasEvidencia } from '../evidencias/MidiasEvidencia';
 import { LISTA_COLABORADORES_ID } from '../colaboradores/ColaboradoresSugestoes';
 
 interface RuaPhoto {
@@ -1014,6 +1015,10 @@ export const RuaOverviewDrawer: React.FC<RuaOverviewDrawerProps> = ({
               ))}
             </div>
           )}
+          {/* Vídeos de evidência (qualquer perfil grava e exclui). */}
+          <div className="border-t border-slate-800 pt-3">
+            <MidiasEvidencia key={`${processo?.id ?? 'rua'}-${rua}`} dono={{ processoId: processo?.id ?? null, rua }} />
+          </div>
         </div>
       </div>
 

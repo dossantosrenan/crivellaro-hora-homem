@@ -8,8 +8,7 @@
  *
  *   GET    /api/operations/monte-umidade/execucoes?mes=AAAA-MM&tipo=MONTE|UMIDADE
  *   POST   /api/operations/monte-umidade/execucoes          → nova execução (qualquer perfil)
- *   PUT    /api/operations/monte-umidade/execucoes/:id      → edita (Master: qualquer uma;
- *                                                              demais: só as que lançaram)
+ *   PUT    /api/operations/monte-umidade/execucoes/:id      → edita (qualquer perfil; decisão do Renan, dez/2026)
  *   DELETE /api/operations/monte-umidade/execucoes/:id      → exclui (somente Master)
  *
  * Fica dentro de /api/operations para que o apontador (perfil de campo) possa usar.
@@ -155,9 +154,6 @@ router.put('/execucoes/:id', seguro(async (req, res) => {
   const atual = await prisma.execucaoMonteUmidade.findUnique({ where: { id }, include: comProcessos });
   if (!atual) { res.status(404).json({ error: 'Execução não encontrada.' }); return; }
   const autor = req.authUser?.usuario ?? 'SISTEMA';
-  if (req.authUser?.perfil !== 'Master' && atual.criadoPor !== autor) {
-    res.status(403).json({ error: 'Só o Master pode editar execuções lançadas por outra pessoa.' }); return;
-  }
   const e = execucaoSchema.parse(req.body);
   const erro = validarHorarios(e);
   if (erro) { res.status(400).json({ error: erro }); return; }
