@@ -23,6 +23,7 @@ import { useAuthSession } from './hooks/useAuthSession';
 import { ColaboradoresSugestoes } from './features/colaboradores/ColaboradoresSugestoes';
 import { FinalizarProcessosMaster } from './features/finalizar-processos/FinalizarProcessosMaster';
 import { FerramentasMaster } from './features/master-dados/FerramentasMaster';
+import { PedidosCorrecao } from './features/aprovacoes/PedidosCorrecao';
 import { abaInicial, ehPerfilCampo, podeVerAba } from './features/acessos/permissoes';
 
 export function App() {
@@ -52,6 +53,7 @@ export function App() {
             onChangeGalpao={updateGalpao}
             onLogout={logout}
             emAndamentoCount={emAndamentoAoVivo ?? emAndamentoCount}
+            aviso={<PedidosCorrecao perfil={session.perfil} />}
           >
             <ColaboradoresSugestoes />
             {session.perfil === 'Master' && <FerramentasMaster aba={aba} />}

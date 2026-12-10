@@ -279,6 +279,23 @@ export const DynamicProcessManager: React.FC<{ galpao?: string; perfil?: string 
       )
     : [];
   const [editarTudoAberto, setEditarTudoAberto] = useState(false);
+  const ehMaster = perfil === 'Master';
+  /**
+   * Quem não é Master: correção de dado já lançado (nome, peso, almoço…) não muda na hora —
+   * vira um pedido para o Master aprovar (decisão do Renan, dez/2026). Operação do dia
+   * (iniciar, pausar, parar hora, almoço da equipe, finalizar rua) continua livre.
+   */
+  const pedirCorrecaoAoMaster = (processoId: string, depois: { processo?: Record<string, unknown>; sessoes?: { id: string; patch: Record<string, unknown> }[] }, oQue: string) => {
+    const motivo = window.prompt(`${oQue}\n\nEssa correção vai para o Master aprovar. Motivo (obrigatório, mín. 5 letras):`, '');
+    if (motivo === null) return;
+    if (motivo.trim().length < 5) { window.alert('Motivo muito curto. Nada foi enviado.'); return; }
+    api.post('/operations/solicitacoes', {
+      tipo: 'PROCESSO_CORRIGIR', alvoId: processoId, motivo: motivo.trim(),
+      depois: { processo: depois.processo ?? {}, sessoes: depois.sessoes ?? [], excluir: [], novas: [] },
+    })
+      .then(() => window.alert('Correção enviada para o Master aprovar. Ela só vale depois da aprovação.'))
+      .catch(e => window.alert(`Não foi possível enviar a correção: ${e instanceof Error ? e.message : 'falha'}`));
+  };
 
   // Ficha somente-leitura do processo (abre ao tocar numa rua ocupada).
   const [fichaProcessoId, setFichaProcessoId] = useState<string | null>(null);
@@ -947,6 +964,11 @@ export const DynamicProcessManager: React.FC<{ galpao?: string; perfil?: string 
                             String(aloc.desconto_almoco_min)
                           );
                           if (min !== null) {
+                            if (!ehMaster) {
+                              pedirCorrecaoAoMaster(aloc.processo_id, { sessoes: [{ id: aloc.id, patch: { desconto_almoco_min: Number(min) || 0 } }] },
+                                `Almoço de ${aloc.operador_nome}: ${aloc.desconto_almoco_min} → ${Number(min) || 0} min`);
+                              return;
+                            }
                             updateSessionManual(aloc.id, {
                               desconto_almoco_min: Number(min) || 0,
                             });
@@ -1010,7 +1032,16 @@ export const DynamicProcessManager: React.FC<{ galpao?: string; perfil?: string 
           }
         }}
         onEditCollaborator={(oldName, newName) => {
-          if (drawerProcess) renameCollaborator(drawerProcess.id, oldName, newName);
+          if (!drawerProcess) return;
+          if (!ehMaster) {
+            const alvo = oldName.trim().toLowerCase();
+            const sessoes = drawerAlocacoes
+              .filter(a => a.operador_nome.trim().toLowerCase() === alvo)
+              .map(a => ({ id: a.id, patch: { operador_nome: newName.trim() } }));
+            pedirCorrecaoAoMaster(drawerProcess.id, { sessoes }, `Trocar o nome "${oldName}" por "${newName}"`);
+            return;
+          }
+          renameCollaborator(drawerProcess.id, oldName, newName);
         }}
         onRemoveCollaborator={(collaboratorName) => {
           if (drawerProcess) removeCollaborator(drawerProcess.id, collaboratorName);
@@ -1021,15 +1052,26 @@ export const DynamicProcessManager: React.FC<{ galpao?: string; perfil?: string 
           }
         }}
         acoesMaster={
-          perfil === 'Master' && drawerProcess ? (
+          // Todos corrigem; quem não é Master manda para aprovação (decisão do Renan, dez/2026).
+          drawerProcess ? (
             <EditarProcessoMaster
               aberto={editarTudoAberto}
               onAbertoChange={setEditarTudoAberto}
               processo={drawerProcess}
               alocacoes={drawerAlocacoes}
               ruasOcupadas={activeProcessos.filter(p => p.id !== drawerProcess.id).map(p => normalizarRua(p.rua))}
-              onSalvar={(patchProc, sessoes, excluir, novas) => {
+              pedeAprovacao={perfil !== 'Master'}
+              onSalvar={(patchProc, sessoes, excluir, novas, motivo) => {
                 const id = drawerProcess.id;
+                if (perfil !== 'Master') {
+                  // Não muda nada agora: vira um pedido que o Master aprova (ou recusa).
+                  api.post('/operations/solicitacoes', {
+                    tipo: 'PROCESSO_CORRIGIR', alvoId: id, motivo, depois: { processo: patchProc, sessoes, excluir, novas },
+                  })
+                    .then(() => window.alert('Correção enviada para o Master aprovar. Ela só vale depois da aprovação.'))
+                    .catch(e => window.alert(`Não foi possível enviar a correção: ${e instanceof Error ? e.message : 'falha'}`));
+                  return;
+                }
                 const ruaFinal = normalizarRua(patchProc.rua ?? drawerProcess.rua);
                 if (Object.keys(patchProc).length) editarProcessoLocal(id, patchProc);
                 for (const s of sessoes) editarSessaoLocal(s.id, s.patch);
@@ -1044,12 +1086,18 @@ export const DynamicProcessManager: React.FC<{ galpao?: string; perfil?: string 
             />
           ) : undefined
         }
-        onAbrirEdicaoCompleta={perfil === 'Master' && drawerProcess ? () => setEditarTudoAberto(true) : undefined}
+        onAbrirEdicaoCompleta={drawerProcess ? () => setEditarTudoAberto(true) : undefined}
         onEditarPeso={pesoKg => {
-          if (drawerProcess) editarProcessoLocal(drawerProcess.id, { peso_kg: pesoKg });
+          if (!drawerProcess) return;
+          if (!ehMaster) {
+            pedirCorrecaoAoMaster(drawerProcess.id, { processo: { peso_kg: pesoKg } }, `Peso do processo #${drawerProcess.numero_processo}: ${drawerProcess.peso_kg} → ${pesoKg} kg`);
+            return;
+          }
+          editarProcessoLocal(drawerProcess.id, { peso_kg: pesoKg });
         }}
+        excluirPedeAprovacao={perfil !== 'Master'}
         onProcessoExcluido={
-          perfil === 'Master' && drawerProcess
+          drawerProcess
             ? () => {
                 removerProcessoLocal(drawerProcess.id);
                 setDrawerRua(null);

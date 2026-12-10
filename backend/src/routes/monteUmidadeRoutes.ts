@@ -8,8 +8,8 @@
  *
  *   GET    /api/operations/monte-umidade/execucoes?mes=AAAA-MM&tipo=MONTE|UMIDADE
  *   POST   /api/operations/monte-umidade/execucoes          → nova execução (qualquer perfil)
- *   PUT    /api/operations/monte-umidade/execucoes/:id      → edita (Master: qualquer uma;
- *                                                              demais: só as que lançaram)
+ *   PUT    /api/operations/monte-umidade/execucoes/:id      → edita (somente Master; os outros perfis
+ *                                                              pedem em /api/operations/solicitacoes)
  *   DELETE /api/operations/monte-umidade/execucoes/:id      → exclui (somente Master)
  *
  * Fica dentro de /api/operations para que o apontador (perfil de campo) possa usar.
@@ -150,13 +150,13 @@ router.post('/execucoes', seguro(async (req, res) => {
   res.status(201).json(criada);
 }));
 
-router.put('/execucoes/:id', seguro(async (req, res) => {
+export async function editarExecucao(req: Request, res: Response) {
   const id = String(req.params.id);
   const atual = await prisma.execucaoMonteUmidade.findUnique({ where: { id }, include: comProcessos });
   if (!atual) { res.status(404).json({ error: 'Execução não encontrada.' }); return; }
   const autor = req.authUser?.usuario ?? 'SISTEMA';
-  if (req.authUser?.perfil !== 'Master' && atual.criadoPor !== autor) {
-    res.status(403).json({ error: 'Só o Master pode editar execuções lançadas por outra pessoa.' }); return;
+  if (req.authUser?.perfil !== 'Master') {
+    res.status(403).json({ error: 'Correção de execução: envie o pedido para o Master aprovar.' }); return;
   }
   const e = execucaoSchema.parse(req.body);
   const erro = validarHorarios(e);
@@ -177,9 +177,10 @@ router.put('/execucoes/:id', seguro(async (req, res) => {
     data: { entidade: ENTIDADE, entidadeId: id, acao: 'UPDATE', autor, payload: JSON.stringify({ antes: atual, depois: salva }) },
   });
   res.json(salva);
-}));
+}
+router.put('/execucoes/:id', seguro(editarExecucao));
 
-router.delete('/execucoes/:id', seguro(async (req, res) => {
+export async function excluirExecucao(req: Request, res: Response) {
   if (req.authUser?.perfil !== 'Master') { res.status(403).json({ error: 'Só o Master pode excluir execuções.' }); return; }
   const id = String(req.params.id);
   const atual = await prisma.execucaoMonteUmidade.findUnique({ where: { id }, include: comProcessos });
@@ -189,6 +190,7 @@ router.delete('/execucoes/:id', seguro(async (req, res) => {
     prisma.auditLog.create({ data: { entidade: ENTIDADE, entidadeId: id, acao: 'DELETE', autor: req.authUser.usuario, payload: JSON.stringify(atual) } }),
   ]);
   res.status(204).end();
-}));
+}
+router.delete('/execucoes/:id', seguro(excluirExecucao));
 
 export default router;

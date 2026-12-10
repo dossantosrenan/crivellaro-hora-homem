@@ -12,10 +12,28 @@ interface Props {
   numeroProcesso: string;
   rua: string;
   onExcluido: () => void;
+  /** Quem não é Master: manda o pedido de exclusão para o Master aprovar (nada some agora). */
+  pedirAprovacao?: boolean;
 }
 
-export const ExcluirProcessoButton: React.FC<Props> = ({ processoId, numeroProcesso, rua, onExcluido }) => {
+export const ExcluirProcessoButton: React.FC<Props> = ({ processoId, numeroProcesso, rua, onExcluido, pedirAprovacao }) => {
   const [excluindo, setExcluindo] = useState(false);
+
+  const pedir = async () => {
+    if (!window.confirm(`Pedir ao Master a exclusão do processo #${numeroProcesso} da Rua ${rua}?\n\nO processo só é apagado se o Master aprovar.`)) return;
+    const motivo = window.prompt('Motivo da exclusão (obrigatório, mín. 5 letras):', '');
+    if (motivo === null) return;
+    if (motivo.trim().length < 5) { window.alert('Motivo muito curto. Nada foi enviado.'); return; }
+    setExcluindo(true);
+    try {
+      await api.post('/operations/solicitacoes', { tipo: 'PROCESSO_EXCLUIR', alvoId: processoId, motivo: motivo.trim() });
+      window.alert('Pedido de exclusão enviado para o Master aprovar.');
+    } catch (e) {
+      window.alert(`Não foi possível enviar o pedido: ${(e as Error).message}`);
+    } finally {
+      setExcluindo(false);
+    }
+  };
 
   const excluir = async () => {
     if (!window.confirm(`Excluir o processo #${numeroProcesso} da Rua ${rua}?\n\nApaga o processo, a equipe, as horas e as fotos. Não tem como desfazer.`)) return;
@@ -39,13 +57,13 @@ export const ExcluirProcessoButton: React.FC<Props> = ({ processoId, numeroProce
   return (
     <button
       type="button"
-      onClick={() => void excluir()}
+      onClick={() => void (pedirAprovacao ? pedir() : excluir())}
       disabled={excluindo}
-      title="Excluir este processo (somente Master)"
+      title={pedirAprovacao ? 'Pedir ao Master a exclusão deste processo' : 'Excluir este processo'}
       className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-700 hover:bg-rose-600 text-white text-xs font-black disabled:opacity-50"
     >
       <Trash2 className="w-4 h-4" />
-      <span>{excluindo ? 'Excluindo...' : 'Excluir Processo'}</span>
+      <span>{excluindo ? (pedirAprovacao ? 'Enviando...' : 'Excluindo...') : 'Excluir Processo'}</span>
     </button>
   );
 };

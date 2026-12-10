@@ -2,7 +2,8 @@
  * Perfis de campo (Operador e Supervisor/Líder) só usam a tela "Iniciar Processo".
  * Bloqueia no servidor tudo o que essa tela não precisa — esconder o menu não basta.
  *
- * Liberado para eles: /api/operations/* (processos, sessões, fotos) e leitura de
+ * Liberado para eles: /api/operations/* (processos, sessões, fotos e vídeos, pedidos de
+ * correção para o Master aprovar) e leitura de
  * colaboradores/ruas (sugestões de nomes). /api/auth fica fora deste filtro.
  */
 import { NextFunction, Request, Response } from 'express';

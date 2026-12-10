@@ -36,6 +36,7 @@ import { FinalizarRuaButton } from '../finalizar-rua/FinalizarRuaButton';
 import { LancarAlmocoEquipe } from '../almoco-equipe/LancarAlmocoEquipe';
 import { ExcluirProcessoButton } from '../excluir-processo/ExcluirProcessoButton';
 import { EVIDENCE_CATEGORIES, EvidenceCategory, LiveCameraModal } from './LiveCameraModal';
+import { MidiasEvidencia } from '../evidencias/MidiasEvidencia';
 import { LISTA_COLABORADORES_ID } from '../colaboradores/ColaboradoresSugestoes';
 
 interface RuaPhoto {
@@ -71,6 +72,8 @@ interface RuaOverviewDrawerProps {
   onLancarAlmoco?: (ajustes: { alocacaoId: string; descontoMin: number }[]) => void;
   /** Opcional (só Master): excluir o processo; chamado depois de apagado no servidor. */
   onProcessoExcluido?: () => void;
+  /** Quem não é Master: "Excluir Processo" vira um pedido para o Master aprovar. */
+  excluirPedeAprovacao?: boolean;
   /** Opcional (só Master): botões extras no topo, ex.: Editar Tudo. */
   acoesMaster?: React.ReactNode;
   /** Opcional (só Master): "Alterar / Editar" abre a edição completa em vez da barra de peso. */
@@ -246,6 +249,7 @@ export const RuaOverviewDrawer: React.FC<RuaOverviewDrawerProps> = ({
   galpao,
   onLancarAlmoco,
   onProcessoExcluido,
+  excluirPedeAprovacao,
   acoesMaster,
   onAbrirEdicaoCompleta,
   onEditarPeso,
@@ -640,6 +644,7 @@ export const RuaOverviewDrawer: React.FC<RuaOverviewDrawerProps> = ({
                   numeroProcesso={processo.numero_processo}
                   rua={rua}
                   onExcluido={onProcessoExcluido}
+                  pedirAprovacao={excluirPedeAprovacao}
                 />
               )}
               <FinalizarRuaButton
@@ -1014,6 +1019,10 @@ export const RuaOverviewDrawer: React.FC<RuaOverviewDrawerProps> = ({
               ))}
             </div>
           )}
+          {/* Vídeos de evidência (qualquer perfil grava e exclui). */}
+          <div className="border-t border-slate-800 pt-3">
+            <MidiasEvidencia key={`${processo?.id ?? 'rua'}-${rua}`} dono={{ processoId: processo?.id ?? null, rua }} />
+          </div>
         </div>
       </div>
 

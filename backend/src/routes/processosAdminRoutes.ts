@@ -1,5 +1,7 @@
 /**
  * Correção de processos — rota isolada, SOMENTE Master.
+ * Os outros perfis pedem a correção em /api/operations/solicitacoes; quando o Master
+ * aprova, a mudança é aplicada por estas mesmas funções (veja `executarCorrecao`).
  *
  *   GET    /api/processos-admin?busca=&status=          → lista processos com sessões
  *   PATCH  /api/processos-admin/:id                     → corrige dados do processo (rua, datas de início/fim)
@@ -7,7 +9,7 @@
  *   POST   /api/processos-admin/:id/sessoes             → inclui uma entrada/saída de colaborador
  *   DELETE /api/processos-admin/:id?motivo=             → exclui processo, sessões e fotos
  *   POST   /api/processos-admin/excluir-lote {ids, motivo} → exclui vários processos de uma vez
- *   PATCH  /api/processos-admin/sessoes/:id             → corrige colaborador/horários de uma sessão
+ *   PATCH  /api/processos-admin/sessoes/:id             → corrige colaborador/função/horários/motivo da parada de uma sessão
  *   DELETE /api/processos-admin/sessoes/:id?motivo=     → exclui uma sessão
  *
  * Toda correção exige um MOTIVO e fica no AuditLog com o "antes" e o "depois".
@@ -59,7 +61,12 @@ const sessaoPatch = z.object({
   inicio: z.string().datetime().optional(),
   fim: z.string().datetime().nullable().optional(),
   desconto_almoco_min: z.number().int().min(0).max(600).optional(),
+  /** Motivo da parada ao sair (vazio/null = sem motivo). */
+  motivo_parada: z.string().trim().max(240).nullable().optional(),
 });
+
+const funcaoDoNome = (nome: string) => /\bempilhadeirista\b/i.test(nome) ? 'Empilhadeirista'
+  : /\btratorista\b/i.test(nome) ? 'Tratorista' : 'Operador';
 
 const autor = (req: Request) => req.authUser?.usuario ?? 'SISTEMA';
 const valor = (v: unknown) => (v instanceof Date ? v.toISOString() : typeof v === 'bigint' ? v.toString() : v);
@@ -116,14 +123,15 @@ router.get('/', seguro(async (req, res) => {
   })));
 }));
 
-router.patch('/sessoes/:id', seguro(async (req, res) => {
+async function patchSessao(req: Request, res: Response) {
   const id = z.string().min(1).parse(req.params.id);
   const input = sessaoPatch.parse(req.body);
   const atual = await prisma.sessaoOperador.findUnique({ where: { id } });
   if (!atual) { res.status(404).json({ error: 'Sessão não encontrada.' }); return; }
 
   const data = {
-    ...(input.colaborador !== undefined ? { colaboradorNome: input.colaborador } : {}),
+    ...(input.colaborador !== undefined ? { colaboradorNome: input.colaborador, funcao: funcaoDoNome(input.colaborador) } : {}),
+    ...(input.motivo_parada !== undefined ? { motivoParada: input.motivo_parada || null } : {}),
     ...(input.inicio !== undefined ? { inicio: new Date(input.inicio) } : {}),
     ...(input.fim !== undefined ? { fim: input.fim ? new Date(input.fim) : null } : {}),
     ...(input.desconto_almoco_min !== undefined ? { descontoAlmocoMin: input.desconto_almoco_min } : {}),
@@ -141,9 +149,10 @@ router.patch('/sessoes/:id', seguro(async (req, res) => {
     }),
   ]);
   res.json({ ok: true, alterados });
-}));
+}
+router.patch('/sessoes/:id', seguro(patchSessao));
 
-router.delete('/sessoes/:id', seguro(async (req, res) => {
+async function excluirSessao(req: Request, res: Response) {
   const id = z.string().min(1).parse(req.params.id);
   const motivo = motivoSchema.parse(req.query.motivo);
   const atual = await prisma.sessaoOperador.findUnique({ where: { id } });
@@ -153,9 +162,10 @@ router.delete('/sessoes/:id', seguro(async (req, res) => {
     registrarExclusao(prisma, 'SessaoOperador', id, autor(req), { motivo, sessao: atual }),
   ]);
   res.status(204).end();
-}));
+}
+router.delete('/sessoes/:id', seguro(excluirSessao));
 
-router.patch('/:id', seguro(async (req, res) => {
+async function patchProcesso(req: Request, res: Response) {
   const id = z.string().min(1).parse(req.params.id);
   const input = processoPatch.parse(req.body);
   const atual = await prisma.processoOperacional.findUnique({ where: { id } });
@@ -211,7 +221,8 @@ router.patch('/:id', seguro(async (req, res) => {
     }),
   ]);
   res.json({ ok: true, alterados });
-}));
+}
+router.patch('/:id', seguro(patchProcesso));
 
 /**
  * Reabre um processo finalizado para corrigir horários ou continuar o trabalho.
@@ -248,7 +259,7 @@ router.post('/:id/reabrir', seguro(async (req, res) => {
 }));
 
 /** Inclui uma entrada/saída de colaborador (ex.: alguém que trabalhou e não foi apontado). */
-router.post('/:id/sessoes', seguro(async (req, res) => {
+async function incluirSessao(req: Request, res: Response) {
   const processoId = z.string().min(1).parse(req.params.id);
   const input = novaSessao.parse(req.body);
   const processo = await prisma.processoOperacional.findUnique({ where: { id: processoId } });
@@ -260,8 +271,7 @@ router.post('/:id/sessoes', seguro(async (req, res) => {
     res.status(400).json({ error: 'Processo finalizado: informe o fim (ou reabra o processo).' }); return;
   }
   const id = `aloc-master-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-  const funcao = /\bempilhadeirista\b/i.test(input.colaborador) ? 'Empilhadeirista'
-    : /\btratorista\b/i.test(input.colaborador) ? 'Tratorista' : 'Operador';
+  const funcao = funcaoDoNome(input.colaborador);
   await prisma.$transaction([
     prisma.sessaoOperador.create({
       data: {
@@ -277,7 +287,8 @@ router.post('/:id/sessoes', seguro(async (req, res) => {
     }),
   ]);
   res.status(201).json({ ok: true, id });
-}));
+}
+router.post('/:id/sessoes', seguro(incluirSessao));
 
 const loteSchema = z.object({
   ids: z.array(z.string().min(1).max(100)).min(1, 'Selecione pelo menos um processo.').max(2000),
@@ -307,7 +318,7 @@ router.post('/excluir-lote', seguro(async (req, res) => {
   res.json({ excluidos: alvo.length });
 }));
 
-router.delete('/:id', seguro(async (req, res) => {
+async function excluirProcesso(req: Request, res: Response) {
   const id = z.string().min(1).parse(req.params.id);
   const motivo = motivoSchema.parse(req.query.motivo);
   const atual = await prisma.processoOperacional.findUnique({ where: { id }, include: { sessoes: true } });
@@ -322,6 +333,34 @@ router.delete('/:id', seguro(async (req, res) => {
     }),
   ]);
   res.status(204).end();
-}));
+}
+router.delete('/:id', seguro(excluirProcesso));
+
+/** Funções de correção, para aplicar um pedido aprovado pelo Master. */
+const ACOES = { patchSessao, excluirSessao, patchProcesso, incluirSessao, excluirProcesso } as const;
+export type AcaoCorrecao = keyof typeof ACOES;
+
+/**
+ * Roda uma correção como se fosse a chamada HTTP do Master (mesmas validações e auditoria).
+ * `autor` fica registrado como "master (pedido de fulano)".
+ */
+export async function executarCorrecao(
+  acao: AcaoCorrecao,
+  entrada: { params?: Record<string, string>; query?: Record<string, string>; body?: unknown; autor: string },
+): Promise<{ status: number; corpo: unknown }> {
+  return new Promise((resolve, reject) => {
+    let status = 200;
+    const res = {
+      status(n: number) { status = n; return res; },
+      json(corpo: unknown) { resolve({ status, corpo }); return res; },
+      end() { resolve({ status, corpo: null }); return res; },
+    } as unknown as Response;
+    const req = {
+      params: entrada.params ?? {}, query: entrada.query ?? {}, body: entrada.body ?? {},
+      authUser: { usuario: entrada.autor, perfil: 'Master' },
+    } as unknown as Request;
+    ACOES[acao](req, res).catch(reject);
+  });
+}
 
 export default router;

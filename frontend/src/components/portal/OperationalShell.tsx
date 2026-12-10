@@ -44,6 +44,8 @@ interface OperationalShellProps {
   onLogout: () => void;
   emAndamentoCount?: number;
   children: React.ReactNode;
+  /** Aviso fixo acima do conteúdo em todas as abas (ex.: correções aguardando o Master). */
+  aviso?: React.ReactNode;
 }
 
 const MENU_ITEMS: { id: PortalTab; label: string; desc: string; icon: React.FC<{ className?: string }> }[] = [
@@ -70,6 +72,7 @@ export const OperationalShell: React.FC<OperationalShellProps> = ({
   onLogout,
   emAndamentoCount = 0,
   children,
+  aviso,
 }) => {
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -105,7 +108,7 @@ export const OperationalShell: React.FC<OperationalShellProps> = ({
             </button>
           </div>
         </header>
-        <main className="flex-1 w-full max-w-7xl mx-auto px-2 py-3 sm:px-4 sm:py-5">{children}</main>
+        <main className="flex-1 w-full max-w-7xl mx-auto px-2 py-3 sm:px-4 sm:py-5">{aviso}{children}</main>
       </div>
     );
   }
@@ -355,6 +358,7 @@ export const OperationalShell: React.FC<OperationalShellProps> = ({
         </header>
 
         <main className="flex-1 max-w-7xl w-full mx-auto px-4 lg:px-8 py-6">
+          {aviso}
           {activeTab === 'inicio' ? renderCentralOperacional() : children}
         </main>
 

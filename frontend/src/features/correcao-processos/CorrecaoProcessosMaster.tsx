@@ -8,7 +8,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { ChevronDown, ChevronUp, Loader2, Pencil, RotateCcw, Save, Search, ShieldAlert, Trash2, UserPlus } from 'lucide-react';
 import { api } from '../../api/client';
 import { CLIENTES_OFICIAIS } from '../../services/sessionAllocationEngine';
-import { GALPOES } from '../funcoes/funcoesOperacionais';
+import { FUNCAO_PADRAO, FUNCOES_OPERACIONAIS, GALPOES, funcaoDoNome, rotuloComFuncao } from '../funcoes/funcoesOperacionais';
 import { EquipeDoProcesso } from '../equipe-processo/EquipeDoProcesso';
 
 import { RUAS_PRODUCAO as RUAS } from '../ruas/ruas';
@@ -469,17 +469,21 @@ export const EditorProcesso: React.FC<{ processo: ProcessoAdmin; onSalvo: () => 
 const LinhaSessao: React.FC<{ sessao: SessaoAdmin; motivo: string; motivoOk: boolean; onAlterado: () => void }> = ({
   sessao, motivo, motivoOk, onAlterado,
 }) => {
-  const [nome, setNome] = useState(sessao.colaborador);
+  const [nome, setNome] = useState(nomeSemFuncao(sessao.colaborador));
+  const [funcao, setFuncao] = useState<string>(funcaoDoNome(sessao.colaborador));
   const [inicio, setInicio] = useState(paraInput(sessao.inicio));
   const [fim, setFim] = useState(paraInput(sessao.fim));
   const [almoco, setAlmoco] = useState(String(sessao.desconto_almoco_min));
+  const [parada, setParada] = useState(sessao.motivo ?? '');
   const [estado, setEstado] = useState<string | null>(null);
   const [confirmar, setConfirmar] = useState(false);
 
   const salvar = async () => {
     if (!motivoOk) { setEstado('Escreva o motivo acima.'); return; }
     const corpo: Record<string, unknown> = { motivo: motivo.trim() };
-    if (nome.trim() !== sessao.colaborador) corpo.colaborador = nome.trim();
+    const completo = rotuloComFuncao(nome, funcao);
+    if (completo !== sessao.colaborador.trim()) corpo.colaborador = completo;
+    if (parada.trim() !== (sessao.motivo ?? '')) corpo.motivo_parada = parada.trim() || null;
     if (inicio !== paraInput(sessao.inicio)) corpo.inicio = deInput(inicio);
     if (fim !== paraInput(sessao.fim)) corpo.fim = deInput(fim);
     if (Number(almoco) !== sessao.desconto_almoco_min) corpo.desconto_almoco_min = Number(almoco) || 0;
@@ -506,9 +510,10 @@ const LinhaSessao: React.FC<{ sessao: SessaoAdmin; motivo: string; motivoOk: boo
   return (
     <div className="flex flex-wrap items-end gap-2 rounded-lg border border-slate-800 bg-slate-950/60 p-2">
       <label className="min-w-[180px] flex-1"><span className={rotulo}>Colaborador</span><input className={campo} value={nome} onChange={e => setNome(e.target.value)} /></label>
+      <SeletorFuncao valor={funcao} onChange={setFuncao} />
       <label><span className={rotulo}>Entrada (dia e hora)</span><input type="datetime-local" step={1} className={campo} value={inicio} onChange={e => setInicio(e.target.value)} /></label>
       <label><span className={rotulo}>Saída (dia e hora)</span><input type="datetime-local" step={1} className={campo} value={fim} onChange={e => setFim(e.target.value)} /></label>
-      {sessao.motivo && <span className="self-center rounded-md bg-amber-500/10 px-2 py-1 text-[10px] font-bold text-amber-300">Parou: {sessao.motivo}</span>}
+      <label className="min-w-[160px]"><span className={rotulo}>Motivo da parada</span><input className={campo} value={parada} onChange={e => setParada(e.target.value)} placeholder="sem parada" /></label>
       <label className="w-24"><span className={rotulo}>Almoço (min)</span><input className={campo} inputMode="numeric" value={almoco} onChange={e => setAlmoco(e.target.value)} /></label>
       <button type="button" onClick={salvar} className="rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-bold hover:bg-emerald-600">Salvar</button>
       {confirmar ? (
@@ -530,9 +535,11 @@ const NovaSessaoMaster: React.FC<{ processoId: string; padrao: string; motivo: s
 }) => {
   const [aberto, setAberto] = useState(false);
   const [nome, setNome] = useState('');
+  const [funcao, setFuncao] = useState<string>(FUNCAO_PADRAO);
   const [inicio, setInicio] = useState(paraInput(padrao));
   const [fim, setFim] = useState('');
   const [almoco, setAlmoco] = useState('0');
+  const [parada, setParada] = useState('');
   const [estado, setEstado] = useState<string | null>(null);
 
   const incluir = async () => {
@@ -540,10 +547,11 @@ const NovaSessaoMaster: React.FC<{ processoId: string; padrao: string; motivo: s
     if (nome.trim().length < 2 || !inicio) { setEstado('Informe o colaborador e a entrada.'); return; }
     try {
       await api.post(`/processos-admin/${encodeURIComponent(processoId)}/sessoes`, {
-        motivo: motivo.trim(), colaborador: nome.trim(), inicio: deInput(inicio), fim: deInput(fim), desconto_almoco_min: Number(almoco) || 0,
+        motivo: motivo.trim(), colaborador: rotuloComFuncao(nome, funcao), inicio: deInput(inicio), fim: deInput(fim), desconto_almoco_min: Number(almoco) || 0,
+        motivo_parada: parada.trim() || null,
       });
       setEstado('Incluído.');
-      setNome(''); setFim('');
+      setNome(''); setFim(''); setParada('');
       onIncluido();
     } catch (e) {
       setEstado(e instanceof Error ? e.message : 'Falha.');
@@ -561,8 +569,10 @@ const NovaSessaoMaster: React.FC<{ processoId: string; padrao: string; motivo: s
   return (
     <div className="mt-2 flex flex-wrap items-end gap-2 rounded-lg border border-emerald-500/30 bg-emerald-950/20 p-2">
       <label className="min-w-[180px] flex-1"><span className={rotulo}>Colaborador</span><input className={campo} value={nome} onChange={e => setNome(e.target.value)} placeholder="Nome" /></label>
+      <SeletorFuncao valor={funcao} onChange={setFuncao} />
       <label><span className={rotulo}>Entrada (dia e hora)</span><input type="datetime-local" step={1} className={campo} value={inicio} onChange={e => setInicio(e.target.value)} /></label>
       <label><span className={rotulo}>Saída (dia e hora)</span><input type="datetime-local" step={1} className={campo} value={fim} onChange={e => setFim(e.target.value)} /></label>
+      <label className="min-w-[160px]"><span className={rotulo}>Motivo da parada</span><input className={campo} value={parada} onChange={e => setParada(e.target.value)} placeholder="sem parada" /></label>
       <label className="w-24"><span className={rotulo}>Almoço (min)</span><input className={campo} inputMode="numeric" value={almoco} onChange={e => setAlmoco(e.target.value)} /></label>
       <button type="button" onClick={incluir} className="rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-bold hover:bg-emerald-600">Incluir</button>
       <button type="button" onClick={() => setAberto(false)} className="rounded-lg bg-slate-800 px-3 py-1.5 text-xs font-bold">Cancelar</button>
@@ -570,3 +580,18 @@ const NovaSessaoMaster: React.FC<{ processoId: string; padrao: string; motivo: s
     </div>
   );
 };
+
+/** "João (Empilhadeirista)" → "João". Só tira o parêntese quando ele é uma função conhecida. */
+const nomeSemFuncao = (nome: string) => {
+  const m = /\s*\(([^)]+)\)\s*$/.exec(nome);
+  const ehFuncao = m && FUNCOES_OPERACIONAIS.some(f => f.toLowerCase() === m[1].trim().toLowerCase());
+  return (ehFuncao ? nome.slice(0, m.index) : nome).trim();
+};
+
+const SeletorFuncao: React.FC<{ valor: string; onChange: (v: string) => void }> = ({ valor, onChange }) => (
+  <label><span className={rotulo}>Função</span>
+    <select className={campo} value={valor} onChange={e => onChange(e.target.value)}>
+      {FUNCOES_OPERACIONAIS.map(f => <option key={f}>{f}</option>)}
+    </select>
+  </label>
+);
