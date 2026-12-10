@@ -7,7 +7,7 @@
  *   POST   /api/processos-admin/:id/sessoes             → inclui uma entrada/saída de colaborador
  *   DELETE /api/processos-admin/:id?motivo=             → exclui processo, sessões e fotos
  *   POST   /api/processos-admin/excluir-lote {ids, motivo} → exclui vários processos de uma vez
- *   PATCH  /api/processos-admin/sessoes/:id             → corrige colaborador/horários de uma sessão
+ *   PATCH  /api/processos-admin/sessoes/:id             → corrige colaborador/função/horários/motivo da parada de uma sessão
  *   DELETE /api/processos-admin/sessoes/:id?motivo=     → exclui uma sessão
  *
  * Toda correção exige um MOTIVO e fica no AuditLog com o "antes" e o "depois".
@@ -59,7 +59,12 @@ const sessaoPatch = z.object({
   inicio: z.string().datetime().optional(),
   fim: z.string().datetime().nullable().optional(),
   desconto_almoco_min: z.number().int().min(0).max(600).optional(),
+  /** Motivo da parada ao sair (vazio/null = sem motivo). */
+  motivo_parada: z.string().trim().max(240).nullable().optional(),
 });
+
+const funcaoDoNome = (nome: string) => /\bempilhadeirista\b/i.test(nome) ? 'Empilhadeirista'
+  : /\btratorista\b/i.test(nome) ? 'Tratorista' : 'Operador';
 
 const autor = (req: Request) => req.authUser?.usuario ?? 'SISTEMA';
 const valor = (v: unknown) => (v instanceof Date ? v.toISOString() : typeof v === 'bigint' ? v.toString() : v);
@@ -123,7 +128,8 @@ router.patch('/sessoes/:id', seguro(async (req, res) => {
   if (!atual) { res.status(404).json({ error: 'Sessão não encontrada.' }); return; }
 
   const data = {
-    ...(input.colaborador !== undefined ? { colaboradorNome: input.colaborador } : {}),
+    ...(input.colaborador !== undefined ? { colaboradorNome: input.colaborador, funcao: funcaoDoNome(input.colaborador) } : {}),
+    ...(input.motivo_parada !== undefined ? { motivoParada: input.motivo_parada || null } : {}),
     ...(input.inicio !== undefined ? { inicio: new Date(input.inicio) } : {}),
     ...(input.fim !== undefined ? { fim: input.fim ? new Date(input.fim) : null } : {}),
     ...(input.desconto_almoco_min !== undefined ? { descontoAlmocoMin: input.desconto_almoco_min } : {}),
@@ -260,8 +266,7 @@ router.post('/:id/sessoes', seguro(async (req, res) => {
     res.status(400).json({ error: 'Processo finalizado: informe o fim (ou reabra o processo).' }); return;
   }
   const id = `aloc-master-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-  const funcao = /\bempilhadeirista\b/i.test(input.colaborador) ? 'Empilhadeirista'
-    : /\btratorista\b/i.test(input.colaborador) ? 'Tratorista' : 'Operador';
+  const funcao = funcaoDoNome(input.colaborador);
   await prisma.$transaction([
     prisma.sessaoOperador.create({
       data: {
