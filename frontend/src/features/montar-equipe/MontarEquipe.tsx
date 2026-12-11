@@ -88,6 +88,9 @@ export const MontarEquipe: React.FC<{
   }, [processos, starts, galpao]);
 
   const alvo = ruas.find(r => r.chave === ruaSel) ?? null;
+  // Escolheu a rua: rola direto para a lista de colaboradores (passo 3).
+  const passo3 = useRef<HTMLElement | null>(null);
+  useEffect(() => { if (ruaSel) passo3.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, [ruaSel]);
   const ruasComStart = ruas.filter(r => (r.startId || r.processoId) && !r.outroGalpao);
   const ruasSemStart = ruas.filter(r => !((r.startId || r.processoId) && !r.outroGalpao));
 
@@ -103,22 +106,32 @@ export const MontarEquipe: React.FC<{
     return m;
   }, [ruas, equipeDe]);
 
-  // Nomes para tocar: quem está hoje no galpão e quem esteve nos últimos dias; com busca, o cadastro todo.
-  const candidatos = useMemo(() => {
-    const vistos = new Set<string>();
-    const out: string[] = [];
-    const por = (n: string) => { const k = chaveColaborador(n); if (k && !vistos.has(k)) { vistos.add(k); out.push(semFuncao(n)); } };
+  // Nomes para tocar (Renan, 11/12/2026): TODOS os colaboradores cadastrados aparecem.
+  // No topo, quem está hoje no galpão / esteve nos últimos dias / já está numa rua; depois todos
+  // os cadastrados em ordem alfabética. A busca filtra as duas listas.
+  const { primeiros: candidatosTopo, todos: candidatosTodos } = useMemo(() => {
     const b = norm(busca);
-    if (b) {
-      for (const c of cadastro) if (norm(c.nome).includes(b)) por(c.nome);
-      for (const p of dados?.pessoas ?? []) if (norm(p.nome).includes(b)) por(p.nome);
-      return out.slice(0, 40);
-    }
-    for (const p of dados?.pessoas ?? []) if (p.galpao === galpao) por(p.nome);
-    for (const r of dados?.recentes ?? []) if (r.galpao === galpao) por(r.nome);
-    for (const r of ruas) for (const n of equipeDe(r)) por(n);
-    return out.sort((a, z) => a.localeCompare(z, 'pt-BR'));
+    const vistos = new Set<string>();
+    const pega = (lista: string[]) => {
+      const out: string[] = [];
+      for (const n of lista) {
+        const k = chaveColaborador(n);
+        if (!k || vistos.has(k) || (b && !norm(n).includes(b))) continue;
+        vistos.add(k);
+        out.push(semFuncao(n));
+      }
+      return out;
+    };
+    const topo: string[] = [];
+    for (const p of dados?.pessoas ?? []) if (p.galpao === galpao) topo.push(p.nome);
+    for (const r of dados?.recentes ?? []) if (r.galpao === galpao) topo.push(r.nome);
+    for (const r of ruas) for (const n of equipeDe(r)) topo.push(n);
+    const primeiros = pega(topo).sort((a, z) => a.localeCompare(z, 'pt-BR'));
+    const resto = [...cadastro.map(c => c.nome), ...(dados?.pessoas ?? []).map(p => p.nome), ...(dados?.recentes ?? []).map(r => r.nome)];
+    const todos = pega(resto).sort((a, z) => a.localeCompare(z, 'pt-BR'));
+    return { primeiros, todos };
   }, [busca, cadastro, dados, galpao, ruas, equipeDe]);
+  const candidatos = useMemo(() => [...candidatosTopo, ...candidatosTodos], [candidatosTopo, candidatosTodos]);
 
   // Toques rápidos: grava um de cada vez, na ordem (o último toque é o que vale no servidor).
   const fila = useRef(Promise.resolve());
@@ -287,7 +300,7 @@ export const MontarEquipe: React.FC<{
 
         {/* 3. Levar quem foi marcado na aba Colaboradores */}
         {levar && (
-          <section className="space-y-3 rounded-2xl border border-emerald-500/25 bg-slate-900/70 p-4">
+          <section ref={passo3} className="space-y-3 rounded-2xl border border-emerald-500/25 bg-slate-900/70 p-4">
             <p className="text-sm font-black text-emerald-300">3. Quem vai</p>
             <div className="flex flex-wrap gap-1.5">
               {levar.map(n => (
@@ -306,7 +319,7 @@ export const MontarEquipe: React.FC<{
 
         {/* 3. Colaboradores */}
         {alvo && !levar && (
-          <section className="space-y-3 rounded-2xl border border-emerald-500/25 bg-slate-900/70 p-4">
+          <section ref={passo3} className="space-y-3 rounded-2xl border border-emerald-500/25 bg-slate-900/70 p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-sm font-black text-emerald-300">
                 3. Toque nos colaboradores da Rua {alvo.rua}
@@ -339,12 +352,18 @@ export const MontarEquipe: React.FC<{
 
             <div className="relative">
               <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-500" />
-              <input value={busca} onChange={e => setBusca(e.target.value)} placeholder="Buscar outro colaborador..."
+              <input value={busca} onChange={e => setBusca(e.target.value)} placeholder="Buscar colaborador (nome)..."
                 className="w-full rounded-xl border border-slate-700 bg-slate-950 py-2 pl-9 pr-3 text-sm focus:border-emerald-400 focus:outline-none" />
             </div>
 
+            {[
+              { titulo: `Hoje / últimos dias no ${galpao}`, lista: candidatosTopo },
+              { titulo: `Todos os colaboradores cadastrados (${candidatosTodos.length})`, lista: candidatosTodos },
+            ].filter(g => g.lista.length > 0).map(g => (
+            <div key={g.titulo} className="space-y-1.5">
+            <p className="text-[13px] font-bold text-slate-300">{g.titulo}</p>
             <div className="flex flex-wrap gap-1.5">
-              {candidatos.filter(n => ondeEsta.get(chaveColaborador(n)) !== alvo.chave).map(n => {
+              {g.lista.filter(n => ondeEsta.get(chaveColaborador(n)) !== alvo.chave).map(n => {
                 const outra = ruas.find(r => r.chave === ondeEsta.get(chaveColaborador(n)));
                 return (
                   <button key={n} type="button" disabled={iniciando} onClick={() => void tocar(n)}
@@ -354,6 +373,10 @@ export const MontarEquipe: React.FC<{
                   </button>
                 );
               })}
+            </div>
+            </div>
+            ))}
+            <div className="flex flex-wrap gap-1.5">
               {candidatos.length === 0 && <span className="text-[13px] text-slate-400">Ninguém encontrado. Use a busca.</span>}
             </div>
           </section>
