@@ -7,6 +7,7 @@
  *    segundo plano) e lê de novo assim que a pessoa volta.
  */
 import { api } from '../api/client';
+import { limitarSnapshot } from './jornada';
 
 const REUSO_MS = 10_000;
 let ultima: { em: number; promessa: Promise<unknown> } | null = null;
@@ -14,7 +15,8 @@ let ultima: { em: number; promessa: Promise<unknown> } | null = null;
 export function lerOperacoes<T>(): Promise<T> {
   const agora = Date.now();
   if (ultima && agora - ultima.em < REUSO_MS) return ultima.promessa as Promise<T>;
-  const promessa = api.get<T>('/operations');
+  // Trava: hora esquecida aberta de um dia para o outro conta só até o fim da jornada.
+  const promessa = api.get<T>('/operations').then(d => limitarSnapshot(d));
   ultima = { em: agora, promessa };
   promessa.catch(() => { if (ultima?.promessa === promessa) ultima = null; });
   return promessa;

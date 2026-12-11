@@ -42,12 +42,10 @@ test('função entra no nome como no app ao vivo', () => {
   assert.equal(r.totalMinutos, 120);
 });
 
-test('turno que passa da meia-noite vai para o dia seguinte', () => {
+test('trava: hora que passa da meia-noite é recusada (ninguém trabalha de um dia para o outro)', () => {
   const r = montarLancamento(base({ data: '2026-12-07', colaboradores: [{ id: 'c', nome: 'Gil', funcao: 'Operador de Triagem', inicio: '22:00', fim: '02:00',
     paradas: [{ id: 'p', motivo: 'Intervalo / Café', inicio: '00:30', fim: '00:45' }] }] }), opts);
-  assert.deepEqual(r.erros, []);
-  assert.equal(r.porColaborador[0].minutos, 240 - 15);
-  assert.equal(r.porColaborador[0].viraDia, true);
+  assert.match(r.erros.join(), /não pode passar a noite/);
 });
 
 test('erros claros: parada fora do horário, sobreposta, sem motivo, futuro, campos vazios', () => {

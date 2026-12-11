@@ -162,7 +162,7 @@ const JanelaFinalizarRua: React.FC<{
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             <Indicador icone={Users} rotulo="Colaboradores" valor={String(previa.colaboradores.length)} />
             <Indicador icone={Timer} rotulo="Total HH" valor={formatarMinutos(previa.totalMinutosHH)} />
-            <Indicador icone={Gauge} rotulo="Tempo de rua" valor={formatarMinutos(previa.duracaoRelogioMin)} />
+            <Indicador icone={Gauge} rotulo="Tempo de rua" valor={formatarMinutos(previa.tempoRuaMin)} />
             <Indicador icone={Scale} rotulo="Kg por HH" valor={previa.kgPorHH.toLocaleString('pt-BR')} />
           </div>
 

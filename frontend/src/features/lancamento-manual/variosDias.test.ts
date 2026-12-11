@@ -57,11 +57,9 @@ test('entrada de ontem sem saída é recusada com orientação', () => {
   assert.match(r.erros.join(), /Continuar em outro dia/);
 });
 
-test('saída em outro dia informada explicitamente', () => {
+test('trava: saída em outro dia é recusada (use "Continuar em outro dia")', () => {
   const r = montarLancamento(base([col('Gil', '22:00', '02:00', { dataFim: '2026-12-09' })]), opts);
-  assert.deepEqual(r.erros, []);
-  assert.equal(r.porColaborador[0].minutos, 240);
-  assert.equal(r.porColaborador[0].viraDia, true);
+  assert.match(r.erros.join(), /não pode passar a noite/);
 });
 
 test('parada aberta de quem ainda está na rua → processo pausado', () => {

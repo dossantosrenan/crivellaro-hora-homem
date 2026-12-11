@@ -5,6 +5,7 @@
  * Puro e testável. Tempos em milissegundos para mostrar segundos.
  */
 import { funcaoDoNome } from '../funcoes/funcoesOperacionais.ts';
+import { fimEfetivo } from '../../lib/jornada.ts';
 
 export interface SessaoDetalhe {
   id: string;
@@ -54,7 +55,7 @@ export function detalharProcesso(
     let trabalhadoMs = 0, paradoMs = 0, almocoMin = 0, paradas = 0;
     ord.forEach((s, i) => {
       const ini = t(s.inicio);
-      const fim = s.fim ? t(s.fim) : limite;
+      const fim = fimEfetivo(ini, s.fim ? t(s.fim) : limite);
       const bruto = Math.max(0, fim - ini);
       trabalhadoMs += Math.max(0, bruto - (s.almocoMin || 0) * 60_000);
       almocoMin += s.almocoMin || 0;

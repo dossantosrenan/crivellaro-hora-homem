@@ -43,7 +43,7 @@ import { OUTRO_CLIENTE, clientesConhecidos, resolverCliente } from '../../featur
 import { LISTA_COLABORADORES_ID } from '../../features/colaboradores/ColaboradoresSugestoes';
 import { useRuasStart } from '../../features/start-ruas/useRuasStart';
 import { ListaRuasEmExecucao } from '../../features/em-execucao/ListaRuasEmExecucao';
-import { horaCurta, inicioDaEntrada } from '../../features/start-ruas/inicioPeloStart';
+import { horaCurta, inicioDaEntrada, startValeAgora } from '../../features/start-ruas/inicioPeloStart';
 
 /** Tipos da "Parada em várias ruas" (pedido do Renan, dez/2026). O motivo é o mesmo da parada individual. */
 const PARADAS_LOTE = [
@@ -276,7 +276,7 @@ export const DynamicProcessManager: React.FC<{ galpao?: string; perfil?: string;
       rua,
       molhado: condicao === 'MOLHADO',
       galpao: galpaoProcesso,
-    }, startDaRua?.iniciado_em);
+    }, startDaRua && startValeAgora(startDaRua.iniciado_em, new Date().toISOString()) ? startDaRua.iniciado_em : undefined);
     if (startDaRua) ruasStart.vincular(startDaRua.id, novo.id);
     setSelectedProcessId(novo.id);
     setVisibleRuaPanel(rua);

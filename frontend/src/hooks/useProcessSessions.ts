@@ -20,6 +20,7 @@ import {
 import { migrarRuasDivididas } from '../features/ruas/ruas';
 import { chaveColaborador } from '../features/colaboradores/identidadeColaborador';
 import { registrarEntradaNaRua } from '../features/colaboradores/entradaNaRua';
+import { pararHorasDeOutroDia } from '../lib/jornada';
 
 const PROCESSOS_KEY = 'crivellaro_hh_processos_v3';
 /** Evento disparado pelo Lançamento manual quando o processo fica aberto na rua. */
@@ -198,6 +199,19 @@ export function useProcessSessions() {
       document.removeEventListener('visibilitychange', ler);
     };
   }, [isReady, enfileirar, aplicarRemoto]);
+
+  // Trava: hora que ficou aberta de um dia para o outro é parada sozinha no fim da jornada
+  // (16:13) do dia em que começou. No dia seguinte a hora só volta quando o apontador der Start.
+  const [relogioTrava, setRelogioTrava] = useState(0);
+  useEffect(() => {
+    const t = window.setInterval(() => setRelogioTrava(x => x + 1), 60_000);
+    return () => window.clearInterval(t);
+  }, []);
+  useEffect(() => {
+    if (!isReady) return;
+    const travadas = pararHorasDeOutroDia(alocacoes, Date.now());
+    if (travadas !== alocacoes) setAlocacoes(travadas);
+  }, [isReady, alocacoes, relogioTrava]);
 
   // Saiu da tela antes do envio (ex.: finalizou e trocou de aba)? Envia na saída.
   useEffect(() => () => {

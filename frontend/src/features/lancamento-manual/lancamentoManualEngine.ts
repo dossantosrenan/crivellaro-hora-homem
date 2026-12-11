@@ -10,6 +10,7 @@
  * Horário menor que o início = dia seguinte (turno que passa da meia-noite).
  * Puro e testável: node --test src/features/lancamento-manual/
  */
+import { mesmoDia } from '../../lib/jornada.ts';
 import { rotuloComFuncao, FUNCAO_PADRAO } from '../funcoes/funcoesOperacionais.ts';
 import { RUAS_PRODUCAO } from '../ruas/ruas.ts';
 import { chaveColaborador } from '../colaboradores/identidadeColaborador.ts';
@@ -287,8 +288,8 @@ export function montarLancamento(
       // Pausada (sem retorno ainda): a jornada vai até o início da pausa, não até agora.
       const pausaAberta = c.paradas.map(p => intervaloParada(dia, ini, p)).find(t => t && t.pf === null);
       const ateQuando = pausaAberta ? Math.min(agora, pausaAberta.pi) : agora;
-      if (ateQuando - ini > MAX_JORNADA_MS) {
-        erros.push(`${quem}: entrou em ${quando(ini)} e está sem saída há mais de 16h — informe a saída desse dia ` +
+      if (ateQuando - ini > MAX_JORNADA_MS || !mesmoDia(ini, ateQuando)) {
+        erros.push(`${quem}: entrou em ${quando(ini)} e ficou sem saída de um dia para o outro — informe a saída desse dia ` +
           'e, se continuou hoje, use "Continuar em outro dia".');
         continue;
       }
@@ -296,8 +297,8 @@ export function montarLancamento(
     } else {
       fim = intervalo.fim!;
       if (fim <= ini) { erros.push(`${quem}: a saída precisa ser depois da entrada.`); continue; }
-      if (fim - ini > MAX_JORNADA_MS) {
-        erros.push(`${quem}: jornada de mais de 16h — confira os dias e horários (se voltou outro dia, use "Continuar em outro dia").`);
+      if (fim - ini > MAX_JORNADA_MS || !mesmoDia(ini, fim)) {
+        erros.push(`${quem}: a hora não pode passar a noite (entrada e saída em dias diferentes) — informe a saída do dia da entrada e, se voltou outro dia, use "Continuar em outro dia".`);
         continue;
       }
       if (fim > agora + MIN) { erros.push(`${quem}: a saída (${c.fim}) ainda não aconteceu.`); continue; }

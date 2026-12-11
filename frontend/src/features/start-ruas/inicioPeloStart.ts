@@ -11,7 +11,8 @@
  *  - a pessoa está ativa em outra rua (seria transferida agora; contar desde o start
  *    pagaria a mesma hora duas vezes);
  *  - a pessoa trabalhou em outra rua depois do start (mesmo motivo);
- *  - o start ficou no futuro (relógio errado).
+ *  - o start ficou no futuro (relógio errado);
+ *  - o start é de OUTRO DIA (ficou pendurado de ontem): não pode puxar a noite para a hora de ninguém.
  */
 import type { AlocacaoOperador } from '../../services/sessionAllocationEngine';
 import { chaveColaborador } from '../colaboradores/identidadeColaborador.ts';
@@ -26,6 +27,19 @@ export interface RuaStart {
   iniciado_por: string;
 }
 
+const diaLocal = (t: number) => {
+  const d = new Date(t);
+  return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+};
+
+/** O start só vale no mesmo dia em que foi dado (e nunca no futuro). */
+export function startValeAgora(startIso: string | null | undefined, agoraIso: string): boolean {
+  if (!startIso) return false;
+  const startMs = new Date(startIso).getTime();
+  const agoraMs = new Date(agoraIso).getTime();
+  return Number.isFinite(startMs) && startMs <= agoraMs && diaLocal(startMs) === diaLocal(agoraMs);
+}
+
 export function inicioDaEntrada(
   processoId: string,
   operadorNome: string,
@@ -34,9 +48,8 @@ export function inicioDaEntrada(
   agoraIso: string,
 ): { inicio: string; peloStart: boolean } {
   const agora = { inicio: agoraIso, peloStart: false };
-  if (!startIso) return agora;
-  const startMs = new Date(startIso).getTime();
-  if (!Number.isFinite(startMs) || startMs > new Date(agoraIso).getTime()) return agora;
+  if (!startValeAgora(startIso, agoraIso)) return agora;
+  const startMs = new Date(startIso!).getTime();
   const k = chaveColaborador(operadorNome);
   for (const a of alocacoes) {
     if (chaveColaborador(a.operador_nome) !== k) continue;
