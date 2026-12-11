@@ -14,7 +14,7 @@
  * Componente isolado: usa os hooks que já existem (useProcessSessions, useRuasStart), sem mudar o banco.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, Check, Loader2, Play, Search, Truck, Users, X } from 'lucide-react';
+import { ArrowLeft, Check, Loader2, Pencil, Play, Search, Truck, Users, X } from 'lucide-react';
 import { useProcessSessions } from '../../hooks/useProcessSessions';
 import { useRuasStart } from '../start-ruas/useRuasStart';
 import { inicioDaEntrada, horaCurta } from '../start-ruas/inicioPeloStart';
@@ -49,8 +49,14 @@ export const MontarEquipe: React.FC<{
    */
   levar?: string[];
   onLevado?: (msg: string) => void;
+  /**
+   * Dentro da própria aba Colaboradores (sem janela): o galpão vem do cartão tocado na aba, e a
+   * tela segue sozinha galpão → rua → colaboradores. Tocar em quem já está na rua abre o lápis.
+   */
+  embutido?: boolean;
+  onEditarPessoa?: (nome: string) => void;
 }> = ({
-  galpoes, galpaoInicial, onFechar, levar, onLevado,
+  galpoes, galpaoInicial, onFechar, levar, onLevado, embutido, onEditarPessoa,
 }) => {
   const { processos, alocacoes, addOperatorToProcess, isReady } = useProcessSessions();
   const { starts, iniciar } = useRuasStart();
@@ -65,6 +71,8 @@ export const MontarEquipe: React.FC<{
   const [iniciando, setIniciando] = useState(false);
 
   useEffect(() => { lerEquipesStart().then(setEquipesStart).catch(() => undefined); }, []);
+  // Embutido: o galpão é o cartão tocado na aba.
+  useEffect(() => { if (embutido) { setGalpao(galpaoInicial); setRuaSel(null); } }, [embutido, galpaoInicial]);
 
   // TODAS as ruas (12 ruas x 2 posições): livres, com Start ou com processo em execução.
   const ruas = useMemo<RuaAlvo[]>(() => {
@@ -234,8 +242,11 @@ export const MontarEquipe: React.FC<{
   const equipeAlvo = alvo ? equipeDe(alvo) : [];
 
   return (
-    <div className="fixed inset-0 z-[75] flex items-start justify-center overflow-y-auto bg-black/80 p-3 backdrop-blur-sm sm:p-6">
-      <div className="w-full max-w-5xl space-y-4 rounded-2xl border border-emerald-500/30 bg-slate-950 p-4 text-white shadow-2xl sm:p-5">
+    <div className={embutido ? '' : 'fixed inset-0 z-[75] flex items-start justify-center overflow-y-auto bg-black/80 p-3 backdrop-blur-sm sm:p-6'}>
+      <div className={embutido
+        ? 'space-y-4 rounded-2xl border border-slate-700 bg-slate-950/90 p-4 text-white'
+        : 'w-full max-w-5xl space-y-4 rounded-2xl border border-emerald-500/30 bg-slate-950 p-4 text-white shadow-2xl sm:p-5'}>
+        {!embutido && <>
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <button type="button" onClick={fechar} className="botao-secundario"><ArrowLeft className="h-4 w-4" /> Voltar</button>
@@ -260,18 +271,19 @@ export const MontarEquipe: React.FC<{
             ))}
           </div>
         </section>
+        </>}
 
         {/* 2. Rua */}
         <section className="space-y-2">
-          <p className="text-sm font-black text-emerald-300">2. Rua</p>
+          <p className="text-sm font-black text-emerald-300">{embutido ? `Ruas do ${galpao}` : '2. Rua'}</p>
           {!isReady ? (
             <p className="flex items-center gap-2 text-sm text-slate-400"><Loader2 className="h-4 w-4 animate-spin" /> Carregando ruas...</p>
           ) : (
             <>
               {/* Start só nas ruas que vão ter operadores (Renan): elas vêm primeiro, em destaque. */}
               {[
-                { titulo: 'Ruas com Start / em execução', lista: ruasComStart },
-                { titulo: ruasComStart.length ? 'Outras ruas (livres: o Start é dado no 1º colaborador)' : 'Ruas livres: o Start é dado no 1º colaborador', lista: ruasSemStart },
+                { titulo: 'Com Start / em execução', lista: ruasComStart },
+                { titulo: 'Livres', lista: ruasSemStart },
               ].filter(g => g.lista.length > 0).map(g => (
               <div key={g.titulo} className="space-y-1.5">
               <p className="text-[13px] font-bold text-slate-300">{g.titulo}</p>
@@ -322,7 +334,7 @@ export const MontarEquipe: React.FC<{
           <section ref={passo3} className="space-y-3 rounded-2xl border border-emerald-500/25 bg-slate-900/70 p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-sm font-black text-emerald-300">
-                3. Toque nos colaboradores da Rua {alvo.rua}
+                {embutido ? '' : '3. '}Colaboradores da Rua {alvo.rua}
                 {alvo.startEm && <span className="ml-2 inline-flex items-center gap-1 font-bold text-sky-300"><Play className="h-3.5 w-3.5" /> horas desde o Start {horaCurta(alvo.startEm)}</span>}
               </p>
               <FuncaoSelect value={funcao} onChange={setFuncao} className="w-52 !rounded-xl" />
@@ -332,22 +344,25 @@ export const MontarEquipe: React.FC<{
             <div className="flex flex-wrap gap-1.5">
               {equipeAlvo.length === 0 ? (
                 <span className="text-[13px] text-slate-400">Ninguém ainda. Toque nos nomes abaixo.</span>
-              ) : equipeAlvo.map(n => (
-                <button key={n} type="button" disabled={!alvo.startId} onClick={() => void tocar(semFuncao(n))}
-                  title={alvo.startId ? 'Tirar desta rua' : 'Para parar ou tirar, use o Centro de Operação'}
-                  className="inline-flex items-center gap-1 rounded-full border border-emerald-400 bg-emerald-500/25 px-4 py-2.5 text-[15px] font-bold disabled:cursor-default">
-                  <Check className="h-3.5 w-3.5 text-emerald-300" /> {n} {alvo.startId && <X className="h-3.5 w-3.5 text-slate-300" />}
-                </button>
-              ))}
+              ) : equipeAlvo.map(n => {
+                // Rua só com Start: tocar tira. Rua em execução: tocar abre o lápis (parar, corrigir, trocar...).
+                const editar = !alvo.startId && onEditarPessoa;
+                return (
+                  <button key={n} type="button" disabled={!alvo.startId && !editar}
+                    onClick={() => (alvo.startId ? void tocar(semFuncao(n)) : onEditarPessoa?.(semFuncao(n)))}
+                    title={alvo.startId ? 'Tirar desta rua' : editar ? 'Editar, parar, trocar de rua, corrigir' : 'Para parar ou tirar, use o Centro de Operação'}
+                    className="inline-flex items-center gap-1 rounded-full border border-emerald-400 bg-emerald-500/25 px-4 py-2.5 text-[15px] font-bold hover:bg-emerald-500/35 disabled:cursor-default">
+                    <Check className="h-3.5 w-3.5 text-emerald-300" /> {n}
+                    {alvo.startId ? <X className="h-3.5 w-3.5 text-slate-300" /> : editar ? <Pencil className="h-3.5 w-3.5 text-slate-200" /> : null}
+                  </button>
+                );
+              })}
             </div>
             {!alvo.startId && !alvo.processoId && (
-              <p className="text-[13px] text-slate-400">Rua livre: ao tocar no 1º colaborador, a rua recebe o Start agora e as horas da equipe contam a partir daí. Os dados do processo (nº, caçamba, peso) o apontador coloca depois na aba Rua.</p>
+              <p className="text-[13px] text-slate-400">Rua livre: o 1º colaborador tocado dá o Start.</p>
             )}
             {alvo.processoId && (
-              <p className="text-[13px] text-slate-400">Processo nº {alvo.numero} já em execução: quem você tocar entra agora (desde o Start, se ainda não trabalhou hoje em outra rua).</p>
-            )}
-            {alvo.startId && equipeAlvo.length > 0 && (
-              <p className="text-[13px] text-slate-400">Fica guardado. Quando o processo for aberto nesta rua, todos entram contando desde o Start.</p>
+              <p className="text-[13px] text-slate-400">Processo nº {alvo.numero} em execução.</p>
             )}
 
             <div className="relative">

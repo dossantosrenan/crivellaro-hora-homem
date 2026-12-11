@@ -5,18 +5,20 @@
  *    pessoas estão lá agora. Clicar no cartão mostra a lista daquele galpão.
  *  - Cada pessoa: onde está (rua, Manual, Monte, Umidade ou no galpão sem processo), desde quando
  *    e as horas de hoje (por galpão, se passou por mais de um) contra a jornada de 8h48.
- *  - Caminho do apontador (Renan, 11/12/2026): Start na rua → galpão → rua (24) → colaboradores →
- *    depois a aba Rua com nº, caçamba, cliente e peso. "Montar equipe nas ruas" é o botão principal.
+ *  - A própria tela conduz o apontador (Renan, 11/12/2026): toca no galpão → aparecem as 24 ruas
+ *    dele → toca na rua → aparecem todos os colaboradores para tocar (horas desde o Start). Nº,
+ *    caçamba, cliente e peso ele lança depois na aba Rua. Sem texto explicando o passo a passo.
  *  - Marcar pessoas → "Mandar para outra rua": escolhe galpão e rua; a hora para onde estava e
  *    continua na rua nova no mesmo instante (sem perder hora homem). Sem "jogar no galpão" sem rua.
  *  - Lápis em cada pessoa → <AcoesColaborador />: parar com motivo, tirar/trocar de rua,
  *    transferir, corrigir hora de entrada/saída e excluir entrada (Master na hora; demais = pedido).
  */
 import React, { useMemo, useState } from 'react';
-import { ArrowRightLeft, Check, Loader2, Pause, Pencil, Truck, Users } from 'lucide-react';
+import { ArrowRightLeft, Check, Loader2, Pause, Pencil, Users } from 'lucide-react';
 import { useProcessSessions } from '../../hooks/useProcessSessions';
 import { AcoesColaborador, MOTIVOS_PARADA, entradaAberta } from './AcoesColaborador';
 import { MontarEquipe } from '../montar-equipe/MontarEquipe';
+import { chaveColaborador as chaveDe } from '../colaboradores/identidadeColaborador';
 import { CabecalhoPagina } from '../../components/ui/CabecalhoPagina';
 import {
   atualizarColaboradoresHoje, horaCurta, horas, pararColaboradores, useColaboradoresHoje,
@@ -33,7 +35,6 @@ export const PaginaColaboradores: React.FC<{ galpaoAtivo: string; perfil?: strin
   const [enviando, setEnviando] = useState(false);
   const [aviso, setAviso] = useState<string | null>(null);
   const [falha, setFalha] = useState<string | null>(null);
-  const [montando, setMontando] = useState(false);
   /** "Mandar para outra rua": quem vai (abre o Montar equipe no modo levar). */
   const [levando, setLevando] = useState<string[] | null>(null);
 
@@ -102,24 +103,6 @@ export const PaginaColaboradores: React.FC<{ galpaoAtivo: string; perfil?: strin
 
       {dados && (
         <>
-          {/* O caminho do apontador (Renan): Start → galpão → rua → colaboradores → aba Rua. */}
-          <div className="rounded-2xl border border-emerald-500/40 bg-[#06261C]/95 p-4 text-white">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <ol className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-bold text-slate-200">
-                {['Start na rua', 'Galpão', 'Rua (24)', 'Colaboradores', 'Aba Rua: nº, caçamba, cliente, peso'].map((t, i) => (
-                  <li key={t} className="flex items-center gap-2">
-                    <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#22c55e] text-[13px] font-black text-slate-950">{i + 1}</span>
-                    {t}{i < 4 && <span className="text-slate-500">›</span>}
-                  </li>
-                ))}
-              </ol>
-              <button type="button" onClick={() => setMontando(true)} className="botao-principal !px-6 !py-3.5 !text-base">
-                <Truck className="h-5 w-5" /> Montar equipe nas ruas
-              </button>
-            </div>
-            <p className="mt-2 text-[13px] text-slate-300">Rua livre ganha o Start no 1º colaborador tocado; as horas de todos contam desde o Start.</p>
-          </div>
-
           {/* Um cartão por galpão: pessoas trabalhando agora (+ paradas). */}
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
             {galpoes.map(g => {
@@ -145,12 +128,17 @@ export const PaginaColaboradores: React.FC<{ galpaoAtivo: string; perfil?: strin
           {aviso && <p className="rounded-xl bg-emerald-950/80 px-4 py-2.5 text-sm font-bold text-emerald-200">{aviso}</p>}
           {falha && <p className="rounded-xl bg-rose-950/80 px-4 py-2.5 text-sm font-bold text-rose-200">{falha}</p>}
 
+          {/* Tocou no galpão → ruas dele → tocou na rua → todos os colaboradores para tocar. */}
+          <MontarEquipe embutido galpoes={galpoes} galpaoInicial={galpao} onFechar={() => undefined}
+            onEditarPessoa={nome => {
+              const k = chaveDe(nome);
+              const p = (dados.pessoas ?? []).find(x => chaveDe(x.nome) === k);
+              if (p) setAcoesDe(p.chave);
+            }} />
+
           <div className="space-y-3 rounded-2xl border border-slate-700 bg-slate-950/90 p-4 text-white">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-base font-black">{galpao} — {pessoas.length} pessoa{pessoas.length === 1 ? '' : 's'} hoje</h2>
-              <button type="button" onClick={() => setMontando(true)} className="botao-principal">
-                <Truck className="h-4 w-4" /> Montar equipe
-              </button>
             </div>
 
             {pessoas.length === 0 ? (
@@ -201,10 +189,6 @@ export const PaginaColaboradores: React.FC<{ galpaoAtivo: string; perfil?: strin
           onFechar={() => setAcoesDe(null)}
           onTrocarRua={() => { setLevando([pessoaAcoes.nome]); setAcoesDe(null); }}
           onFeito={msg => { setAcoesDe(null); setMarcados([]); setAviso(msg); window.setTimeout(() => setAviso(a => (a === msg ? null : a)), 7000); }} />
-      )}
-
-      {montando && dados && (
-        <MontarEquipe galpoes={galpoes} galpaoInicial={galpao} onFechar={() => setMontando(false)} />
       )}
 
       {levando && dados && (
