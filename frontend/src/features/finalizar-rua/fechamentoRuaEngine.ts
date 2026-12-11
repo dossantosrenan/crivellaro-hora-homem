@@ -39,6 +39,13 @@ export interface PreviaFechamento {
   colaboradores: ColaboradorFechamento[];
   totalMinutosHH: number;
   duracaoRelogioMin: number;
+  /**
+   * Tempo de rua = tempo em que havia ALGUÉM da equipe trabalhando na rua
+   * (união das entradas, sem contar duas vezes quem trabalhou junto).
+   * Noite, fim de expediente e paradas ficam de fora porque ninguém estava apontado.
+   * Sem nenhuma entrada, cai no relógio (abertura → fim) para não zerar dados antigos.
+   */
+  tempoRuaMin: number;
   pesoKg: number;
   kgPorHH: number;
 }
@@ -87,6 +94,29 @@ function minutosPessoa(sessoes: AlocacaoOperador[], agoraMs: number): number {
   if (atual) total += atual[1] - atual[0];
   const almoco = sessoes.reduce((t, s) => t + (s.desconto_almoco_min || 0), 0);
   return Math.max(0, total / 60000 - almoco);
+}
+
+/**
+ * Minutos em que havia pelo menos uma pessoa trabalhando (união das faixas de todas
+ * as entradas; sessão aberta fecha em `agoraMs`). Sem entradas válidas → null.
+ */
+export function minutosComEquipe(sessoes: AlocacaoOperador[], agoraMs: number): number | null {
+  const faixas = sessoes
+    .map(s => [ms(s.data_hora_inicio), s.data_hora_fim ? ms(s.data_hora_fim) : agoraMs] as [number, number])
+    .filter(([a, b]) => Number.isFinite(a) && Number.isFinite(b) && b > a)
+    .sort((x, y) => x[0] - y[0]);
+  if (faixas.length === 0) return null;
+  let total = 0;
+  let atual: [number, number] | null = null;
+  for (const f of faixas) {
+    if (atual && f[0] <= atual[1]) atual[1] = Math.max(atual[1], f[1]);
+    else {
+      if (atual) total += atual[1] - atual[0];
+      atual = [f[0], f[1]];
+    }
+  }
+  if (atual) total += atual[1] - atual[0];
+  return total / 60000;
 }
 
 export function calcularPreviaFechamento(
@@ -154,6 +184,8 @@ export function calcularPreviaFechamento(
 
   const inicio = ms(processo?.criado_em);
   const duracaoRelogioMin = Number.isFinite(inicio) ? Math.max(0, Math.round((agoraMs - inicio) / 60000)) : 0;
+  const comEquipe = minutosComEquipe(doProcesso, agoraMs);
+  const tempoRuaMin = comEquipe === null ? duracaoRelogioMin : Math.round(comEquipe);
 
   return {
     podeFinalizar: bloqueios.length === 0,
@@ -162,6 +194,7 @@ export function calcularPreviaFechamento(
     colaboradores,
     totalMinutosHH,
     duracaoRelogioMin,
+    tempoRuaMin,
     pesoKg: pesoValido,
     kgPorHH: totalMinutosHH > 0 ? Math.round((pesoValido / (totalMinutosHH / 60)) * 10) / 10 : 0,
   };

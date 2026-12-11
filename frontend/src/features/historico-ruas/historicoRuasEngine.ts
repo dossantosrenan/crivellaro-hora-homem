@@ -66,7 +66,8 @@ export function montarHistorico(processos: ProcessoCacamba[], alocacoes: Alocaca
         processo: p,
         colaboradores: previa.colaboradores,
         totalMinutosHH: previa.totalMinutosHH,
-        duracaoMin: Math.max(0, Math.round((fimMs - new Date(p.criado_em).getTime()) / 60000)),
+        // Tempo de rua = tempo com alguém da equipe trabalhando (não conta a noite nem paradas).
+        duracaoMin: previa.tempoRuaMin,
         kgPorHH: previa.kgPorHH,
       };
     })

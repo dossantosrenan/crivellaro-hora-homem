@@ -27,7 +27,8 @@ test('só finalizados, mais recente primeiro, com HH e kg/HH', () => {
   assert.deepEqual(h.itens.map(i => i.processo.id), ['P1', 'P2']);
   assert.equal(h.itens[0].totalMinutosHH, 180);
   assert.equal(h.itens[0].kgPorHH, 200);
-  assert.equal(h.itens[0].duracaoMin, 180);
+  // Tempo de rua = tempo com alguém trabalhando (8h–10h), não abertura → fim (8h–11h).
+  assert.equal(h.itens[0].duracaoMin, 120);
   assert.equal(h.resumo.totalKg, 1200);
 });
 
@@ -72,4 +73,28 @@ test('dia do processo: finalizado = dia do fim; aberto = hoje; marca quem começ
   assert.equal(comecouAntes(proc('P1', {}) as never, agoraMs), null);
   const h = montarHistorico([aberto] as never, [], { situacao: 'TODOS', de: '2026-12-09', ate: '2026-12-09', agoraMs });
   assert.equal(h.itens.length, 1);
+});
+
+test('tempo de rua não conta a noite: start 10/12 16:03, 1 pessoa 7 min, fim 11/12 07:13', () => {
+  const m = (d: number, h: number, min: number) => new Date(2026, 11, d, h, min).getTime();
+  const p = proc('N1', { criado_em: iso(m(10, 16, 3)), finalizado_em: iso(m(11, 7, 13)), peso_kg: 1320 });
+  const s1 = ses('n', 'N1', 'Ana', m(11, 7, 6), m(11, 7, 13));
+  const h = montarHistorico([p], [s1]);
+  assert.equal(h.itens[0].totalMinutosHH, 7);
+  assert.equal(h.itens[0].duracaoMin, 7);
+});
+
+test('tempo de rua une pessoas que trabalharam juntas e tira o intervalo sem ninguém', () => {
+  const p = proc('U1', { criado_em: iso(t(7, 6)), finalizado_em: iso(t(8, 10)) });
+  const h = montarHistorico([p], [
+    ses('u1', 'U1', 'Ana', t(7, 8), t(7, 12)),
+    ses('u2', 'U1', 'Bia', t(7, 10), t(7, 14)),
+    ses('u3', 'U1', 'Ana', t(8, 7), t(8, 9)),
+  ]);
+  assert.equal(h.itens[0].duracaoMin, 8 * 60); // 8h–14h (6h) + 7h–9h do dia seguinte (2h)
+});
+
+test('sem nenhuma entrada, tempo de rua cai no relógio (dados antigos não zeram)', () => {
+  const h = montarHistorico([proc('V1', {})], []);
+  assert.equal(h.itens[0].duracaoMin, 180);
 });
