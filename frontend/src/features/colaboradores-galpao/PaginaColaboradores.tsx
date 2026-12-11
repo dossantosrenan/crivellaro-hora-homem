@@ -130,16 +130,17 @@ export const PaginaColaboradores: React.FC<{ galpaoAtivo: string }> = ({ galpaoA
               <button type="button" onClick={() => setColocando(c => !c)}
                 className="botao-secundario">
                 {colocando ? <X className="h-4 w-4" /> : <UserPlus className="h-4 w-4" />}
-                {colocando ? 'Fechar' : `Colocar pessoas no ${galpao}`}
+                {colocando ? 'Fechar' : 'Colocar pessoas num galpão'}
               </button>
               </div>
             </div>
 
             {colocando && (
-              <ColocarNoGalpao galpao={galpao} jaAqui={pessoas.filter(p => p.situacao === 'TRABALHANDO').map(p => p.nome)}
+              <ColocarNoGalpao galpoes={galpoes} galpaoInicial={galpao}
+                jaAqui={g => (porGalpao.get(g) ?? []).filter(p => p.situacao === 'TRABALHANDO').map(p => p.nome)}
                 enviando={enviando}
-                onConfirmar={nomes => void executar(() => transferirColaboradores(nomes, galpao),
-                  `${nomes.length === 1 ? nomes[0] : `${nomes.length} pessoas`} no ${galpao}. A hora está rodando.`)} />
+                onConfirmar={(nomes, destino) => void executar(() => transferirColaboradores(nomes, destino),
+                  `${nomes.length === 1 ? nomes[0] : `${nomes.length} pessoas`} no ${destino}. A hora está rodando.`)} />
             )}
 
             {pessoas.length === 0 ? (
@@ -219,9 +220,12 @@ export const PaginaColaboradores: React.FC<{ galpaoAtivo: string }> = ({ galpaoA
 };
 
 /** Busca no cadastro e marca várias pessoas para colocar no galpão (hora começa agora). */
-const ColocarNoGalpao: React.FC<{ galpao: string; jaAqui: string[]; enviando: boolean; onConfirmar: (nomes: string[]) => void }> = ({
-  galpao, jaAqui, enviando, onConfirmar,
-}) => {
+const ColocarNoGalpao: React.FC<{
+  galpoes: string[]; galpaoInicial: string; jaAqui: (galpao: string) => string[];
+  enviando: boolean; onConfirmar: (nomes: string[], galpao: string) => void;
+}> = ({ galpoes, galpaoInicial, jaAqui: quemEsta, enviando, onConfirmar }) => {
+  const [galpao, setGalpao] = useState(galpaoInicial);
+  const jaAqui = useMemo(() => quemEsta(galpao), [quemEsta, galpao]);
   const cadastro = useColaboradoresCadastrados();
   const [busca, setBusca] = useState('');
   const [marcados, setMarcados] = useState<string[]>([]);
@@ -239,6 +243,14 @@ const ColocarNoGalpao: React.FC<{ galpao: string; jaAqui: string[]; enviando: bo
 
   return (
     <div className="space-y-2 rounded-xl border border-emerald-500/25 bg-slate-900/80 p-3">
+      {/* Escolhe o galpão aqui mesmo (G1–G4, Doca e os que forem criados). */}
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-sm font-black text-emerald-300">Galpão:</span>
+        {galpoes.map(g => (
+          <button key={g} type="button" onClick={() => setGalpao(g)}
+            className={g === galpao ? 'botao-principal' : 'botao-secundario'}>{g}</button>
+        ))}
+      </div>
       <div className="flex flex-wrap items-center gap-2">
         <input value={busca} onChange={e => setBusca(e.target.value)} placeholder="Buscar colaborador..." autoFocus
           className="min-w-[200px] flex-1 rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white focus:border-emerald-400 focus:outline-none" />
@@ -248,7 +260,7 @@ const ColocarNoGalpao: React.FC<{ galpao: string; jaAqui: string[]; enviando: bo
             + “{busca.trim()}”
           </button>
         )}
-        <button type="button" disabled={enviando || marcados.length === 0} onClick={() => onConfirmar(marcados)}
+        <button type="button" disabled={enviando || marcados.length === 0} onClick={() => onConfirmar(marcados, galpao)}
           className="botao-principal">
           <UserPlus className="h-4 w-4" /> Colocar {marcados.length || ''} no {galpao}
         </button>
