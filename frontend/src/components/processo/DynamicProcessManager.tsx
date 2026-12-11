@@ -40,6 +40,7 @@ import { useColaboradoresCadastrados } from '../../features/colaboradores/Colabo
 import { nomeDoCadastro } from '../../features/colaboradores/identidadeColaborador';
 import { normalizarRua } from '../../features/ruas/ruas';
 import { OUTRO_CLIENTE, clientesConhecidos, resolverCliente } from '../../features/clientes/clientes';
+import { entrarEquipeDoStart } from '../../features/montar-equipe/equipeStart';
 import { LISTA_COLABORADORES_ID } from '../../features/colaboradores/ColaboradoresSugestoes';
 import { useRuasStart } from '../../features/start-ruas/useRuasStart';
 import { ListaRuasEmExecucao } from '../../features/em-execucao/ListaRuasEmExecucao';
@@ -277,7 +278,12 @@ export const DynamicProcessManager: React.FC<{ galpao?: string; perfil?: string;
       molhado: condicao === 'MOLHADO',
       galpao: galpaoProcesso,
     }, startDaRua?.iniciado_em);
-    if (startDaRua) ruasStart.vincular(startDaRua.id, novo.id);
+    if (startDaRua) {
+      ruasStart.vincular(startDaRua.id, novo.id);
+      // Equipe montada antes (aba Colaboradores → Montar equipe): entra contando desde o Start.
+      void entrarEquipeDoStart(startDaRua.id, nome => addOperatorToProcess(novo.id, rua, nome, 0, true,
+        inicioDaEntrada(novo.id, nome, alocacoes, startDaRua.iniciado_em, new Date().toISOString()).inicio));
+    }
     setSelectedProcessId(novo.id);
     setVisibleRuaPanel(rua);
     setNumeroProcesso('');

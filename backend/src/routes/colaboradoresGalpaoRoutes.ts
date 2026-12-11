@@ -11,6 +11,12 @@
  *   POST /api/operations/colaboradores-galpao/parar { nomes[], motivo }
  *        → para a presença no galpão (almoço, fim de expediente…). Só presença: na rua usa o Centro.
  *
+ *   GET  /api/operations/colaboradores-galpao/equipe-start         → { [startId]: nomes[] } (ruas com Start, sem processo ainda)
+ *   PUT  /api/operations/colaboradores-galpao/equipe-start/:startId { nomes[] }
+ *        → "Montar equipe": guarda quem vai trabalhar na rua com Start. Quando o processo é aberto
+ *          nessa rua, cada um entra contando desde o Start. Fica no AuditLog (EQUIPE_START), sem
+ *          mudar o banco; o último registro de cada start vale.
+ *
  * Operação do dia: livre para todos os perfis (como iniciar/pausar na rua). Tudo vai para o AuditLog.
  */
 import { Router, Request, Response, NextFunction } from 'express';
@@ -202,6 +208,49 @@ router.post('/parar', seguro(async (req, res) => {
     }),
   ]);
   res.json({ ok: true, paradas: abertas.length });
+}));
+
+const ACAO_EQUIPE_START = 'EQUIPE_START';
+
+router.get('/equipe-start', seguro(async (req, res) => {
+  // ?id=<startId>: a equipe daquele start, mesmo já ligado ao processo (o app lê logo depois de abrir o processo).
+  const so = typeof req.query.id === 'string' ? req.query.id.slice(0, 100) : null;
+  const abertos = so ? [{ id: so }] : await prisma.ruaStart.findMany({ where: { status: 'ABERTO' }, select: { id: true } });
+  if (!abertos.length) { res.json({}); return; }
+  const logs = await prisma.auditLog.findMany({
+    where: { entidade: 'RuaStart', acao: ACAO_EQUIPE_START, entidadeId: { in: abertos.map(a => a.id) } },
+    orderBy: { createdAt: 'asc' }, select: { entidadeId: true, payload: true },
+  });
+  const equipes: Record<string, string[]> = {};
+  for (const l of logs) {
+    try {
+      const nomes = (JSON.parse(l.payload) as { nomes?: unknown }).nomes;
+      if (Array.isArray(nomes)) equipes[l.entidadeId] = nomes.filter((n): n is string => typeof n === 'string');
+    } catch { /* registro antigo ilegível: ignora */ }
+  }
+  for (const k of Object.keys(equipes)) if (!equipes[k].length) delete equipes[k];
+  res.json(equipes);
+}));
+
+const equipeStartSchema = z.object({
+  nomes: z.array(z.string().transform(s => s.replace(/\s+/g, ' ').trim()).pipe(z.string().min(2).max(200))).max(60),
+});
+
+router.put('/equipe-start/:startId', seguro(async (req, res) => {
+  const startId = z.string().min(1).max(100).parse(req.params.startId);
+  const { nomes } = equipeStartSchema.parse(req.body);
+  const start = await prisma.ruaStart.findUnique({ where: { id: startId } });
+  if (!start) { res.status(404).json({ error: 'Start não encontrado.' }); return; }
+  if (start.status !== 'ABERTO') {
+    res.status(409).json({ error: `A rua ${start.rua} já tem processo aberto: adicione pelo Centro de Operação.` }); return;
+  }
+  // Sem repetir a mesma pessoa (grafia/função diferente).
+  const vistos = new Set<string>();
+  const unicos = nomes.filter(n => { const k = chaveColaborador(n); if (vistos.has(k)) return false; vistos.add(k); return true; });
+  await prisma.auditLog.create({
+    data: { entidade: 'RuaStart', entidadeId: startId, acao: ACAO_EQUIPE_START, autor: autor(req), payload: JSON.stringify({ rua: start.rua, nomes: unicos }) },
+  });
+  res.json({ ok: true, nomes: unicos });
 }));
 
 export default router;

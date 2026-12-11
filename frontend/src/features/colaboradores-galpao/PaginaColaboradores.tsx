@@ -10,7 +10,8 @@
  *  - "Colocar pessoas no G3": registra quem está trabalhando num galpão sem processo apontado.
  */
 import React, { useMemo, useState } from 'react';
-import { ArrowRightLeft, Check, Loader2, Pause, UserPlus, Users, X } from 'lucide-react';
+import { ArrowRightLeft, Check, Loader2, Pause, Truck, UserPlus, Users, X } from 'lucide-react';
+import { MontarEquipe } from '../montar-equipe/MontarEquipe';
 import { CabecalhoPagina } from '../../components/ui/CabecalhoPagina';
 import { useColaboradoresCadastrados } from '../colaboradores/ColaboradoresSugestoes';
 import { chaveColaborador } from '../colaboradores/identidadeColaborador';
@@ -30,6 +31,7 @@ export const PaginaColaboradores: React.FC<{ galpaoAtivo: string }> = ({ galpaoA
   const [aviso, setAviso] = useState<string | null>(null);
   const [falha, setFalha] = useState<string | null>(null);
   const [colocando, setColocando] = useState(false);
+  const [montando, setMontando] = useState(false);
 
   const galpoes = dados?.galpoes ?? [];
   const galpao = escolhido ?? (galpoes.includes(galpaoAtivo) ? galpaoAtivo : galpoes[0] ?? galpaoAtivo);
@@ -120,11 +122,17 @@ export const PaginaColaboradores: React.FC<{ galpaoAtivo: string }> = ({ galpaoA
           <div className="space-y-3 rounded-2xl border border-slate-700 bg-slate-950/90 p-4 text-white">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-base font-black">{galpao} — {pessoas.length} pessoa{pessoas.length === 1 ? '' : 's'} hoje</h2>
+              <div className="flex flex-wrap gap-2">
+              <button type="button" onClick={() => setMontando(true)}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-sm font-black text-white hover:bg-emerald-500">
+                <Truck className="h-4 w-4" /> Montar equipe nas ruas
+              </button>
               <button type="button" onClick={() => setColocando(c => !c)}
                 className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3.5 py-2 text-sm font-bold text-emerald-200 hover:bg-emerald-500/25">
                 {colocando ? <X className="h-4 w-4" /> : <UserPlus className="h-4 w-4" />}
                 {colocando ? 'Fechar' : `Colocar pessoas no ${galpao}`}
               </button>
+              </div>
             </div>
 
             {colocando && (
@@ -171,6 +179,10 @@ export const PaginaColaboradores: React.FC<{ galpaoAtivo: string }> = ({ galpaoA
             )}
           </div>
         </>
+      )}
+
+      {montando && dados && (
+        <MontarEquipe galpoes={galpoes} galpaoInicial={galpao} onFechar={() => setMontando(false)} />
       )}
 
       {/* Barra de ações: aparece só com alguém marcado. */}
