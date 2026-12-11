@@ -141,7 +141,7 @@ export const MontarEquipe: React.FC<{ galpoes: string[]; galpaoInicial: string; 
       <div className="w-full max-w-5xl space-y-4 rounded-2xl border border-emerald-500/30 bg-slate-950 p-4 text-white shadow-2xl sm:p-5">
         <div className="flex items-center justify-between gap-3">
           <h2 className="flex items-center gap-2 text-xl font-black"><Users className="h-6 w-6 text-emerald-300" /> Montar equipe</h2>
-          <button type="button" onClick={fechar} className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-black hover:bg-emerald-500">
+          <button type="button" onClick={fechar} className="botao-principal">
             <Check className="h-4 w-4" /> Pronto
           </button>
         </div>
