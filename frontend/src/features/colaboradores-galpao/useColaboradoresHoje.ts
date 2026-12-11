@@ -5,20 +5,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../../api/client';
 
-export interface RefTrecho { tipo: 'SESSAO' | 'PRESENCA' | 'EXECUCAO'; id: string; processoId?: string; rua?: string }
-
-export interface TrechoDia {
-  galpao: string; onde: string; inicio: string; fim: string | null; minutos: number;
-  tipo: PessoaHoje['tipo'];
-  /** De onde veio (sessão da rua, presença no galpão, execução do Monte/Umidade). */
-  ref: RefTrecho | null;
-  inicioReal: string;
-  fimReal: string | null;
-  status: string | null;
-  motivo: string | null;
-  /** Ficou aberta de um dia para o outro: conta só até 16:13 do dia em que começou. */
-  cortadoNaNoite: boolean;
-}
+export interface TrechoDia { galpao: string; onde: string; inicio: string; fim: string | null; minutos: number }
 
 export interface PessoaHoje {
   chave: string;

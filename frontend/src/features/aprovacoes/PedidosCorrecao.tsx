@@ -13,7 +13,7 @@ import { leituraPeriodica } from '../../lib/leituraOperacoes';
 type Status = 'PENDENTE' | 'APROVADA' | 'RECUSADA' | 'ERRO';
 export interface Pedido {
   id: string;
-  tipo: 'PROCESSO_CORRIGIR' | 'PROCESSO_EXCLUIR' | 'MU_EDITAR' | 'MU_EXCLUIR' | 'PRESENCA_CORRIGIR' | 'PRESENCA_EXCLUIR';
+  tipo: 'PROCESSO_CORRIGIR' | 'PROCESSO_EXCLUIR' | 'MU_EDITAR' | 'MU_EXCLUIR';
   alvoId: string;
   resumo: string;
   antes: any;
@@ -33,8 +33,6 @@ const TIPO: Record<Pedido['tipo'], string> = {
   PROCESSO_EXCLUIR: 'Exclusão de processo',
   MU_EDITAR: 'Correção no Monte & Umidade',
   MU_EXCLUIR: 'Exclusão no Monte & Umidade',
-  PRESENCA_CORRIGIR: 'Correção de presença no galpão',
-  PRESENCA_EXCLUIR: 'Exclusão de presença no galpão',
 };
 
 const ROTULO: Record<string, string> = {
@@ -42,7 +40,7 @@ const ROTULO: Record<string, string> = {
   molhado: 'Condição', galpao: 'Galpão', rua: 'Rua', criado_em: 'Início do processo', execucao_iniciada_em: 'Início da contagem',
   operador_nome: 'Nome', data_hora_inicio: 'Entrada', data_hora_fim: 'Saída', desconto_almoco_min: 'Almoço (min)',
   motivo_parada: 'Motivo da parada', processo_id: 'Processo', inicio: 'Início', fim: 'Fim', almocoMin: 'Almoço (min)',
-  operadores: 'Equipe', observacao: 'Observação', tipo: 'Tipo', colaborador: 'Nome',
+  operadores: 'Equipe', observacao: 'Observação', tipo: 'Tipo',
 };
 
 const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
@@ -70,12 +68,6 @@ export function linhasDoPedido(p: Pedido): Linha[] {
   }
   if (p.tipo === 'MU_EXCLUIR') {
     return [{ item: 'Execução inteira', antes: `${a.processos?.length ?? 0} processo(s) • ${valorBR('operadores', a.operadores)}`, depois: 'EXCLUIR' }];
-  }
-  if (p.tipo === 'PRESENCA_EXCLUIR') {
-    return [{ item: 'Presença no galpão', antes: `${a.colaborador ?? ''} • ${a.galpao ?? ''} • entrada ${valorBR('x', a.inicio)} • saída ${valorBR('x', a.fim)}`, depois: 'EXCLUIR' }];
-  }
-  if (p.tipo === 'PRESENCA_CORRIGIR') {
-    return Object.entries(d).map(([k, v]) => ({ item: `${a.colaborador ?? 'Colaborador'} — ${k === 'inicio' ? 'Entrada' : k === 'fim' ? 'Saída' : ROTULO[k] ?? k}`, antes: valorBR(k, a[k]), depois: valorBR(k, v) }));
   }
   if (p.tipo === 'MU_EDITAR') {
     const linhas: Linha[] = [];

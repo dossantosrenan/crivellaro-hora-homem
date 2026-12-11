@@ -86,7 +86,7 @@ router.get('/hoje', seguro(async (req, res) => {
     prisma.sessaoOperador.findMany({
       where: noDia,
       select: {
-        id: true, colaboradorNome: true, inicio: true, fim: true, descontoAlmocoMin: true, status: true, motivoParada: true,
+        colaboradorNome: true, inicio: true, fim: true, descontoAlmocoMin: true, status: true, motivoParada: true,
         processo: { select: { id: true, rua: true, numeroProcesso: true, galpao: true } },
       },
     }),
@@ -104,7 +104,6 @@ router.get('/hoje', seguro(async (req, res) => {
       descontoMin: s.descontoAlmocoMin, tipo: manual ? 'MANUAL' : 'RUA',
       onde: `${manual ? 'Manual' : `Rua ${s.processo.rua}`} • nº ${s.processo.numeroProcesso}`,
       status: s.status, motivo: s.motivoParada,
-      ref: { tipo: 'SESSAO', id: s.id, processoId: s.processo.id, rua: s.processo.rua },
     });
   }
   for (const e of execucoes) {
@@ -117,7 +116,6 @@ router.get('/hoje', seguro(async (req, res) => {
         tipo: e.tipo === 'UMIDADE' ? 'UMIDADE' : 'MONTE', onde: e.tipo === 'UMIDADE' ? 'Umidade' : 'Monte',
         status: paradaAberta && !e.fim ? 'PARADA' : undefined,
         motivo: paradaAberta && !e.fim ? paradaAberta.motivo ?? 'Parada' : e.fim ? 'Fim da execução' : null,
-        ref: { tipo: 'EXECUCAO', id: e.id },
       });
     }
   }
@@ -125,11 +123,9 @@ router.get('/hoje', seguro(async (req, res) => {
     trechos.push({
       nome: p.colaborador, galpao: p.galpao, inicio: p.inicio, fim: p.fim, descontoMin: 0, tipo: 'GALPAO',
       onde: 'No galpão (sem processo)', motivo: p.motivoFim, presencaId: p.id,
-      ref: { tipo: 'PRESENCA', id: p.id },
     });
   }
 
-  await trechosDasEquipesStart(trechos, data);
   const pessoas = resumirDia(trechos, data, agora);
   const recentes = await recentesPorGalpao(dia.inicio, new Set(pessoas.map(p => p.chave)));
   // Galpões que aparecem nos dados e ainda não estão no cadastro (ex.: processo antigo).
@@ -220,14 +216,9 @@ router.get('/equipe-start', seguro(async (req, res) => {
   // ?id=<startId>: a equipe daquele start, mesmo já ligado ao processo (o app lê logo depois de abrir o processo).
   const so = typeof req.query.id === 'string' ? req.query.id.slice(0, 100) : null;
   const abertos = so ? [{ id: so }] : await prisma.ruaStart.findMany({ where: { status: 'ABERTO' }, select: { id: true } });
-  res.json(await equipesDosStarts(abertos.map(a => a.id)));
-}));
-
-/** Última equipe guardada (AuditLog EQUIPE_START) de cada start. */
-async function equipesDosStarts(ids: string[]): Promise<Record<string, string[]>> {
-  if (!ids.length) return {};
+  if (!abertos.length) { res.json({}); return; }
   const logs = await prisma.auditLog.findMany({
-    where: { entidade: 'RuaStart', acao: ACAO_EQUIPE_START, entidadeId: { in: ids } },
+    where: { entidade: 'RuaStart', acao: ACAO_EQUIPE_START, entidadeId: { in: abertos.map(a => a.id) } },
     orderBy: { createdAt: 'asc' }, select: { entidadeId: true, payload: true },
   });
   const equipes: Record<string, string[]> = {};
@@ -238,39 +229,8 @@ async function equipesDosStarts(ids: string[]): Promise<Record<string, string[]>
     } catch { /* registro antigo ilegível: ignora */ }
   }
   for (const k of Object.keys(equipes)) if (!equipes[k].length) delete equipes[k];
-  return equipes;
-}
-
-/**
- * Quem já está na equipe de uma rua com Start de hoje (sem processo ainda) aparece NA RUA, não
- * "no galpão": é o fluxo do apontador (Start → galpão → rua → colaboradores; nº/caçamba depois).
- *  - Veio transferido (presença aberta segurando a hora): a presença passa a mostrar a rua.
- *  - Não estava em lugar nenhum depois do Start: conta desde o Start (como vai contar quando o
- *    processo abrir), sem pagar a mesma hora duas vezes.
- */
-async function trechosDasEquipesStart(trechos: Trecho[], data: string) {
-  const dia = limitesDoDia(data);
-  const starts = await prisma.ruaStart.findMany({
-    where: { status: 'ABERTO', iniciadoEm: { gte: dia.inicio, lt: dia.fim } },
-    select: { id: true, rua: true, galpao: true, iniciadoEm: true },
-  });
-  const equipes = await equipesDosStarts(starts.map(s => s.id));
-  for (const s of starts) {
-    const hh = s.iniciadoEm.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' });
-    const onde = `Rua ${s.rua} • Start ${hh} (falta nº do processo)`;
-    for (const nome of equipes[s.id] ?? []) {
-      const k = chaveColaborador(nome);
-      const meus = trechos.filter(t => chaveColaborador(t.nome) === k);
-      // Levado para esta rua pelo "Mandar para outra rua": presença aberta no galpão da rua, depois do Start
-      // (rua livre: o Start nasce segundos depois da transferência).
-      const presenca = meus.find(t => t.tipo === 'GALPAO' && !t.fim && t.galpao === s.galpao && t.inicio.getTime() >= s.iniciadoEm.getTime() - 120_000);
-      if (presenca) { presenca.onde = onde; continue; }
-      const ocupado = meus.some(t => !t.fim || t.fim.getTime() > s.iniciadoEm.getTime());
-      if (ocupado) continue;
-      trechos.push({ nome, galpao: s.galpao, inicio: s.iniciadoEm, fim: null, descontoMin: 0, tipo: 'RUA', onde, status: 'ATIVO' });
-    }
-  }
-}
+  res.json(equipes);
+}));
 
 const equipeStartSchema = z.object({
   nomes: z.array(z.string().transform(s => s.replace(/\s+/g, ' ').trim()).pipe(z.string().min(2).max(200))).max(60),

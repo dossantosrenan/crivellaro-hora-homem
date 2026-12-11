@@ -52,17 +52,3 @@ test('Monte parado agora conta como parado', () => {
   assert.equal(p.situacao, 'PARADO');
   assert.equal(p.minutos, 60);
 });
-
-test('hora não atravessa a noite: Umidade aberta desde ontem 16:03 não entra hoje', () => {
-  const ontem = new Date('2026-12-10T16:03:00-03:00');
-  const trechos: Trecho[] = [
-    { nome: 'Adao Soares Gomes', galpao: 'G1', inicio: ontem, fim: null, descontoMin: 0, tipo: 'UMIDADE', onde: 'Umidade' },
-  ];
-  assert.equal(resumirDia(trechos, DATA, h('09:51')).length, 0);
-  // No dia de ontem: conta só até 16:13 (10 min) e aparece parado por fim de expediente.
-  const [p] = resumirDia(trechos, '2026-12-10', h('09:51'));
-  assert.equal(p.minutos, 10);
-  assert.equal(p.situacao, 'PARADO');
-  assert.equal(p.motivo, 'Fim de expediente (automático)');
-  assert.equal(p.trechos[0].cortadoNaNoite, true);
-});
