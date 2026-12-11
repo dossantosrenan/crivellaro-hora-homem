@@ -64,3 +64,25 @@
     outline-offset: 2px;
   }
 }
+
+/*
+ * Botões das telas novas (Colaboradores, Montar equipe — dez/2026): Renan não enxergava o texto
+ * com o mouse em cima (o brilho geral clareava o verde e a letra branca sumia). Aqui o hover
+ * escurece o fundo e a letra continua escura: sempre legível. Padrão para os próximos botões.
+ */
+@layer components {
+  .botao-principal {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl bg-[#22c55e] px-4 py-2.5 text-sm font-black text-slate-950 shadow-sm hover:bg-[#4ade80] hover:ring-2 hover:ring-white/70 disabled:opacity-50;
+  }
+  .botao-secundario {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl border border-emerald-400/60 bg-slate-950 px-4 py-2.5 text-sm font-bold text-emerald-100 hover:border-[#22c55e] hover:bg-[#22c55e] hover:text-slate-950 disabled:opacity-50;
+  }
+  .botao-aviso {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl border border-amber-400/60 bg-slate-950 px-4 py-2.5 text-sm font-bold text-amber-100 hover:border-amber-400 hover:bg-amber-400 hover:text-slate-950 disabled:opacity-50;
+  }
+  .botao-principal:hover,
+  .botao-secundario:hover,
+  .botao-aviso:hover {
+    filter: none !important;
+  }
+}

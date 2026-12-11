@@ -124,11 +124,11 @@ export const PaginaColaboradores: React.FC<{ galpaoAtivo: string }> = ({ galpaoA
               <h2 className="text-base font-black">{galpao} — {pessoas.length} pessoa{pessoas.length === 1 ? '' : 's'} hoje</h2>
               <div className="flex flex-wrap gap-2">
               <button type="button" onClick={() => setMontando(true)}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-sm font-black text-white hover:bg-emerald-500">
+                className="botao-principal">
                 <Truck className="h-4 w-4" /> Montar equipe nas ruas
               </button>
               <button type="button" onClick={() => setColocando(c => !c)}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3.5 py-2 text-sm font-bold text-emerald-200 hover:bg-emerald-500/25">
+                className="botao-secundario">
                 {colocando ? <X className="h-4 w-4" /> : <UserPlus className="h-4 w-4" />}
                 {colocando ? 'Fechar' : `Colocar pessoas no ${galpao}`}
               </button>
@@ -193,18 +193,18 @@ export const PaginaColaboradores: React.FC<{ galpaoAtivo: string }> = ({ galpaoA
             <span className="inline-flex items-center gap-1 text-sm font-bold text-emerald-200"><ArrowRightLeft className="h-4 w-4" /> Transferir para</span>
             {galpoes.filter(g => g !== galpao).map(g => (
               <button key={g} type="button" disabled={enviando} onClick={() => transferir(g)}
-                className="rounded-xl bg-emerald-600 px-3.5 py-2 text-sm font-black hover:bg-emerald-500 disabled:opacity-50">{g}</button>
+                className="botao-principal">{g}</button>
             ))}
             {podemParar.length > 0 && (
               <>
                 <span className="ml-2 inline-flex items-center gap-1 text-sm font-bold text-amber-200"><Pause className="h-4 w-4" /> Parar</span>
                 {MOTIVOS_PARADA.map(m => (
                   <button key={m} type="button" disabled={enviando} onClick={() => parar(m)}
-                    className="rounded-xl border border-amber-500/50 bg-amber-500/10 px-3 py-2 text-sm font-bold text-amber-100 hover:bg-amber-500/25 disabled:opacity-50">{m}</button>
+                    className="botao-aviso">{m}</button>
                 ))}
               </>
             )}
-            <button type="button" onClick={() => setMarcados([])} className="ml-auto rounded-xl px-3 py-2 text-sm font-bold text-slate-300 hover:bg-white/10">
+            <button type="button" onClick={() => setMarcados([])} className="botao-secundario ml-auto">
               Cancelar
             </button>
             {enviando && <Loader2 className="h-4 w-4 animate-spin" />}
@@ -244,12 +244,12 @@ const ColocarNoGalpao: React.FC<{ galpao: string; jaAqui: string[]; enviando: bo
           className="min-w-[200px] flex-1 rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white focus:border-emerald-400 focus:outline-none" />
         {digitadoNovo && (
           <button type="button" onClick={() => { alternar(busca.replace(/\s+/g, ' ').trim()); setBusca(''); }}
-            className="rounded-xl border border-slate-600 px-3 py-2 text-sm font-bold text-slate-200 hover:bg-white/10">
+            className="botao-secundario">
             + “{busca.trim()}”
           </button>
         )}
         <button type="button" disabled={enviando || marcados.length === 0} onClick={() => onConfirmar(marcados)}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-black text-white hover:bg-emerald-500 disabled:opacity-40">
+          className="botao-principal">
           <UserPlus className="h-4 w-4" /> Colocar {marcados.length || ''} no {galpao}
         </button>
       </div>
