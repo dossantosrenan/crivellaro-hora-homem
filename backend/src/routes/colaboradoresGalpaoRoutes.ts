@@ -102,7 +102,7 @@ router.get('/hoje', seguro(async (req, res) => {
     trechos.push({
       nome: s.colaboradorNome, galpao: s.processo.galpao, inicio: s.inicio, fim: s.fim,
       descontoMin: s.descontoAlmocoMin, tipo: manual ? 'MANUAL' : 'RUA',
-      onde: `${manual ? 'Manual' : `Rua ${s.processo.rua}`} • nº ${s.processo.numeroProcesso}`,
+      onde: `${manual ? 'Manual' : `Rua ${s.processo.rua}`} • ${s.processo.numeroProcesso ? `nº ${s.processo.numeroProcesso}` : "falta nº do processo"}`,
       status: s.status, motivo: s.motivoParada,
       ref: { tipo: 'SESSAO', id: s.id, processoId: s.processo.id, rua: s.processo.rua },
     });

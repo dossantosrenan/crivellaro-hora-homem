@@ -58,8 +58,8 @@ export const MontarEquipe: React.FC<{
 }> = ({
   galpoes, galpaoInicial, onFechar, levar, onLevado, embutido, onEditarPessoa,
 }) => {
-  const { processos, alocacoes, addOperatorToProcess, isReady } = useProcessSessions();
-  const { starts, iniciar } = useRuasStart();
+  const { processos, alocacoes, addOperatorToProcess, createProcesso, isReady } = useProcessSessions();
+  const { starts, iniciar, vincular } = useRuasStart();
   const { dados } = useColaboradoresHoje();
   const cadastro = useColaboradoresCadastrados();
   const [galpao, setGalpao] = useState(galpaoInicial);
@@ -69,10 +69,13 @@ export const MontarEquipe: React.FC<{
   const [equipesStart, setEquipesStart] = useState<Record<string, string[]>>({});
   const [erro, setErro] = useState<string | null>(null);
   const [iniciando, setIniciando] = useState(false);
+  /** Botão inteligente "Start nas ruas": ruas marcadas para receber o Start de uma vez. */
+  const [modoStart, setModoStart] = useState(false);
+  const [marcadas, setMarcadas] = useState<string[]>([]);
 
   useEffect(() => { lerEquipesStart().then(setEquipesStart).catch(() => undefined); }, []);
   // Embutido: o galpão é o cartão tocado na aba.
-  useEffect(() => { if (embutido) { setGalpao(galpaoInicial); setRuaSel(null); } }, [embutido, galpaoInicial]);
+  useEffect(() => { if (embutido) { setGalpao(galpaoInicial); setRuaSel(null); setMarcadas([]); } }, [embutido, galpaoInicial]);
 
   // TODAS as ruas (12 ruas x 2 posições): livres, com Start ou com processo em execução.
   const ruas = useMemo<RuaAlvo[]>(() => {
@@ -164,37 +167,75 @@ export const MontarEquipe: React.FC<{
     const outra = ruas.find(r => r.chave === atual && r.startId);
     if (outra?.startId) await gravarStart(outra.startId, equipeDe(outra).filter(n => chaveColaborador(n) !== k));
     const rotulo = rotuloComFuncao(nome, funcao);
-    if (!alvo.startId && !alvo.processoId) {
-      // Rua livre: o 1º colaborador dá o Start da rua agora (as horas contam daqui).
-      if (iniciando) return;
-      setIniciando(true);
-      try {
-        const r = await iniciar([alvo.rua], galpao);
-        const novo = r.criados[0];
-        if (!novo) { setErro(`A rua ${alvo.rua} acabou de ser usada em outro aparelho. Escolha de novo.`); return; }
-        setRuaSel(`s:${novo.id}`);
-        await gravarStart(novo.id, [rotulo]);
-      } catch (e) {
-        setErro(e instanceof Error ? e.message : 'Não foi possível dar o Start na rua.');
-      } finally {
-        setIniciando(false);
-      }
-      return;
-    }
-    if (alvo.startId) {
-      await gravarStart(alvo.startId, [...equipeDe(alvo), rotulo]);
-    } else if (alvo.processoId) {
+    if (alvo.processoId) {
       const inicio = inicioDaEntrada(alvo.processoId, rotulo, alocacoes, alvo.startEm, new Date().toISOString()).inicio;
       addOperatorToProcess(alvo.processoId, alvo.rua, rotulo, 0, true, inicio);
       window.setTimeout(atualizarColaboradoresHoje, 2500);
+      return;
     }
+    // Rua com Start (ou livre: o 1º colaborador dá o Start): a rua já entra EM EXECUÇÃO com a equipe
+    // contando desde o Start. Nº, caçamba, cliente, material e peso o apontador preenche depois no
+    // Centro de Operação da rua (aba Rua).
+    if (iniciando) return;
+    setIniciando(true);
+    try {
+      let start = alvo.startId ? { id: alvo.startId, iniciado_em: alvo.startEm as string } : null;
+      if (!start) {
+        const r = await iniciar([alvo.rua], galpao);
+        const novo = r.criados[0];
+        if (!novo) { setErro(`A rua ${alvo.rua} acabou de ser usada em outro aparelho. Escolha de novo.`); return; }
+        start = { id: novo.id, iniciado_em: novo.iniciado_em };
+      }
+      const id = abrirRuaSemDados(start, [...equipeDe(alvo), rotulo]);
+      setRuaSel(`p:${id}`);
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : 'Não foi possível dar o Start na rua.');
+    } finally {
+      setIniciando(false);
+    }
+  };
+
+  const darStart = async () => {
+    if (!marcadas.length || iniciando) return;
+    setIniciando(true); setErro(null);
+    try {
+      const r = await iniciar(marcadas, galpao);
+      if (r.ignoradas?.length) setErro(`Já tinham Start ou processo: ${r.ignoradas.join(', ')}.`);
+      setModoStart(false); setMarcadas([]);
+      // Uma rua só: já abre para tocar nos colaboradores.
+      if (r.criados.length === 1) setRuaSel(`s:${r.criados[0].id}`);
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : 'Não foi possível dar o Start.');
+    } finally {
+      setIniciando(false);
+    }
+  };
+
+  /** Abre o processo da rua com Start, ainda sem os dados (ficam para o Centro de Operação), e põe a equipe. */
+  const abrirRuaSemDados = (start: { id: string; iniciado_em: string }, nomes: string[], desdeAgora = false) => {
+    if (!alvo) throw new Error('Escolha a rua.');
+    const novo = createProcesso({
+      numero_processo: '', cliente_id: '', cacamba: '', material: '', peso_kg: 0,
+      rua: alvo.rua, molhado: false, galpao,
+    }, start.iniciado_em);
+    vincular(start.id, novo.id);
+    const agora = new Date().toISOString();
+    const vistos = new Set<string>();
+    for (const n of nomes) {
+      const k = chaveColaborador(n);
+      if (!k || vistos.has(k)) continue;
+      vistos.add(k);
+      const inicio = desdeAgora ? agora : inicioDaEntrada(novo.id, n, alocacoes, start.iniciado_em, agora).inicio;
+      addOperatorToProcess(novo.id, alvo.rua, n, 0, true, inicio);
+    }
+    window.setTimeout(atualizarColaboradoresHoje, 2500);
+    return novo.id;
   };
 
   /**
    * Leva as pessoas marcadas para a rua escolhida sem perder hora:
    *  1) servidor fecha onde estavam (rua: TRANSFERIDO; galpão) e a hora continua no galpão da rua já;
-   *  2) entram na rua: processo aberto → entrada agora; Start/rua livre → ficam na equipe do Start
-   *     (a presença no galpão segura a hora até o processo abrir, sem contar em dobro).
+   *  2) entram na rua agora (rua com Start/livre: a rua já abre em execução, dados depois).
    */
   const levarTodos = async () => {
     if (!alvo || !levar?.length || iniciando) return;
@@ -217,14 +258,17 @@ export const MontarEquipe: React.FC<{
       if (alvo.processoId) {
         for (const r of rotulos) addOperatorToProcess(alvo.processoId, alvo.rua, r, 0, true, agora);
       } else {
-        let startId = alvo.startId;
-        if (!startId) {
+        let start = alvo.startId ? { id: alvo.startId, iniciado_em: alvo.startEm as string } : null;
+        if (!start) {
           const r = await iniciar([alvo.rua], galpao);
-          startId = r.criados[0]?.id ?? null;
-          if (!startId) { setErro(`A rua ${alvo.rua} acabou de ser usada em outro aparelho. Escolha de novo.`); return; }
+          const novo = r.criados[0];
+          if (!novo) { setErro(`A rua ${alvo.rua} acabou de ser usada em outro aparelho. Escolha de novo.`); return; }
+          start = { id: novo.id, iniciado_em: novo.iniciado_em };
         }
-        const eq = alvo.startId ? equipeDe(alvo) : [];
-        await gravarStart(startId, [...eq.filter(n => !chaves.has(chaveColaborador(n))), ...rotulos]);
+        // Quem já estava guardado no Start entra desde o Start; quem foi levado agora, desde agora.
+        const eq = alvo.startId ? equipeDe(alvo).filter(n => !chaves.has(chaveColaborador(n))) : [];
+        const id = abrirRuaSemDados(start, eq);
+        for (const r of rotulos) addOperatorToProcess(id, alvo.rua, r, 0, true, agora);
       }
       window.setTimeout(atualizarColaboradoresHoje, 2500);
       atualizarColaboradoresHoje();
@@ -275,7 +319,22 @@ export const MontarEquipe: React.FC<{
 
         {/* 2. Rua */}
         <section className="space-y-2">
-          <p className="text-sm font-black text-emerald-300">{embutido ? `Ruas do ${galpao}` : '2. Rua'}</p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-sm font-black text-emerald-300">{embutido ? `Ruas do ${galpao}` : '2. Rua'}</p>
+            {/* Botão inteligente de Start: marca as ruas que vão ter operador e dá o Start de uma vez. */}
+            {!levar && (modoStart ? (
+              <div className="flex flex-wrap gap-2">
+                <button type="button" disabled={!marcadas.length || iniciando} onClick={() => void darStart()} className="botao-principal">
+                  {iniciando ? <Loader2 className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4" />} Dar Start {marcadas.length ? `em ${marcadas.length} rua${marcadas.length > 1 ? 's' : ''}` : ''}
+                </button>
+                <button type="button" onClick={() => { setModoStart(false); setMarcadas([]); }} className="botao-secundario">Cancelar</button>
+              </div>
+            ) : (
+              <button type="button" onClick={() => { setModoStart(true); setRuaSel(null); }} className="botao-principal">
+                <Play className="h-4 w-4" /> Start nas ruas
+              </button>
+            ))}
+          </div>
           {!isReady ? (
             <p className="flex items-center gap-2 text-sm text-slate-400"><Loader2 className="h-4 w-4 animate-spin" /> Carregando ruas...</p>
           ) : (
@@ -291,12 +350,16 @@ export const MontarEquipe: React.FC<{
               {g.lista.map(r => {
                 const qtd = equipeDe(r).length;
                 const on = r.chave === ruaSel;
-                const sub = r.outroGalpao ? `em uso no ${r.outroGalpao}` : r.numero ? `nº ${r.numero}` : r.startEm ? `Start ${horaCurta(r.startEm)}` : 'Livre';
+                const sub = r.outroGalpao ? `em uso no ${r.outroGalpao}` : r.numero ? `nº ${r.numero}` : r.processoId ? 'Em execução • falta nº' : r.startEm ? `Start ${horaCurta(r.startEm)}` : 'Livre';
                 return (
-                  <button key={r.chave} type="button" disabled={!!r.outroGalpao} onClick={() => setRuaSel(r.chave)}
-                    className={`rounded-xl border px-3 py-3 text-left disabled:opacity-40 ${on ? 'border-[#22c55e] bg-[#22c55e]/25' : r.processoId || r.startId ? 'border-emerald-700 bg-slate-900 hover:border-[#22c55e]' : 'border-slate-700 bg-slate-900/60 hover:border-[#22c55e]'}`}>
+                  <button key={r.chave} type="button"
+                    disabled={!!r.outroGalpao || (modoStart && (!!r.startId || !!r.processoId))}
+                    onClick={() => (modoStart ? setMarcadas(m => (m.includes(r.rua) ? m.filter(x => x !== r.rua) : [...m, r.rua])) : setRuaSel(r.chave))}
+                    className={`rounded-xl border px-3 py-3 text-left disabled:opacity-40 ${modoStart && marcadas.includes(r.rua) ? 'border-sky-300 bg-sky-500/25 ring-2 ring-sky-300/40' : on ? 'border-[#22c55e] bg-[#22c55e]/25' : r.processoId || r.startId ? 'border-emerald-700 bg-slate-900 hover:border-[#22c55e]' : 'border-slate-700 bg-slate-900/60 hover:border-[#22c55e]'}`}>
                     <span className="block text-base font-black">{r.rua}</span>
-                    <span className={`block text-[13px] ${r.processoId ? 'text-emerald-300' : r.startId ? 'text-sky-300' : 'text-slate-400'}`}>{sub}</span>
+                    <span className={`block text-[13px] ${r.processoId ? 'text-emerald-300' : r.startId ? 'text-sky-300' : 'text-slate-400'}`}>
+                      {modoStart && !r.startId && !r.processoId && !r.outroGalpao ? (marcadas.includes(r.rua) ? '☑ Start' : '☐ Marcar') : sub}
+                    </span>
                     {qtd > 0 && (
                       <span className="mt-1 inline-flex items-center gap-1 text-[13px] font-bold text-emerald-300"><Users className="h-3.5 w-3.5" /> {qtd}</span>
                     )}
@@ -362,7 +425,7 @@ export const MontarEquipe: React.FC<{
               <p className="text-[13px] text-slate-400">Rua livre: o 1º colaborador tocado dá o Start.</p>
             )}
             {alvo.processoId && (
-              <p className="text-[13px] text-slate-400">Processo nº {alvo.numero} em execução.</p>
+              <p className="text-[13px] text-slate-400">{alvo.numero ? `Processo nº ${alvo.numero} em execução.` : "Em execução • falta nº do processo (aba Rua)."}</p>
             )}
 
             <div className="relative">
