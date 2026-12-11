@@ -52,7 +52,7 @@ export const ListaRuasEmExecucao: React.FC<{
               <CartaoEmExecucao
                 key={p.id}
                 titulo={`Rua ${p.rua}`}
-                subtitulo={`Processo #${p.numero_processo}${p.galpao ? ` · ${p.galpao}` : ''}`}
+                subtitulo={`${p.numero_processo ? `Processo #${p.numero_processo}` : "Falta preencher os dados do processo"}${p.galpao ? ` · ${p.galpao}` : ''}`}
                 situacao={p.status === 'PAUSADO' ? 'pausado' : 'execucao'}
                 linhas={[
                   `Caçamba ${p.cacamba || '—'} · ${p.material}${p.peso_kg ? ` · ${p.peso_kg.toLocaleString('pt-BR')} kg` : ''}`,

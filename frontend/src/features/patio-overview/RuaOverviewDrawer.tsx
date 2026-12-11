@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { PreencherDadosProcesso, camposFaltando } from '../preencher-processo/PreencherDadosProcesso';
 import { RegistroPorDia } from '../registro-dias/RegistroPorDia';
 import { DadosProcessoChips } from '../detalhe-processo/DadosProcessoChips';
 import { useColaboradoresCadastrados } from '../colaboradores/ColaboradoresSugestoes';
@@ -85,6 +86,8 @@ interface RuaOverviewDrawerProps {
   onAbrirEdicaoCompleta?: () => void;
   /** Opcional: grava o peso alterado na barra "Alterar / Editar". */
   onEditarPeso?: (pesoKg: number) => void;
+  /** Opcional: rua aberta pela aba Colaboradores sem dados — o apontador completa aqui (campo vazio). */
+  onPreencherDados?: (patch: Partial<ProcessoCacamba>) => void;
 }
 
 const EVIDENCE_DB_NAME = 'crivellaro-operational-evidence';
@@ -275,6 +278,7 @@ export const RuaOverviewDrawer: React.FC<RuaOverviewDrawerProps> = ({
   acoesMaster,
   onAbrirEdicaoCompleta,
   onEditarPeso,
+  onPreencherDados,
 }) => {
   const [nowMs, setNowMs] = useState(Date.now());
   const nomesCadastrados = useColaboradoresCadastrados().map(c => c.nome);
@@ -625,6 +629,9 @@ export const RuaOverviewDrawer: React.FC<RuaOverviewDrawerProps> = ({
                     pesoKg: processo.peso_kg,
                   }}
                 />
+                {!finalizado && onPreencherDados && (
+                  <PreencherDadosProcesso key={processo.id} processo={processo} onSalvar={onPreencherDados} />
+                )}
                 {operationStartDate && (
                   <p className="text-sm font-semibold text-slate-200">
                     <span className="capitalize">Iniciada em {operationStartDate}</span>
@@ -697,7 +704,10 @@ export const RuaOverviewDrawer: React.FC<RuaOverviewDrawerProps> = ({
                   pedirAprovacao={excluirPedeAprovacao}
                 />
               )}
-              {!finalizado && (
+              {!finalizado && onPreencherDados && camposFaltando(processo).length > 0 ? (
+                <button type="button" disabled title="Preencha os dados do processo antes de finalizar"
+                  className="botao-secundario">Finalizar Rua — falta {camposFaltando(processo).join(', ')}</button>
+              ) : !finalizado && (
                 <FinalizarRuaButton
                   processo={processo}
                   alocacoes={alocacoes}

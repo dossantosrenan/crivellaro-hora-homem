@@ -488,6 +488,7 @@ export const DynamicProcessManager: React.FC<{ galpao?: string; perfil?: string;
         }}
         galpao={galpao}
         master={ehMaster}
+        onPreencherDados={patch => { if (drawerProcess) editarProcessoLocal(drawerProcess.id, patch); }}
         onFinalizeProcess={(pesoKg, fimIso) => {
           if (!drawerProcess) return;
           const report = finalizeProcesso(drawerProcess.id, pesoKg, fimIso);
@@ -1081,7 +1082,7 @@ export const DynamicProcessManager: React.FC<{ galpao?: string; perfil?: string;
                           {pausada ? '⏸ Pausada' : '● Em execução'}
                         </span>
                         <span className="text-sm font-bold text-slate-100 truncate max-w-full">
-                          #{procNaRua.numero_processo}{procNaRua.galpao ? ` · ${procNaRua.galpao}` : ''}
+                          {procNaRua.numero_processo ? `#${procNaRua.numero_processo}` : 'Falta nº do processo'}{procNaRua.galpao ? ` · ${procNaRua.galpao}` : ''}
                         </span>
                         {procNaRua.cacamba && (
                           <span className="rounded-md bg-amber-300/15 px-2 py-0.5 text-sm font-black text-amber-200 truncate max-w-full">
