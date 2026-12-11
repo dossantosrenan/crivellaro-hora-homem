@@ -13,7 +13,7 @@
  * Componente isolado: usa os hooks que já existem (useProcessSessions, useRuasStart), sem mudar o banco.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Check, Loader2, Play, Search, Truck, Users, X } from 'lucide-react';
+import { ArrowLeft, Check, Loader2, Play, Search, Truck, Users, X } from 'lucide-react';
 import { useProcessSessions } from '../../hooks/useProcessSessions';
 import { useRuasStart } from '../start-ruas/useRuasStart';
 import { inicioDaEntrada, horaCurta } from '../start-ruas/inicioPeloStart';
@@ -21,7 +21,7 @@ import { chaveColaborador } from '../colaboradores/identidadeColaborador';
 import { useColaboradoresCadastrados } from '../colaboradores/ColaboradoresSugestoes';
 import { FuncaoSelect } from '../funcoes/FuncaoSelect';
 import { FUNCAO_PADRAO, rotuloComFuncao } from '../funcoes/funcoesOperacionais';
-import { normalizarRua } from '../ruas/ruas';
+import { normalizarRua, RUAS_PRODUCAO } from '../ruas/ruas';
 import { atualizarColaboradoresHoje, useColaboradoresHoje } from '../colaboradores-galpao/useColaboradoresHoje';
 import { lerEquipesStart, salvarEquipeStart } from './equipeStart';
 
@@ -33,6 +33,8 @@ interface RuaAlvo {
   startEm: string | null;
   processoId: string | null;
   numero: string | null;
+  /** Rua em uso em outro galpão (não dá para escolher aqui). */
+  outroGalpao: string | null;
 }
 
 const norm = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
@@ -42,7 +44,7 @@ export const MontarEquipe: React.FC<{ galpoes: string[]; galpaoInicial: string; 
   galpoes, galpaoInicial, onFechar,
 }) => {
   const { processos, alocacoes, addOperatorToProcess, isReady } = useProcessSessions();
-  const { starts } = useRuasStart();
+  const { starts, iniciar } = useRuasStart();
   const { dados } = useColaboradoresHoje();
   const cadastro = useColaboradoresCadastrados();
   const [galpao, setGalpao] = useState(galpaoInicial);
@@ -51,23 +53,29 @@ export const MontarEquipe: React.FC<{ galpoes: string[]; galpaoInicial: string; 
   const [busca, setBusca] = useState('');
   const [equipesStart, setEquipesStart] = useState<Record<string, string[]>>({});
   const [erro, setErro] = useState<string | null>(null);
+  const [iniciando, setIniciando] = useState(false);
 
   useEffect(() => { lerEquipesStart().then(setEquipesStart).catch(() => undefined); }, []);
 
-  // Ruas do galpão: com Start aberto (sem processo) ou com processo em execução.
+  // TODAS as ruas (12 ruas x 2 posições): livres, com Start ou com processo em execução.
   const ruas = useMemo<RuaAlvo[]>(() => {
-    const lista: RuaAlvo[] = [];
-    const abertos = processos.filter(p => p.status !== 'FINALIZADO' && (p.galpao ?? '') === galpao);
     const startDoProc = new Map(starts.filter(s => s.processo_id).map(s => [s.processo_id as string, s.iniciado_em]));
-    for (const p of abertos) {
-      lista.push({ chave: `p:${p.id}`, rua: normalizarRua(p.rua), startId: null, startEm: startDoProc.get(p.id) ?? null, processoId: p.id, numero: p.numero_processo });
-    }
-    const ocupadas = new Set(lista.map(r => r.rua));
-    for (const s of starts) {
-      if (s.status !== 'ABERTO' || (s.galpao && s.galpao !== galpao) || ocupadas.has(normalizarRua(s.rua))) continue;
-      lista.push({ chave: `s:${s.id}`, rua: normalizarRua(s.rua), startId: s.id, startEm: s.iniciado_em, processoId: null, numero: null });
-    }
-    return lista.sort((a, b) => a.rua.localeCompare(b.rua, 'pt-BR', { numeric: true }));
+    const procPorRua = new Map(processos.filter(p => p.status !== 'FINALIZADO').map(p => [normalizarRua(p.rua), p]));
+    const startPorRua = new Map(starts.filter(s => s.status === 'ABERTO').map(s => [normalizarRua(s.rua), s]));
+    return RUAS_PRODUCAO.map(r => {
+      const rua = normalizarRua(r);
+      const p = procPorRua.get(rua);
+      if (p) {
+        const fora = p.galpao && p.galpao !== galpao ? p.galpao : null;
+        return { chave: `p:${p.id}`, rua, startId: null, startEm: startDoProc.get(p.id) ?? null, processoId: p.id, numero: p.numero_processo, outroGalpao: fora };
+      }
+      const s = startPorRua.get(rua);
+      if (s) {
+        const fora = s.galpao && s.galpao !== galpao ? s.galpao : null;
+        return { chave: `s:${s.id}`, rua, startId: s.id, startEm: s.iniciado_em, processoId: null, numero: null, outroGalpao: fora };
+      }
+      return { chave: `l:${rua}`, rua, startId: null, startEm: null, processoId: null, numero: null, outroGalpao: null };
+    });
   }, [processos, starts, galpao]);
 
   const alvo = ruas.find(r => r.chave === ruaSel) ?? null;
@@ -124,6 +132,23 @@ export const MontarEquipe: React.FC<{ galpoes: string[]; galpaoInicial: string; 
     const outra = ruas.find(r => r.chave === atual && r.startId);
     if (outra?.startId) await gravarStart(outra.startId, equipeDe(outra).filter(n => chaveColaborador(n) !== k));
     const rotulo = rotuloComFuncao(nome, funcao);
+    if (!alvo.startId && !alvo.processoId) {
+      // Rua livre: o 1º colaborador dá o Start da rua agora (as horas contam daqui).
+      if (iniciando) return;
+      setIniciando(true);
+      try {
+        const r = await iniciar([alvo.rua], galpao);
+        const novo = r.criados[0];
+        if (!novo) { setErro(`A rua ${alvo.rua} acabou de ser usada em outro aparelho. Escolha de novo.`); return; }
+        setRuaSel(`s:${novo.id}`);
+        await gravarStart(novo.id, [rotulo]);
+      } catch (e) {
+        setErro(e instanceof Error ? e.message : 'Não foi possível dar o Start na rua.');
+      } finally {
+        setIniciando(false);
+      }
+      return;
+    }
     if (alvo.startId) {
       await gravarStart(alvo.startId, [...equipeDe(alvo), rotulo]);
     } else if (alvo.processoId) {
@@ -140,7 +165,10 @@ export const MontarEquipe: React.FC<{ galpoes: string[]; galpaoInicial: string; 
     <div className="fixed inset-0 z-[75] flex items-start justify-center overflow-y-auto bg-black/80 p-3 backdrop-blur-sm sm:p-6">
       <div className="w-full max-w-5xl space-y-4 rounded-2xl border border-emerald-500/30 bg-slate-950 p-4 text-white shadow-2xl sm:p-5">
         <div className="flex items-center justify-between gap-3">
-          <h2 className="flex items-center gap-2 text-xl font-black"><Users className="h-6 w-6 text-emerald-300" /> Montar equipe</h2>
+          <div className="flex items-center gap-3">
+            <button type="button" onClick={fechar} className="botao-secundario"><ArrowLeft className="h-4 w-4" /> Voltar</button>
+            <h2 className="flex items-center gap-2 text-xl font-black"><Users className="h-6 w-6 text-emerald-300" /> Montar equipe</h2>
+          </div>
           <button type="button" onClick={fechar} className="botao-principal">
             <Check className="h-4 w-4" /> Pronto
           </button>
@@ -152,7 +180,7 @@ export const MontarEquipe: React.FC<{ galpoes: string[]; galpaoInicial: string; 
           <div className="flex flex-wrap gap-2">
             {galpoes.map(g => (
               <button key={g} type="button" onClick={() => { setGalpao(g); setRuaSel(null); }}
-                className={`rounded-xl border px-4 py-2 text-sm font-black ${g === galpao ? 'border-emerald-400 bg-emerald-500/25' : 'border-slate-700 bg-slate-900 hover:border-emerald-500/60'}`}>
+                className={`rounded-xl border px-5 py-3 text-base font-black ${g === galpao ? 'border-emerald-400 bg-emerald-500/25' : 'border-slate-700 bg-slate-900 hover:border-emerald-500/60'}`}>
                 {g}
               </button>
             ))}
@@ -164,25 +192,20 @@ export const MontarEquipe: React.FC<{ galpoes: string[]; galpaoInicial: string; 
           <p className="text-sm font-black text-emerald-300">2. Rua</p>
           {!isReady ? (
             <p className="flex items-center gap-2 text-sm text-slate-400"><Loader2 className="h-4 w-4 animate-spin" /> Carregando ruas...</p>
-          ) : ruas.length === 0 ? (
-            <p className="rounded-xl border border-dashed border-slate-700 p-4 text-sm text-slate-400">
-              Nenhuma rua com Start no {galpao}. Dê o Start nas ruas (aba Rua) e volte aqui.
-            </p>
           ) : (
             <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-6">
               {ruas.map(r => {
                 const qtd = equipeDe(r).length;
                 const on = r.chave === ruaSel;
+                const sub = r.outroGalpao ? `em uso no ${r.outroGalpao}` : r.numero ? `nº ${r.numero}` : r.startEm ? `Start ${horaCurta(r.startEm)}` : 'Livre';
                 return (
-                  <button key={r.chave} type="button" onClick={() => setRuaSel(r.chave)}
-                    className={`rounded-xl border px-3 py-2 text-left ${on ? 'border-emerald-400 bg-emerald-500/25' : 'border-slate-700 bg-slate-900 hover:border-emerald-500/60'}`}>
+                  <button key={r.chave} type="button" disabled={!!r.outroGalpao} onClick={() => setRuaSel(r.chave)}
+                    className={`rounded-xl border px-3 py-3 text-left disabled:opacity-40 ${on ? 'border-[#22c55e] bg-[#22c55e]/25' : r.processoId || r.startId ? 'border-emerald-700 bg-slate-900 hover:border-[#22c55e]' : 'border-slate-700 bg-slate-900/60 hover:border-[#22c55e]'}`}>
                     <span className="block text-base font-black">{r.rua}</span>
-                    <span className="block text-xs text-slate-400">
-                      {r.numero ? `nº ${r.numero}` : `Start ${r.startEm ? horaCurta(r.startEm) : ''}`}
-                    </span>
-                    <span className={`mt-1 inline-flex items-center gap-1 text-xs font-bold ${qtd ? 'text-emerald-300' : 'text-slate-500'}`}>
-                      <Users className="h-3.5 w-3.5" /> {qtd}
-                    </span>
+                    <span className={`block text-[13px] ${r.processoId ? 'text-emerald-300' : r.startId ? 'text-sky-300' : 'text-slate-400'}`}>{sub}</span>
+                    {qtd > 0 && (
+                      <span className="mt-1 inline-flex items-center gap-1 text-[13px] font-bold text-emerald-300"><Users className="h-3.5 w-3.5" /> {qtd}</span>
+                    )}
                   </button>
                 );
               })}
@@ -208,16 +231,19 @@ export const MontarEquipe: React.FC<{ galpoes: string[]; galpaoInicial: string; 
               ) : equipeAlvo.map(n => (
                 <button key={n} type="button" disabled={!alvo.startId} onClick={() => void tocar(semFuncao(n))}
                   title={alvo.startId ? 'Tirar desta rua' : 'Para parar ou tirar, use o Centro de Operação'}
-                  className="inline-flex items-center gap-1 rounded-full border border-emerald-400 bg-emerald-500/25 px-3 py-1.5 text-[13px] font-bold disabled:cursor-default">
+                  className="inline-flex items-center gap-1 rounded-full border border-emerald-400 bg-emerald-500/25 px-4 py-2.5 text-[15px] font-bold disabled:cursor-default">
                   <Check className="h-3.5 w-3.5 text-emerald-300" /> {n} {alvo.startId && <X className="h-3.5 w-3.5 text-slate-300" />}
                 </button>
               ))}
             </div>
-            {!alvo.startId && (
-              <p className="text-xs text-slate-400">Processo nº {alvo.numero} já em execução: quem você tocar entra agora (desde o Start, se ainda não trabalhou hoje em outra rua).</p>
+            {!alvo.startId && !alvo.processoId && (
+              <p className="text-[13px] text-slate-400">Rua livre: ao tocar no 1º colaborador, a rua recebe o Start agora e as horas da equipe contam a partir daí. Os dados do processo (nº, caçamba, peso) o apontador coloca depois na aba Rua.</p>
+            )}
+            {alvo.processoId && (
+              <p className="text-[13px] text-slate-400">Processo nº {alvo.numero} já em execução: quem você tocar entra agora (desde o Start, se ainda não trabalhou hoje em outra rua).</p>
             )}
             {alvo.startId && equipeAlvo.length > 0 && (
-              <p className="text-xs text-slate-400">Fica guardado. Quando o processo for aberto nesta rua, todos entram contando desde o Start.</p>
+              <p className="text-[13px] text-slate-400">Fica guardado. Quando o processo for aberto nesta rua, todos entram contando desde o Start.</p>
             )}
 
             <div className="relative">
@@ -230,10 +256,10 @@ export const MontarEquipe: React.FC<{ galpoes: string[]; galpaoInicial: string; 
               {candidatos.filter(n => ondeEsta.get(chaveColaborador(n)) !== alvo.chave).map(n => {
                 const outra = ruas.find(r => r.chave === ondeEsta.get(chaveColaborador(n)));
                 return (
-                  <button key={n} type="button" onClick={() => void tocar(n)}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-slate-700 bg-slate-950 px-3 py-1.5 text-[13px] font-bold text-slate-100 hover:border-emerald-400 hover:bg-emerald-500/10">
+                  <button key={n} type="button" disabled={iniciando} onClick={() => void tocar(n)}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-slate-700 bg-slate-950 px-4 py-2.5 text-[15px] font-bold text-slate-100 hover:border-emerald-400 hover:bg-emerald-500/10">
                     {n}
-                    {outra && <span className="inline-flex items-center gap-0.5 text-xs font-semibold text-amber-300"><Truck className="h-3 w-3" /> {outra.rua}</span>}
+                    {outra && <span className="inline-flex items-center gap-0.5 text-[13px] font-semibold text-amber-300"><Truck className="h-3 w-3" /> {outra.rua}</span>}
                   </button>
                 );
               })}
