@@ -17,12 +17,14 @@ import { prisma } from '../lib/prisma.js';
 import { executarCorrecao } from './processosAdminRoutes.js';
 import { mensagemDuplicado, processoComMesmoNumero } from '../lib/numeroProcesso.js';
 import { editarExecucao, excluirExecucao } from './monteUmidadeRoutes.js';
+import { TIPOS_PRESENCA, aplicarPresenca, ehTipoPresenca, fotografarPresenca, validarPresenca } from '../lib/presencaCorrecao.js';
 
 const router = Router();
 const seguro = (fn: (req: Request, res: Response) => Promise<void>) =>
   (req: Request, res: Response, next: NextFunction) => { fn(req, res).catch(next); };
 
-const TIPOS = ['PROCESSO_CORRIGIR', 'PROCESSO_EXCLUIR', 'MU_EDITAR', 'MU_EXCLUIR'] as const;
+// PRESENCA_*: presença no galpão sem processo (aba Colaboradores) — ver lib/presencaCorrecao.ts.
+const TIPOS = ['PROCESSO_CORRIGIR', 'PROCESSO_EXCLUIR', 'MU_EDITAR', 'MU_EXCLUIR', ...TIPOS_PRESENCA] as const;
 type Tipo = (typeof TIPOS)[number];
 
 const criarSchema = z.object({
@@ -53,6 +55,7 @@ const usuario = (req: Request) => req.authUser?.usuario ?? 'SISTEMA';
 const json = (v: unknown) => JSON.stringify(v, (_k, x) => (typeof x === 'bigint' ? x.toString() : x));
 
 async function fotografarAntes(tipo: Tipo, alvoId: string): Promise<{ antes: unknown; resumo: string }> {
+  if (ehTipoPresenca(tipo)) return fotografarPresenca(alvoId);
   if (tipo.startsWith('PROCESSO')) {
     const p = await prisma.processoOperacional.findUnique({ where: { id: alvoId }, include: { sessoes: { orderBy: { inicio: 'asc' } } } });
     if (!p) return { antes: null, resumo: `Processo (ainda não sincronizado)` };
@@ -89,6 +92,10 @@ router.post('/', seguro(async (req, res) => {
   }
   if (input.tipo === 'MU_EDITAR' && (depois === null || typeof depois !== 'object')) {
     res.status(400).json({ error: 'Informe os dados corrigidos da execução.' }); return;
+  }
+  if (ehTipoPresenca(input.tipo)) {
+    const erro = await validarPresenca(input.tipo, input.alvoId, depois);
+    if (erro) { res.status(409).json({ error: erro }); return; }
   }
   const { antes, resumo } = await fotografarAntes(input.tipo, input.alvoId);
   const criada = await prisma.solicitacaoCorrecao.create({
@@ -275,7 +282,10 @@ async function aplicarPedido(s: { id: string; tipo: string; alvoId: string; ante
   const motivo = (proprio ? s.motivo : `${s.motivo} — pedido de ${s.solicitadoPor}, aprovado por ${decisor}`).slice(0, 300);
   let erros: string[] = [];
   try {
-    if (s.tipo === 'PROCESSO_CORRIGIR') {
+    if (ehTipoPresenca(s.tipo)) {
+      const r = await aplicarPresenca(s.tipo, s.alvoId, JSON.parse(s.depois), motivo, autor);
+      if (r.status >= 400) erros.push((r.corpo as { error?: string }).error ?? `HTTP ${r.status}`);
+    } else if (s.tipo === 'PROCESSO_CORRIGIR') {
       erros = await aplicarCorrecaoProcesso(s.alvoId, correcaoProcessoSchema.parse(JSON.parse(s.depois)), motivo, autor);
     } else {
       const r = s.tipo === 'PROCESSO_EXCLUIR'
