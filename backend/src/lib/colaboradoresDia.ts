@@ -10,7 +10,8 @@
  *  - A mesma pessoa é reconhecida mesmo com grafia/função diferente (chaveColaborador).
  *  - Um trecho termina, no máximo, quando começa o trecho seguinte da mesma pessoa — assim a hora
  *    nunca conta duas vezes (ex.: transferido para o G3 e depois colocado numa rua do G3).
- *  - Presença esquecida aberta de outro dia fecha no fim da jornada daquele dia.
+ *  - Hora NUNCA atravessa a noite (regra do Renan, 11/12/2026): entrada esquecida aberta de outro
+ *    dia (rua, manual, monte, umidade ou galpão) conta só até 16:13 do dia em que começou.
  *  - Horas = tempo dentro do dia (até agora) menos almoço/paradas lançados.
  */
 import { chaveColaborador } from './colaborador.js';
@@ -24,7 +25,17 @@ const FUSO = '-03:00';
 
 export type TipoTrecho = 'RUA' | 'MANUAL' | 'MONTE' | 'UMIDADE' | 'GALPAO';
 
+/** De onde veio o trecho: permite corrigir/excluir/parar a entrada certa na aba Colaboradores. */
+export interface RefTrecho {
+  tipo: 'SESSAO' | 'PRESENCA' | 'EXECUCAO';
+  id: string;
+  /** Sessão de rua/manual: processo dono da entrada. */
+  processoId?: string;
+  rua?: string;
+}
+
 export interface Trecho {
+  ref?: RefTrecho;
   nome: string;
   galpao: string | null;
   inicio: Date;
@@ -53,7 +64,21 @@ export interface PessoaDia {
   porGalpao: Record<string, number>;
   /** Presença aberta (sem processo) — permite Parar/Voltar na aba. */
   presencaId: string | null;
-  trechos: { galpao: string; onde: string; inicio: string; fim: string | null; minutos: number }[];
+  trechos: TrechoSaida[];
+}
+
+export interface TrechoSaida {
+  galpao: string; onde: string; inicio: string; fim: string | null; minutos: number;
+  tipo: TipoTrecho;
+  ref: RefTrecho | null;
+  /** Início de verdade (o `inicio` acima é cortado no começo do dia). */
+  inicioReal: string;
+  /** Fim gravado no banco (null = aberta). `fim` acima pode ser o corte automático da noite. */
+  fimReal: string | null;
+  status: string | null;
+  motivo: string | null;
+  /** Fechado sozinho às 16:13 porque ficou aberto de um dia para o outro. */
+  cortadoNaNoite: boolean;
 }
 
 export const SEM_GALPAO = 'Sem galpão';
@@ -103,8 +128,12 @@ export function resumirDia(trechos: Trecho[], data: string, agora: Date): Pessoa
     lista.forEach((t, i) => {
       const proximo = lista[i + 1];
       let fim = t.fim ? t.fim.getTime() : null;
-      // Presença esquecida aberta de outro dia: fecha no fim da jornada daquele dia.
-      if (fim === null && t.tipo === 'GALPAO' && t.inicio.getTime() < dia.inicio.getTime()) fim = fimDaJornada(t.inicio).getTime();
+      // Hora nunca atravessa a noite: aberta de um dia anterior a hoje fecha às 16:13 do dia em que começou.
+      let cortadoNaNoite = false;
+      if (fim === null && hojeBrasilia(t.inicio) < hojeBrasilia(agora)) {
+        fim = Math.max(t.inicio.getTime(), fimDaJornada(t.inicio).getTime());
+        cortadoNaNoite = true;
+      }
       const cortadoPeloProximo = proximo && (fim === null || fim > proximo.inicio.getTime());
       if (cortadoPeloProximo) fim = proximo.inicio.getTime();
       const ini = Math.max(t.inicio.getTime(), dia.inicio.getTime());
@@ -117,8 +146,12 @@ export function resumirDia(trechos: Trecho[], data: string, agora: Date): Pessoa
       const g = t.galpao || SEM_GALPAO;
       porGalpao[g] = (porGalpao[g] ?? 0) + liquido;
       total += liquido;
-      saida.push({ galpao: g, onde: t.onde, inicio: new Date(ini).toISOString(), fim: fim === null ? null : new Date(fim).toISOString(), minutos: liquido });
-      ultimo = t;
+      saida.push({
+        galpao: g, onde: t.onde, inicio: new Date(ini).toISOString(), fim: fim === null ? null : new Date(fim).toISOString(), minutos: liquido,
+        tipo: t.tipo, ref: t.ref ?? null, inicioReal: t.inicio.toISOString(), fimReal: t.fim ? t.fim.toISOString() : null,
+        status: t.status ?? null, motivo: cortadoNaNoite ? 'Fim de expediente (automático)' : t.motivo ?? null, cortadoNaNoite,
+      });
+      ultimo = cortadoNaNoite ? { ...t, status: 'PARADA', motivo: 'Fim de expediente (automático)' } : t;
       fimUltimo = fim;
       ultimoAberto = fim === null;
     });
@@ -137,7 +170,7 @@ export function resumirDia(trechos: Trecho[], data: string, agora: Date): Pessoa
       desde: (trabalhando || fimUltimo === null ? u.inicio : new Date(fimUltimo)).toISOString(),
       minutos: total,
       porGalpao,
-      presencaId: u.tipo === 'GALPAO' && u.presencaId ? u.presencaId : null,
+      presencaId: u.tipo === 'GALPAO' && u.presencaId && ultimoAberto ? u.presencaId : null,
       trechos: saida,
     });
   }

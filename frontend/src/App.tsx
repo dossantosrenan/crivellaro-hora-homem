@@ -90,7 +90,7 @@ export function App() {
             )}
             {aba === 'colaboradores' && (
               // Quantas pessoas há hoje em cada galpão; transferir entre galpões sem perder a hora.
-              <PaginaColaboradores galpaoAtivo={session.galpao} />
+              <PaginaColaboradores galpaoAtivo={session.galpao} perfil={session.perfil} />
             )}
             {aba === 'fotos_videos' && (
               // Arquivo central: fotos e vídeos tirados dentro de cada processo, com nº e caçamba.

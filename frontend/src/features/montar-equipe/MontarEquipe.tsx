@@ -3,6 +3,7 @@
  * todo mundo nas ruas no começo do dia.
  *
  *   1. Galpão  →  2. Rua (com Start ou processo em execução)  →  3. Toca nos nomes (1 toque = entrou).
+ *   Start só nas ruas que vão ter operadores (Renan, 11/12/2026): essas vêm primeiro, em destaque.
  *
  *  - Rua só com Start (sem processo ainda): a equipe fica guardada; quando o processo for aberto
  *    na rua, cada um entra contando desde o Start (equipeStart.ts).
@@ -22,7 +23,7 @@ import { useColaboradoresCadastrados } from '../colaboradores/ColaboradoresSuges
 import { FuncaoSelect } from '../funcoes/FuncaoSelect';
 import { FUNCAO_PADRAO, rotuloComFuncao } from '../funcoes/funcoesOperacionais';
 import { normalizarRua, RUAS_PRODUCAO } from '../ruas/ruas';
-import { atualizarColaboradoresHoje, useColaboradoresHoje } from '../colaboradores-galpao/useColaboradoresHoje';
+import { atualizarColaboradoresHoje, transferirColaboradores, useColaboradoresHoje } from '../colaboradores-galpao/useColaboradoresHoje';
 import { lerEquipesStart, salvarEquipeStart } from './equipeStart';
 
 interface RuaAlvo {
@@ -40,8 +41,16 @@ interface RuaAlvo {
 const norm = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
 const semFuncao = (n: string) => n.replace(/\s*\([^)]*\)\s*$/, '').trim();
 
-export const MontarEquipe: React.FC<{ galpoes: string[]; galpaoInicial: string; onFechar: () => void }> = ({
-  galpoes, galpaoInicial, onFechar,
+export const MontarEquipe: React.FC<{
+  galpoes: string[]; galpaoInicial: string; onFechar: () => void;
+  /**
+   * "Mandar para outra rua" (aba Colaboradores): estas pessoas já estão trabalhando. Escolhe o
+   * galpão e a rua e leva todas de uma vez; a hora não para (fecha onde estavam e continua já).
+   */
+  levar?: string[];
+  onLevado?: (msg: string) => void;
+}> = ({
+  galpoes, galpaoInicial, onFechar, levar, onLevado,
 }) => {
   const { processos, alocacoes, addOperatorToProcess, isReady } = useProcessSessions();
   const { starts, iniciar } = useRuasStart();
@@ -79,6 +88,8 @@ export const MontarEquipe: React.FC<{ galpoes: string[]; galpaoInicial: string; 
   }, [processos, starts, galpao]);
 
   const alvo = ruas.find(r => r.chave === ruaSel) ?? null;
+  const ruasComStart = ruas.filter(r => (r.startId || r.processoId) && !r.outroGalpao);
+  const ruasSemStart = ruas.filter(r => !((r.startId || r.processoId) && !r.outroGalpao));
 
   /** Quem está em cada rua agora (ativos no processo + equipe guardada do start). */
   const equipeDe = useCallback((r: RuaAlvo): string[] => {
@@ -158,6 +169,54 @@ export const MontarEquipe: React.FC<{ galpoes: string[]; galpaoInicial: string; 
     }
   };
 
+  /**
+   * Leva as pessoas marcadas para a rua escolhida sem perder hora:
+   *  1) servidor fecha onde estavam (rua: TRANSFERIDO; galpão) e a hora continua no galpão da rua já;
+   *  2) entram na rua: processo aberto → entrada agora; Start/rua livre → ficam na equipe do Start
+   *     (a presença no galpão segura a hora até o processo abrir, sem contar em dobro).
+   */
+  const levarTodos = async () => {
+    if (!alvo || !levar?.length || iniciando) return;
+    setIniciando(true); setErro(null);
+    try {
+      const rotulos = levar.map(n => {
+        const k = chaveColaborador(n);
+        const aberta = alocacoes.find(a => a.status === 'ATIVO' && chaveColaborador(a.operador_nome) === k);
+        return aberta?.operador_nome ?? rotuloComFuncao(n, funcao);
+      });
+      const chaves = new Set(rotulos.map(chaveColaborador));
+      // Sai das equipes guardadas de outras ruas com Start.
+      for (const r of ruas) {
+        if (!r.startId || r.chave === alvo.chave) continue;
+        const eq = equipeDe(r);
+        if (eq.some(n => chaves.has(chaveColaborador(n)))) await gravarStart(r.startId, eq.filter(n => !chaves.has(chaveColaborador(n))));
+      }
+      await transferirColaboradores(levar, galpao);
+      const agora = new Date().toISOString();
+      if (alvo.processoId) {
+        for (const r of rotulos) addOperatorToProcess(alvo.processoId, alvo.rua, r, 0, true, agora);
+      } else {
+        let startId = alvo.startId;
+        if (!startId) {
+          const r = await iniciar([alvo.rua], galpao);
+          startId = r.criados[0]?.id ?? null;
+          if (!startId) { setErro(`A rua ${alvo.rua} acabou de ser usada em outro aparelho. Escolha de novo.`); return; }
+        }
+        const eq = alvo.startId ? equipeDe(alvo) : [];
+        await gravarStart(startId, [...eq.filter(n => !chaves.has(chaveColaborador(n))), ...rotulos]);
+      }
+      window.setTimeout(atualizarColaboradoresHoje, 2500);
+      atualizarColaboradoresHoje();
+      const quem = levar.length === 1 ? semFuncao(levar[0]) : `${levar.length} pessoas`;
+      onLevado?.(`${quem} na Rua ${alvo.rua} (${galpao}) desde ${horaCurta(agora)}. A hora não parou.`);
+      onFechar();
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : 'Não foi possível levar para a rua.');
+    } finally {
+      setIniciando(false);
+    }
+  };
+
   const fechar = () => { atualizarColaboradoresHoje(); onFechar(); };
   const equipeAlvo = alvo ? equipeDe(alvo) : [];
 
@@ -167,11 +226,13 @@ export const MontarEquipe: React.FC<{ galpoes: string[]; galpaoInicial: string; 
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <button type="button" onClick={fechar} className="botao-secundario"><ArrowLeft className="h-4 w-4" /> Voltar</button>
-            <h2 className="flex items-center gap-2 text-xl font-black"><Users className="h-6 w-6 text-emerald-300" /> Montar equipe</h2>
+            <h2 className="flex items-center gap-2 text-xl font-black"><Users className="h-6 w-6 text-emerald-300" /> {levar ? 'Mandar para outra rua' : 'Montar equipe'}</h2>
           </div>
-          <button type="button" onClick={fechar} className="botao-principal">
-            <Check className="h-4 w-4" /> Pronto
-          </button>
+          {!levar && (
+            <button type="button" onClick={fechar} className="botao-principal">
+              <Check className="h-4 w-4" /> Pronto
+            </button>
+          )}
         </div>
 
         {/* 1. Galpão */}
@@ -193,8 +254,16 @@ export const MontarEquipe: React.FC<{ galpoes: string[]; galpaoInicial: string; 
           {!isReady ? (
             <p className="flex items-center gap-2 text-sm text-slate-400"><Loader2 className="h-4 w-4 animate-spin" /> Carregando ruas...</p>
           ) : (
-            <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-6">
-              {ruas.map(r => {
+            <>
+              {/* Start só nas ruas que vão ter operadores (Renan): elas vêm primeiro, em destaque. */}
+              {[
+                { titulo: 'Ruas com Start / em execução', lista: ruasComStart },
+                { titulo: ruasComStart.length ? 'Outras ruas (livres: o Start é dado no 1º colaborador)' : 'Ruas livres: o Start é dado no 1º colaborador', lista: ruasSemStart },
+              ].filter(g => g.lista.length > 0).map(g => (
+              <div key={g.titulo} className="space-y-1.5">
+              <p className="text-[13px] font-bold text-slate-300">{g.titulo}</p>
+              <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-6">
+              {g.lista.map(r => {
                 const qtd = equipeDe(r).length;
                 const on = r.chave === ruaSel;
                 const sub = r.outroGalpao ? `em uso no ${r.outroGalpao}` : r.numero ? `nº ${r.numero}` : r.startEm ? `Start ${horaCurta(r.startEm)}` : 'Livre';
@@ -209,12 +278,34 @@ export const MontarEquipe: React.FC<{ galpoes: string[]; galpaoInicial: string; 
                   </button>
                 );
               })}
-            </div>
+              </div>
+              </div>
+              ))}
+            </>
           )}
         </section>
 
+        {/* 3. Levar quem foi marcado na aba Colaboradores */}
+        {levar && (
+          <section className="space-y-3 rounded-2xl border border-emerald-500/25 bg-slate-900/70 p-4">
+            <p className="text-sm font-black text-emerald-300">3. Quem vai</p>
+            <div className="flex flex-wrap gap-1.5">
+              {levar.map(n => (
+                <span key={n} className="inline-flex items-center gap-1 rounded-full border border-emerald-400 bg-emerald-500/25 px-4 py-2.5 text-[15px] font-bold">
+                  <Check className="h-3.5 w-3.5 text-emerald-300" /> {semFuncao(n)}
+                </span>
+              ))}
+            </div>
+            <button type="button" disabled={!alvo || iniciando} onClick={() => void levarTodos()} className="botao-principal !px-5 !py-3 !text-base">
+              {iniciando ? <Loader2 className="h-4 w-4 animate-spin" /> : <Truck className="h-4 w-4" />}
+              {alvo ? `Levar ${levar.length === 1 ? semFuncao(levar[0]) : `${levar.length} pessoas`} para a Rua ${alvo.rua}` : 'Escolha a rua acima'}
+            </button>
+            <p className="text-[13px] text-slate-400">A hora para onde estavam e continua na rua nova no mesmo instante. Rua livre ganha o Start agora; os dados do processo (nº, caçamba, cliente, peso) o apontador coloca depois na aba Rua.</p>
+          </section>
+        )}
+
         {/* 3. Colaboradores */}
-        {alvo && (
+        {alvo && !levar && (
           <section className="space-y-3 rounded-2xl border border-emerald-500/25 bg-slate-900/70 p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-sm font-black text-emerald-300">
