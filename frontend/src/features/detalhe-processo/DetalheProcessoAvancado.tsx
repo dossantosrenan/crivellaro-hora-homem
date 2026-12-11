@@ -9,6 +9,7 @@ import { Clock, Coffee, Package, PauseCircle, PlayCircle, Scale, Timer, Users } 
 import type { AlocacaoOperador, ProcessoCacamba } from '../../services/sessionAllocationEngine';
 import { EquipeDoProcesso } from '../equipe-processo/EquipeDoProcesso';
 import { detalharProcesso, hms, PessoaDetalhe } from './detalheProcesso';
+import { inicioRealProcesso, minutosComEquipe } from '../finalizar-rua/fechamentoRuaEngine';
 
 const hora = (ms: number) => new Date(ms).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 const dataHora = (ms: number) => new Date(ms).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
@@ -40,9 +41,12 @@ export const DetalheProcessoAvancado: React.FC<Props> = ({ processo, alocacoes, 
   const fimProc = finalizado && processo.finalizado_em ? new Date(processo.finalizado_em).getTime() : null;
   const d = useMemo(() => detalharProcesso(sessoes, { agoraMs: agora, fimProcessoMs: fimProc }), [sessoes, agora, fimProc]);
 
-  const criado = new Date(processo.criado_em).getTime();
+  // Início real: se o Start ficou pendurado de outro dia, vale a 1ª entrada de alguém.
+  const criado = inicioRealProcesso(processo, alocacoes);
   const abertoMs = (fimProc ?? agora) - criado;
-  const execMs = (processo.tempo_execucao_ms ?? 0) +
+  // Finalizado: "Tempo de rua" = tempo com alguém da equipe trabalhando (igual à lista).
+  const tempoRuaMin = finalizado ? minutosComEquipe(alocacoes.filter(a => a.processo_id === processo.id), fimProc ?? agora) : null;
+  const execMs = tempoRuaMin !== null ? tempoRuaMin * 60_000 : (processo.tempo_execucao_ms ?? 0) +
     (!finalizado && processo.status !== 'PAUSADO' && processo.execucao_iniciada_em ? agora - new Date(processo.execucao_iniciada_em).getTime() : 0);
   const hh = d.totalTrabalhadoMs / 3_600_000;
   const kgPorHH = finalizado && processo.peso_kg && hh > 0 ? processo.peso_kg / hh : null;
@@ -76,7 +80,7 @@ export const DetalheProcessoAvancado: React.FC<Props> = ({ processo, alocacoes, 
         <Info rotulo="Galpão" valor={processo.galpao ?? '—'} />
         <Info rotulo="Aberto em" valor={dataHora(criado)} />
         <Info rotulo={finalizado ? 'Finalizado em' : 'Aberto há'} valor={finalizado && fimProc ? dataHora(fimProc) : hms(abertoMs)} destaque={!finalizado} />
-        <Info rotulo="Tempo em execução" valor={hms(execMs)} icone={Timer} />
+        <Info rotulo={finalizado ? 'Tempo de rua' : 'Tempo em execução'} valor={hms(execMs)} icone={Timer} />
         <Info rotulo="Kg por HH" valor={kgPorHH ? num(kgPorHH) : '—'} />
       </div>
 

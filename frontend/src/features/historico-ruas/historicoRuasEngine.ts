@@ -5,7 +5,7 @@
  */
 import type { AlocacaoOperador, ProcessoCacamba } from '../../services/sessionAllocationEngine';
 import { funcaoDoNome } from '../funcoes/funcoesOperacionais.ts';
-import { calcularPreviaFechamento, formatarMinutos, type ColaboradorFechamento } from '../finalizar-rua/fechamentoRuaEngine.ts';
+import { calcularPreviaFechamento, formatarMinutos, inicioRealProcesso, type ColaboradorFechamento } from '../finalizar-rua/fechamentoRuaEngine.ts';
 
 export interface FiltrosHistorico {
   galpao?: string;          // '' = todos
@@ -41,9 +41,12 @@ export function diaDoProcesso(p: ProcessoCacamba, agoraMs = Date.now()): string 
   return dia(p.status === 'FINALIZADO' && p.finalizado_em ? p.finalizado_em : new Date(agoraMs).toISOString());
 }
 
-/** Começou num dia e terminou (ou segue) em outro? Devolve o dia em que começou. */
-export function comecouAntes(p: ProcessoCacamba, agoraMs = Date.now()): string | null {
-  const inicio = dia(p.criado_em);
+/**
+ * Começou num dia e terminou (ou segue) em outro? Devolve o dia em que começou.
+ * Usa o início REAL (1ª entrada) quando o Start ficou pendurado de outro dia.
+ */
+export function comecouAntes(p: ProcessoCacamba, agoraMs = Date.now(), alocacoes: AlocacaoOperador[] = []): string | null {
+  const inicio = dia(new Date(inicioRealProcesso(p, alocacoes)).toISOString());
   return inicio < diaDoProcesso(p, agoraMs) ? inicio : null;
 }
 

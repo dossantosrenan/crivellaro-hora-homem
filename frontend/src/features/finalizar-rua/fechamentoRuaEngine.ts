@@ -119,6 +119,28 @@ export function minutosComEquipe(sessoes: AlocacaoOperador[], agoraMs: number): 
   return total / 60000;
 }
 
+const diaLocal = (t: number) => {
+  const d = new Date(t);
+  return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+};
+
+/**
+ * Quando o processo começou DE VERDADE. Normalmente é a abertura (criado_em, que já
+ * herda o Start da rua). Mas se a abertura ficou num dia e a 1ª entrada de alguém
+ * só aconteceu em outro dia (Start pendurado de ontem), vale a 1ª entrada real:
+ * ninguém trabalhou nesse processo antes disso. Não altera nada no banco.
+ */
+export function inicioRealProcesso(processo: ProcessoCacamba, alocacoes: AlocacaoOperador[]): number {
+  const criado = ms(processo.criado_em);
+  const entradas = alocacoes
+    .filter(a => a.processo_id === processo.id)
+    .map(a => ms(a.data_hora_inicio))
+    .filter(Number.isFinite);
+  if (entradas.length === 0 || !Number.isFinite(criado)) return criado;
+  const primeira = Math.min(...entradas);
+  return primeira > criado && diaLocal(primeira) !== diaLocal(criado) ? primeira : criado;
+}
+
 export function calcularPreviaFechamento(
   processo: ProcessoCacamba | null,
   alocacoes: AlocacaoOperador[],
@@ -182,7 +204,7 @@ export function calcularPreviaFechamento(
     }))
     .sort((a, b) => b.minutosLiquidos - a.minutosLiquidos);
 
-  const inicio = ms(processo?.criado_em);
+  const inicio = processo ? inicioRealProcesso(processo, alocacoes) : NaN;
   const duracaoRelogioMin = Number.isFinite(inicio) ? Math.max(0, Math.round((agoraMs - inicio) / 60000)) : 0;
   const comEquipe = minutosComEquipe(doProcesso, agoraMs);
   const tempoRuaMin = comEquipe === null ? duracaoRelogioMin : Math.round(comEquipe);

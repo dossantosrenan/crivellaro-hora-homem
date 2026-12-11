@@ -1,7 +1,7 @@
 // Rodar (dentro de frontend): node --test src/features/historico-ruas/historicoRuasEngine.test.ts
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { montarHistorico, historicoParaCSV } from './historicoRuasEngine.ts';
+import { montarHistorico, historicoParaCSV, comecouAntes } from './historicoRuasEngine.ts';
 
 process.env.TZ = 'America/Sao_Paulo';
 const H = 3_600_000;
@@ -97,4 +97,19 @@ test('tempo de rua une pessoas que trabalharam juntas e tira o intervalo sem nin
 test('sem nenhuma entrada, tempo de rua cai no relógio (dados antigos não zeram)', () => {
   const h = montarHistorico([proc('V1', {})], []);
   assert.equal(h.itens[0].duracaoMin, 180);
+});
+
+test('start pendurado de ontem: "começou" e tempo de rua usam a 1ª entrada real (#215919)', () => {
+  const m = (d: number, h: number, min: number) => new Date(2026, 11, d, h, min).getTime();
+  const p = proc('S1', { criado_em: iso(m(10, 16, 3)), finalizado_em: iso(m(11, 7, 13)) });
+  const al = [ses('s', 'S1', 'Maria', m(11, 7, 6), m(11, 7, 13))];
+  assert.equal(comecouAntes(p, m(11, 9, 0), al), null);
+  assert.equal(comecouAntes(p, m(11, 9, 0), []), '2026-12-10'); // sem entradas, fica a abertura
+});
+
+test('processo que passou mesmo a noite com gente trabalhando continua "começou ontem"', () => {
+  const m = (d: number, h: number, min: number) => new Date(2026, 11, d, h, min).getTime();
+  const p = proc('S2', { criado_em: iso(m(10, 15, 0)), finalizado_em: iso(m(11, 8, 0)) });
+  const al = [ses('s1', 'S2', 'Ana', m(10, 15, 0), m(10, 16, 13)), ses('s2', 'S2', 'Ana', m(11, 6, 25), m(11, 8, 0))];
+  assert.equal(comecouAntes(p, m(11, 9, 0), al), '2026-12-10');
 });

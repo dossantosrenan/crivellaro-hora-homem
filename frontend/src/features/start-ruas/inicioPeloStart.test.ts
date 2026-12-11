@@ -1,7 +1,7 @@
 // Rodar (dentro de frontend): node --test src/features/start-ruas/inicioPeloStart.test.ts
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { inicioDaEntrada } from './inicioPeloStart.ts';
+import { inicioDaEntrada, startValeAgora } from './inicioPeloStart.ts';
 import type { AlocacaoOperador } from '../../services/sessionAllocationEngine';
 
 const START = '2026-12-10T10:00:00.000Z';
@@ -41,4 +41,13 @@ test('outra rua encerrada antes do start não atrapalha', () => {
 
 test('start no futuro conta de agora', () => {
   assert.equal(inicioDaEntrada('p1', 'Joao', [], '2026-12-10T11:00:00.000Z', AGORA).peloStart, false);
+});
+
+test('start pendurado de ontem não vale hoje (não puxa a noite)', () => {
+  process.env.TZ = 'America/Sao_Paulo';
+  const ontem = '2026-12-10T19:03:24.000Z'; // 10/12 16:03 em Brasília
+  const hoje = '2026-12-11T10:06:42.000Z';  // 11/12 07:06 em Brasília
+  assert.equal(startValeAgora(ontem, hoje), false);
+  assert.equal(inicioDaEntrada('p1', 'Maria', [], ontem, hoje).peloStart, false);
+  assert.equal(startValeAgora('2026-12-11T09:30:00.000Z', hoje), true);
 });
