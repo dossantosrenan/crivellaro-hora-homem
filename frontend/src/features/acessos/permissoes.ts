@@ -18,8 +18,8 @@ export const DESCRICAO_PERFIL: Record<string, string> = {
   Master: 'Acesso completo, inclusive usuários e correções.',
   Gerente: 'Vê todas as telas (BI, ruas finalizadas, cadastros…). Não mexe em usuários.',
   Auditoria: 'Vê todas as telas. Não mexe em usuários.',
-  Supervisor: 'Líder: Iniciar Processo, Em Execução, Ruas Finalizadas e Colaboradores (correções vão para o Master aprovar).',
-  Operador: 'Iniciar Processo, Em Execução, Ruas Finalizadas e Colaboradores (correções vão para o Master aprovar).',
+  Supervisor: 'Líder: Rua, Manual, Monte, Umidade, Colaboradores, Cadastros e Fotos (correções vão para o Master aprovar).',
+  Operador: 'Rua, Manual, Monte, Umidade, Colaboradores, Cadastros e Fotos (correções vão para o Master aprovar).',
 };
 
 export const ehPerfilCampo = (perfil: string) => PERFIS_CAMPO.includes(perfil);
@@ -29,7 +29,12 @@ export function podeVerAba(perfil: string, aba: PortalTab): boolean {
   if (aba === 'fotos_videos') return true;
   // Colaboradores (pessoas por galpão e transferência entre galpões): todos os perfis — o apontador transfere.
   if (aba === 'colaboradores') return true;
-  if (ehPerfilCampo(perfil)) return aba === 'processo' || aba === 'em_execucao' || aba === 'ruas_finalizadas';
+  // Apontadores (Operador/Líder), pedido do Renan 11/12/2026: as mesmas abas por assunto do Master
+  // (Rua, Manual, Monte, Umidade — cada uma com Livres / Em execução / Finalizados), Colaboradores e
+  // Cadastros (só os cadastros rápidos). Correção de dado já lançado continua virando pedido ao Master.
+  if (ehPerfilCampo(perfil)) {
+    return aba === 'rua' || aba === 'manual' || aba === 'monte' || aba === 'umidade' || aba === 'cadastros';
+  }
   // Gestão & Vínculos, Apontamento Pátio e Máquinas e Equipamentos saíram do menu (pedido do Renan, dez/2026): o app é de
   // produtividade por processo. Os dados continuam no banco; colaboradores ficam em Cadastros Mestres.
   // Finalizar Processos também saiu: o Master encerra o processo esquecido no próprio Centro de Operação
@@ -46,4 +51,4 @@ export function podeVerAba(perfil: string, aba: PortalTab): boolean {
 }
 
 /** Aba que abre ao entrar. */
-export const abaInicial = (perfil: string): PortalTab => (ehPerfilCampo(perfil) ? 'processo' : 'inicio');
+export const abaInicial = (perfil: string): PortalTab => (ehPerfilCampo(perfil) ? 'rua' : 'inicio');

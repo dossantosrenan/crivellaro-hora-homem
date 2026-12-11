@@ -124,7 +124,7 @@ export const PaginaColaboradores: React.FC<{ galpaoAtivo: string }> = ({ galpaoA
               <h2 className="text-base font-black">{galpao} — {pessoas.length} pessoa{pessoas.length === 1 ? '' : 's'} hoje</h2>
               <div className="flex flex-wrap gap-2">
               <button type="button" onClick={() => setMontando(true)}
-                className="botao-principal">
+                className="botao-principal !px-5 !py-3 !text-base">
                 <Truck className="h-4 w-4" /> Montar equipe nas ruas
               </button>
               <button type="button" onClick={() => setColocando(c => !c)}

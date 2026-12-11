@@ -105,7 +105,11 @@ export function App() {
                 onImportSuccess={() => setActiveTab('dashboard')}
               />
             )}
-            {aba === 'cadastros' && (
+            {aba === 'cadastros' && ehPerfilCampo(session.perfil) && (
+              // Apontador: só os cadastros rápidos (colaborador, cliente e material novos).
+              <CadastrosRapidos perfil={session.perfil} />
+            )}
+            {aba === 'cadastros' && !ehPerfilCampo(session.perfil) && (
               <div className="space-y-6">
                 {/* Cadastros rápidos (clientes, colaboradores e materiais novos) — antes ficavam no Iniciar Processo. */}
                 {session.perfil === 'Master' && <CadastrosRapidos perfil={session.perfil} />}

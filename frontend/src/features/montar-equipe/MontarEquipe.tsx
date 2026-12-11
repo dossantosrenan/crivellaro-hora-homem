@@ -180,7 +180,7 @@ export const MontarEquipe: React.FC<{ galpoes: string[]; galpaoInicial: string; 
           <div className="flex flex-wrap gap-2">
             {galpoes.map(g => (
               <button key={g} type="button" onClick={() => { setGalpao(g); setRuaSel(null); }}
-                className={`rounded-xl border px-4 py-2 text-sm font-black ${g === galpao ? 'border-emerald-400 bg-emerald-500/25' : 'border-slate-700 bg-slate-900 hover:border-emerald-500/60'}`}>
+                className={`rounded-xl border px-5 py-3 text-base font-black ${g === galpao ? 'border-emerald-400 bg-emerald-500/25' : 'border-slate-700 bg-slate-900 hover:border-emerald-500/60'}`}>
                 {g}
               </button>
             ))}
@@ -200,7 +200,7 @@ export const MontarEquipe: React.FC<{ galpoes: string[]; galpaoInicial: string; 
                 const sub = r.outroGalpao ? `em uso no ${r.outroGalpao}` : r.numero ? `nº ${r.numero}` : r.startEm ? `Start ${horaCurta(r.startEm)}` : 'Livre';
                 return (
                   <button key={r.chave} type="button" disabled={!!r.outroGalpao} onClick={() => setRuaSel(r.chave)}
-                    className={`rounded-xl border px-3 py-2 text-left disabled:opacity-40 ${on ? 'border-[#22c55e] bg-[#22c55e]/25' : r.processoId || r.startId ? 'border-emerald-700 bg-slate-900 hover:border-[#22c55e]' : 'border-slate-700 bg-slate-900/60 hover:border-[#22c55e]'}`}>
+                    className={`rounded-xl border px-3 py-3 text-left disabled:opacity-40 ${on ? 'border-[#22c55e] bg-[#22c55e]/25' : r.processoId || r.startId ? 'border-emerald-700 bg-slate-900 hover:border-[#22c55e]' : 'border-slate-700 bg-slate-900/60 hover:border-[#22c55e]'}`}>
                     <span className="block text-base font-black">{r.rua}</span>
                     <span className={`block text-[13px] ${r.processoId ? 'text-emerald-300' : r.startId ? 'text-sky-300' : 'text-slate-400'}`}>{sub}</span>
                     {qtd > 0 && (
@@ -231,7 +231,7 @@ export const MontarEquipe: React.FC<{ galpoes: string[]; galpaoInicial: string; 
               ) : equipeAlvo.map(n => (
                 <button key={n} type="button" disabled={!alvo.startId} onClick={() => void tocar(semFuncao(n))}
                   title={alvo.startId ? 'Tirar desta rua' : 'Para parar ou tirar, use o Centro de Operação'}
-                  className="inline-flex items-center gap-1 rounded-full border border-emerald-400 bg-emerald-500/25 px-3 py-1.5 text-[13px] font-bold disabled:cursor-default">
+                  className="inline-flex items-center gap-1 rounded-full border border-emerald-400 bg-emerald-500/25 px-4 py-2.5 text-[15px] font-bold disabled:cursor-default">
                   <Check className="h-3.5 w-3.5 text-emerald-300" /> {n} {alvo.startId && <X className="h-3.5 w-3.5 text-slate-300" />}
                 </button>
               ))}
@@ -257,7 +257,7 @@ export const MontarEquipe: React.FC<{ galpoes: string[]; galpaoInicial: string; 
                 const outra = ruas.find(r => r.chave === ondeEsta.get(chaveColaborador(n)));
                 return (
                   <button key={n} type="button" disabled={iniciando} onClick={() => void tocar(n)}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-slate-700 bg-slate-950 px-3 py-1.5 text-[13px] font-bold text-slate-100 hover:border-emerald-400 hover:bg-emerald-500/10">
+                    className="inline-flex items-center gap-1.5 rounded-full border border-slate-700 bg-slate-950 px-4 py-2.5 text-[15px] font-bold text-slate-100 hover:border-emerald-400 hover:bg-emerald-500/10">
                     {n}
                     {outra && <span className="inline-flex items-center gap-0.5 text-[13px] font-semibold text-amber-300"><Truck className="h-3 w-3" /> {outra.rua}</span>}
                   </button>

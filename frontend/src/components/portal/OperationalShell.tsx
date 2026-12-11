@@ -129,7 +129,7 @@ export const OperationalShell: React.FC<OperationalShellProps> = ({
           </div>
         </header>
         {/* Abas do campo: lançar, em execução, finalizadas (correção vira pedido ao Master), Colaboradores e Fotos e Vídeos. */}
-        <nav className="grid grid-cols-3 gap-1 bg-[#06261C] px-2 py-1.5 shadow sm:grid-cols-5">
+        <nav className="flex gap-1.5 overflow-x-auto bg-[#06261C] px-2 py-2 shadow">
           {abasDoPerfil.map((item) => {
             const Icon = item.icon;
             const ativa = activeTab === item.id;
@@ -138,8 +138,8 @@ export const OperationalShell: React.FC<OperationalShellProps> = ({
                 key={item.id}
                 type="button"
                 onClick={() => onSelectTab(item.id)}
-                className={`flex items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-xs font-black ${
-                  ativa ? 'bg-[#10B981] text-white' : 'text-emerald-100 hover:bg-white/10'
+                className={`flex shrink-0 items-center justify-center gap-1.5 rounded-xl px-3.5 py-2.5 text-sm font-black ${
+                  ativa ? 'bg-[#22c55e] text-slate-950' : 'border border-emerald-500/30 text-emerald-100 hover:bg-white/10'
                 }`}
               >
                 <Icon className="h-4 w-4" /> {item.id === 'processo' ? 'Iniciar Processo' : item.label}
