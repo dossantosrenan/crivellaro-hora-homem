@@ -21,6 +21,7 @@ import {
   Mountain,
   Droplets,
   Images,
+  Users,
 } from 'lucide-react';
 import { Logo02 } from './Logo02';
 import { useGalpoesAreas } from '../../hooks/useGalpoesAreas';
@@ -34,6 +35,7 @@ export type PortalTab =
   | 'manual'
   | 'monte'
   | 'umidade'
+  | 'colaboradores'
   | 'em_execucao'
   | 'patio'
   | 'ruas_finalizadas'
@@ -66,6 +68,7 @@ const MENU_ITEMS: { id: PortalTab; label: string; desc: string; icon: React.FC<{
   { id: 'manual', label: 'Manual', desc: 'Manual livre, em execução e finalizado', icon: ClipboardEdit },
   { id: 'monte', label: 'Monte', desc: 'Monte livre, em execução e finalizado', icon: Mountain },
   { id: 'umidade', label: 'Umidade', desc: 'Umidade livre, em execução e finalizada', icon: Droplets },
+  { id: 'colaboradores', label: 'Colaboradores', desc: 'Quantas pessoas há hoje em cada galpão e transferência entre galpões', icon: Users },
   { id: 'em_execucao', label: 'Em Execução', desc: 'O que está rodando agora, nos 4 processos', icon: Activity },
   { id: 'patio', label: 'Apontamento Pátio', desc: 'Lançamento e controle em tempo real', icon: ClipboardList },
   { id: 'ruas_finalizadas', label: 'Ruas Finalizadas', desc: 'O que já terminou, nos 4 processos', icon: CheckCircle2 },
@@ -125,8 +128,8 @@ export const OperationalShell: React.FC<OperationalShellProps> = ({
             </button>
           </div>
         </header>
-        {/* Abas do campo: lançar, em execução, finalizadas (correção vira pedido ao Master) e Fotos e Vídeos. */}
-        <nav className="grid grid-cols-4 gap-1 bg-[#06261C] px-2 py-1.5 shadow">
+        {/* Abas do campo: lançar, em execução, finalizadas (correção vira pedido ao Master), Colaboradores e Fotos e Vídeos. */}
+        <nav className="grid grid-cols-3 gap-1 bg-[#06261C] px-2 py-1.5 shadow sm:grid-cols-5">
           {abasDoPerfil.map((item) => {
             const Icon = item.icon;
             const ativa = activeTab === item.id;

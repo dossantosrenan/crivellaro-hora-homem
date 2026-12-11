@@ -28,6 +28,7 @@ import { FUNCAO_PADRAO, FUNCOES_OPERACIONAIS, GALPOES } from '../funcoes/funcoes
 import { FuncaoSelect } from '../funcoes/FuncaoSelect';
 import { LISTA_COLABORADORES_ID, useColaboradoresCadastrados } from '../colaboradores/ColaboradoresSugestoes';
 import { nomeDoCadastro } from '../colaboradores/identidadeColaborador';
+import { SugestoesDoGalpao } from '../colaboradores-galpao/SugestoesDoGalpao';
 import { RUAS_PRODUCAO } from '../ruas/ruas';
 import {
   ColaboradorManual, FotoManual, mesclarRascunhos, montarLancamento, RascunhoManual, rascunhoTemConteudo, rascunhoVazio,
@@ -444,6 +445,19 @@ const EditorManual: React.FC<{
     ]);
   };
 
+  /** Vários de uma vez (chips do galpão): entram com a mesma entrada do último da lista (ou do start). */
+  const adicionarVarios = (nomes: string[]) => {
+    const vazios = r.colaboradores.filter(c => !c.nome.trim());
+    const preenchidos = r.colaboradores.filter(c => c.nome.trim());
+    const ultimo = preenchidos[preenchidos.length - 1];
+    const inicio = ultimo?.inicio || r.startEm || vazios[0]?.inicio || '';
+    const dia = ultimo?.dataInicio;
+    set('colaboradores', [
+      ...preenchidos,
+      ...nomes.map(nome => ({ id: novoId(), nome, funcao: FUNCAO_PADRAO, inicio, fim: '', paradas: [], ...(dia ? { dataInicio: dia } : {}) })),
+    ]);
+  };
+
   const continuarOutroDia = (c: ColaboradorManual) => {
     onChange(continuarEmOutroDia(atual.current, c.id, hojeISO(), novoId));
     setAviso(`${c.nome || 'Colaborador'}: nova linha para ${diaBR(hojeISO())}. Informe a hora de entrada de hoje (saída vazia = ainda trabalhando).`);
@@ -635,6 +649,11 @@ const EditorManual: React.FC<{
                 Nenhum colaborador ainda. Clique em "Adicionar colaborador".
               </p>
             )}
+            {/* Vários de uma vez: quem está hoje no galpão (toque para marcar). */}
+            <div className="mb-3">
+              <SugestoesDoGalpao galpao={r.galpao} jaNaEquipe={r.colaboradores.map(c => c.nome).filter(Boolean)}
+                onAdicionar={adicionarVarios} />
+            </div>
             <div className="space-y-3">
               {r.colaboradores.map((c, idx) => {
                 const calc = previa.porColaborador.find(p => p.id === c.id);

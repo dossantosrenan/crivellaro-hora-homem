@@ -321,3 +321,26 @@ model RuaStart {
   @@index([status, rua])
   @@index([processoId])
 }
+
+/// Presença do colaborador num galpão SEM processo apontado (dez/2026). Usada na aba
+/// "Colaboradores": quem é transferido para outro galpão (ex.: G2 → G3) continua com a
+/// hora rodando lá. Uma entrada nova (processo, Monte/Umidade ou outra presença) fecha
+/// esta implicitamente no cálculo das horas.
+model PresencaGalpao {
+  id            String    @id @default(cuid())
+  colaborador   String
+  galpao        String
+  inicio        DateTime
+  fim           DateTime?
+  /// "Transferido do G2", "Entrada no galpão"...
+  origem        String    @default("")
+  /// Motivo da parada (Almoço, Fim de expediente, Transferido para G3...).
+  motivoFim     String?
+  criadoPor     String    @default("SISTEMA")
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([inicio])
+  @@index([fim])
+  @@index([colaborador])
+}
