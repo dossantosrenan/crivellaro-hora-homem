@@ -55,7 +55,8 @@ const execucaoSchema = z.object({
   fim: iso.nullable().optional(),
   almocoMin: z.number().int().min(0).max(24 * 60).default(0),
   operadores: z.array(z.string().max(200)).max(50).default([]),
-  galpao: z.enum(['G1', 'G2', 'G3', 'G4']).nullable().optional(),
+  // Qualquer galpão do cadastro (G1–G4, Doca, galpões novos).
+  galpao: z.string().trim().min(1).max(40).nullable().optional(),
   observacao: z.string().trim().max(500).nullable().optional(),
   // Vazio só enquanto a execução está em aberto (Start em lote: equipe e caçambas entram depois).
   processos: z.array(processoSchema).max(200),

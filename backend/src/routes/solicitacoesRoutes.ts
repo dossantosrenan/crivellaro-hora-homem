@@ -136,7 +136,7 @@ async function aplicarCorrecaoProcesso(alvoId: string, pedido: z.infer<typeof co
     if (p[k] !== undefined && p[k] !== null && p[k] !== '') campos[k] = p[k];
   }
   if (typeof p.peso_kg === 'number' && p.peso_kg > 0) campos.peso_kg = p.peso_kg;
-  if (typeof p.galpao === 'string' && /^G[1-4]$/.test(p.galpao)) campos.galpao = p.galpao;
+  if (typeof p.galpao === 'string' && p.galpao.trim().length > 0 && p.galpao.length <= 40) campos.galpao = p.galpao;
   if (Object.keys(campos).length > 1) {
     await passo('Dados do processo', () => executarCorrecao('patchProcesso', { params: { id: alvoId }, body: campos, autor }));
   }

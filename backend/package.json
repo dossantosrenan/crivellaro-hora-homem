@@ -7,7 +7,7 @@
     "dev": "tsx watch src/server.ts",
     "build": "prisma generate && tsc",
     "start": "node dist/server.js",
-    "test": "tsx --test src/domain/__tests__/sweepLineEngine.test.ts",
+    "test": "tsx --test src/domain/__tests__/sweepLineEngine.test.ts src/lib/__tests__/colaboradoresDia.test.ts",
     "prisma:generate": "prisma generate",
     "migrate:sqlite": "node prisma/migrate-sqlite.mjs",
     "prisma:push": "prisma db push",

@@ -25,6 +25,7 @@ import { MidiasEvidencia } from '../evidencias/MidiasEvidencia';
 import { normalizarNomeCliente } from '../clientes/clientes';
 import { recarregarClientes, useTodosClientes } from '../clientes/useClientesCadastrados';
 import { LISTA_COLABORADORES_ID } from '../colaboradores/ColaboradoresSugestoes';
+import { SugestoesDoGalpao } from '../colaboradores-galpao/SugestoesDoGalpao';
 import { FUNCAO_PADRAO, FUNCOES_OPERACIONAIS, GALPOES, funcaoDoNome, rotuloComFuncao } from '../funcoes/funcoesOperacionais';
 import { FuncaoSelect } from '../funcoes/FuncaoSelect';
 import { RUAS_PRODUCAO } from '../ruas/ruas';
@@ -447,6 +448,14 @@ export const MonteUmidade: React.FC<Props> = ({ tipo, usuario, perfil, galpaoPad
             ))}
           </div>
           <p className="mt-1 text-xs text-slate-500">Funções: {FUNCOES_OPERACIONAIS.join(', ')}. Se o nome não aparecer na lista, digite normalmente.</p>
+          {/* Vários de uma vez: quem está hoje no galpão (toque para marcar). */}
+          <div className="mt-2">
+            <SugestoesDoGalpao galpao={form.galpao || galpaoPadrao} jaNaEquipe={form.equipe.map(p => p.nome).filter(Boolean)}
+              onAdicionar={nomes => setForm(f => {
+                const preenchidos = f.equipe.filter(p => p.nome.trim());
+                return { ...f, equipe: [...preenchidos, ...nomes.map(nome => ({ ...pessoaVazia(), nome }))] };
+              })} />
+          </div>
         </div>
 
         {/* 2. Horário */}

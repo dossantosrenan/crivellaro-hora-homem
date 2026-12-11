@@ -38,6 +38,8 @@ import { ExcluirProcessoButton } from '../excluir-processo/ExcluirProcessoButton
 import { EVIDENCE_CATEGORIES, EvidenceCategory, LiveCameraModal } from './LiveCameraModal';
 import { MidiasEvidencia } from '../evidencias/MidiasEvidencia';
 import { LISTA_COLABORADORES_ID } from '../colaboradores/ColaboradoresSugestoes';
+import { SugestoesDoGalpao } from '../colaboradores-galpao/SugestoesDoGalpao';
+import { atualizarColaboradoresHoje } from '../colaboradores-galpao/useColaboradoresHoje';
 
 interface RuaPhoto {
   id: string;
@@ -811,6 +813,19 @@ export const RuaOverviewDrawer: React.FC<RuaOverviewDrawerProps> = ({
               <span>+ Adicionar Colaborador</span>
             </button>
           </form>
+        )}
+
+        {/* Vários de uma vez: quem está hoje no galpão do processo (toque para marcar). */}
+        {processo && onAddOperator && !finalizado && (
+          <SugestoesDoGalpao
+            galpao={processo.galpao ?? galpao}
+            jaNaEquipe={emExecucao.map(a => a.operador_nome)}
+            onAdicionar={nomes => {
+              for (const n of nomes) onAddOperator(novaFuncao === 'Operador de Triagem' ? n : `${n} (${novaFuncao})`);
+              // A aba Colaboradores lê de novo depois que a rua sincronizar.
+              window.setTimeout(atualizarColaboradoresHoje, 2500);
+            }}
+          />
         )}
 
         {/* Processo finalizado: equipe inteira, com editar e excluir de cada colaborador. */}

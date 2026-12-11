@@ -18,8 +18,8 @@ export const DESCRICAO_PERFIL: Record<string, string> = {
   Master: 'Acesso completo, inclusive usuários e correções.',
   Gerente: 'Vê todas as telas (BI, ruas finalizadas, cadastros…). Não mexe em usuários.',
   Auditoria: 'Vê todas as telas. Não mexe em usuários.',
-  Supervisor: 'Líder: Iniciar Processo, Em Execução e Ruas Finalizadas (correções vão para o Master aprovar).',
-  Operador: 'Iniciar Processo, Em Execução e Ruas Finalizadas (correções vão para o Master aprovar).',
+  Supervisor: 'Líder: Iniciar Processo, Em Execução, Ruas Finalizadas e Colaboradores (correções vão para o Master aprovar).',
+  Operador: 'Iniciar Processo, Em Execução, Ruas Finalizadas e Colaboradores (correções vão para o Master aprovar).',
 };
 
 export const ehPerfilCampo = (perfil: string) => PERFIS_CAMPO.includes(perfil);
@@ -27,6 +27,8 @@ export const ehPerfilCampo = (perfil: string) => PERFIS_CAMPO.includes(perfil);
 export function podeVerAba(perfil: string, aba: PortalTab): boolean {
   // Fotos e Vídeos: todos os perfis (qualquer um pode ver e excluir — decisão do Renan).
   if (aba === 'fotos_videos') return true;
+  // Colaboradores (pessoas por galpão e transferência entre galpões): todos os perfis — o apontador transfere.
+  if (aba === 'colaboradores') return true;
   if (ehPerfilCampo(perfil)) return aba === 'processo' || aba === 'em_execucao' || aba === 'ruas_finalizadas';
   // Gestão & Vínculos, Apontamento Pátio e Máquinas e Equipamentos saíram do menu (pedido do Renan, dez/2026): o app é de
   // produtividade por processo. Os dados continuam no banco; colaboradores ficam em Cadastros Mestres.

@@ -28,6 +28,8 @@ import { api } from '../../api/client';
 import { MidiasEvidencia } from '../evidencias/MidiasEvidencia';
 import { normalizarNomeCliente } from '../clientes/clientes';
 import { LISTA_COLABORADORES_ID } from '../colaboradores/ColaboradoresSugestoes';
+import { SugestoesDoGalpao } from '../colaboradores-galpao/SugestoesDoGalpao';
+import { atualizarColaboradoresHoje } from '../colaboradores-galpao/useColaboradoresHoje';
 import { FUNCAO_PADRAO, funcaoDoNome, rotuloComFuncao } from '../funcoes/funcoesOperacionais';
 import { FuncaoSelect } from '../funcoes/FuncaoSelect';
 import { MATERIAIS_DESTAQUE } from '../../services/sessionAllocationEngine';
@@ -655,6 +657,16 @@ export const CentroExecucaoMU: React.FC<Props> = ({
             <UserPlus className="h-4 w-4" /> <span>+ Adicionar Colaborador</span>
           </button>
         </form>
+
+        {/* Vários de uma vez: quem está hoje no galpão (toque para marcar). */}
+        {!e.fim && (
+          <SugestoesDoGalpao galpao={e.galpao} jaNaEquipe={e.operadores} disabled={enviando}
+            onAdicionar={async nomes => {
+              const novos = nomes.map(n => rotuloComFuncao(n, pessoaFuncao));
+              const oQue = novos.length === 1 ? `Incluir ${novos[0]} na equipe` : `Incluir ${novos.length} pessoas na equipe: ${novos.join(', ')}`;
+              if (await enviar({ operadores: [...e.operadores, ...novos] }, oQue)) atualizarColaboradoresHoje();
+            }} />
+        )}
 
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
           {/* Equipe */}
