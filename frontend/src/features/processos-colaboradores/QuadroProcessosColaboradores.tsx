@@ -9,6 +9,7 @@
  * Indicadores, colaboradores e gráficos não somem: ficam em "Ver análises",
  * que usa exatamente o mesmo filtro (não tem filtro próprio).
  */
+import { limitarSnapshot } from '../../lib/jornada';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BarChart3, CalendarDays, ChevronDown, ChevronUp, ClipboardList, Hash, ListChecks, RefreshCw, SlidersHorizontal, Users, X } from 'lucide-react';
 import { api } from '../../api/client';
@@ -67,7 +68,7 @@ export const QuadroProcessosColaboradores: React.FC<{
   // Leitura periódica compartilhada com os outros quadros do BI.
   const ler = useCallback(async () => { try { aplicar(await lerOperacoes<Snapshot>()); } catch (e) { falhar(e); } }, []);
   // Depois de uma correção do Master: lê direto do banco, sem reaproveitar leitura antiga.
-  const recarregar = useCallback(async () => { try { aplicar(await api.get<Snapshot>('/operations')); } catch (e) { falhar(e); } }, []);
+  const recarregar = useCallback(async () => { try { aplicar(limitarSnapshot(await api.get<Snapshot>('/operations'))); } catch (e) { falhar(e); } }, []);
   useEffect(() => leituraPeriodica(ler, 30000), [ler]);
 
   const set = <K extends keyof Filtros>(k: K, v: Filtros[K]) => setF(x => ({ ...x, [k]: v }));

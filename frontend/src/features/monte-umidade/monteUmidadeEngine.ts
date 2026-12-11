@@ -7,6 +7,7 @@
  * - kg/HH = peso de todos os processos ÷ HH
  * - Resumo por dia: quantas execuções, processos e caçambas, peso, horas e HH.
  */
+import { minutosSemNoite } from '../../lib/jornada.ts';
 export type TipoMonteUmidade = 'MONTE' | 'UMIDADE';
 export type Condicao = 'MOLHADO' | 'SECO' | 'UMIDO';
 
@@ -88,9 +89,25 @@ export interface ExecucaoMU {
 /** Minutos líquidos (fim − início − almoço − paradas). null enquanto não tem fim. */
 export function minutosLiquidos(e: Pick<ExecucaoMU, 'inicio' | 'fim' | 'almocoMin'> & { paradas?: ParadaMU[] }): number | null {
   if (!e.fim) return null;
+  const ini = new Date(e.inicio).getTime();
   const fim = new Date(e.fim).getTime();
-  const min = (fim - new Date(e.inicio).getTime()) / 60_000 - (e.almocoMin || 0) - minutosParados(e, fim);
-  return Math.max(0, min);
+  if (!Number.isFinite(ini) || !Number.isFinite(fim) || fim <= ini) return 0;
+  // Trechos trabalhados = [início, fim] menos as paradas. Cada trecho que passou a
+  // noite sem parada conta só até o fim da jornada do dia em que começou (trava).
+  const paradas = (e.paradas ?? [])
+    .map(p => [new Date(p.inicio).getTime(), p.fim ? new Date(p.fim).getTime() : fim] as [number, number])
+    .filter(([a, b]) => Number.isFinite(a) && Number.isFinite(b) && b > a)
+    .sort((x, y) => x[0] - y[0]);
+  const trechos: [number, number][] = [];
+  let cursor = ini;
+  for (const [a, b] of paradas) {
+    if (b <= cursor) continue;
+    if (a >= fim) break;
+    if (a > cursor) trechos.push([cursor, Math.min(a, fim)]);
+    cursor = Math.max(cursor, b);
+  }
+  if (cursor < fim) trechos.push([cursor, fim]);
+  return Math.max(0, minutosSemNoite(trechos) - (e.almocoMin || 0));
 }
 
 export const qtdPessoas = (e: Pick<ExecucaoMU, 'operadores'>) => (e.operadores ?? []).filter(n => n && n.trim()).length;

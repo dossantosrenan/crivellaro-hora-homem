@@ -34,7 +34,7 @@ import { FUNCAO_PADRAO, funcaoDoNome, rotuloComFuncao } from '../funcoes/funcoes
 import { FuncaoSelect } from '../funcoes/FuncaoSelect';
 import { MATERIAIS_DESTAQUE } from '../../services/sessionAllocationEngine';
 import {
-  CONDICOES, Condicao, ExecucaoMU, MOTIVOS_PARADA_LOTE, ProcessoMU, diaLocal, horarioDoProcesso, horarioProprio, minutosParados, paradaAberta, horaHomem, kgPorHH, pesoExecucao, qtdCacambas, rotuloCondicao,
+  CONDICOES, Condicao, ExecucaoMU, MOTIVOS_PARADA_LOTE, ProcessoMU, diaLocal, horarioDoProcesso, horarioProprio, minutosLiquidos, minutosParados, paradaAberta, horaHomem, kgPorHH, pesoExecucao, qtdCacambas, rotuloCondicao,
 } from './monteUmidadeEngine';
 import { normalizarMaterial } from './useMateriais';
 
@@ -189,7 +189,8 @@ export const CentroExecucaoMU: React.FC<Props> = ({
   }, [onFechar, editandoPessoa, editandoProc, novaPessoa]);
 
   const fimMs = e.fim ? new Date(e.fim).getTime() : agora;
-  const execucaoMin = Math.max(0, (fimMs - new Date(e.inicio).getTime()) / 60_000 - (e.fim ? e.almocoMin || 0 : 0) - minutosParados(e, fimMs));
+  // Mesma conta do resumo (com a trava da noite): aberta mede até agora, sem almoço ainda.
+  const execucaoMin = minutosLiquidos({ ...e, fim: new Date(fimMs).toISOString(), almocoMin: e.fim ? e.almocoMin || 0 : 0 }) ?? 0;
   const parada = paradaAberta(e);
   const [escolhendoParada, setEscolhendoParada] = useState(false);
   const hh = horaHomem(e);

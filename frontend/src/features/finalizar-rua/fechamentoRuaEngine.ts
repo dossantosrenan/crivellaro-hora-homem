@@ -6,6 +6,7 @@
  * Por ser puro, é testável: node --test src/features/finalizar-rua/
  */
 import type { AlocacaoOperador, ProcessoCacamba } from '../../services/sessionAllocationEngine';
+import { fimEfetivo } from '../../lib/jornada.ts';
 
 export const LIMITES_FECHAMENTO = {
   /** Sessão aberta há mais que isso = provável "esqueceu de parar a hora". */
@@ -67,7 +68,8 @@ const ms = (iso: string | null | undefined) => (iso ? new Date(iso).getTime() : 
 /** Minutos líquidos de uma sessão (desconta almoço). Sessão aberta fecha em `agoraMs`. */
 export function minutosLiquidosSessao(a: AlocacaoOperador, agoraMs: number): number {
   const ini = ms(a.data_hora_inicio);
-  const fim = a.data_hora_fim ? ms(a.data_hora_fim) : agoraMs;
+  // Hora não atravessa a noite: esquecida aberta conta só até o fim da jornada do dia.
+  const fim = fimEfetivo(ini, a.data_hora_fim ? ms(a.data_hora_fim) : agoraMs);
   if (!Number.isFinite(ini) || !Number.isFinite(fim) || fim <= ini) return 0;
   return Math.max(0, (fim - ini) / 60000 - (a.desconto_almoco_min || 0));
 }
@@ -79,7 +81,7 @@ export function minutosLiquidosSessao(a: AlocacaoOperador, agoraMs: number): num
  */
 function minutosPessoa(sessoes: AlocacaoOperador[], agoraMs: number): number {
   const faixas = sessoes
-    .map(s => [ms(s.data_hora_inicio), s.data_hora_fim ? ms(s.data_hora_fim) : agoraMs] as [number, number])
+    .map(s => [ms(s.data_hora_inicio), fimEfetivo(ms(s.data_hora_inicio), s.data_hora_fim ? ms(s.data_hora_fim) : agoraMs)] as [number, number])
     .filter(([a, b]) => Number.isFinite(a) && Number.isFinite(b) && b > a)
     .sort((x, y) => x[0] - y[0]);
   let total = 0;
@@ -102,7 +104,7 @@ function minutosPessoa(sessoes: AlocacaoOperador[], agoraMs: number): number {
  */
 export function minutosComEquipe(sessoes: AlocacaoOperador[], agoraMs: number): number | null {
   const faixas = sessoes
-    .map(s => [ms(s.data_hora_inicio), s.data_hora_fim ? ms(s.data_hora_fim) : agoraMs] as [number, number])
+    .map(s => [ms(s.data_hora_inicio), fimEfetivo(ms(s.data_hora_inicio), s.data_hora_fim ? ms(s.data_hora_fim) : agoraMs)] as [number, number])
     .filter(([a, b]) => Number.isFinite(a) && Number.isFinite(b) && b > a)
     .sort((x, y) => x[0] - y[0]);
   if (faixas.length === 0) return null;

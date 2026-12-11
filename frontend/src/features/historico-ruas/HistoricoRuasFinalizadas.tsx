@@ -8,6 +8,7 @@
  * equipe, entradas e saídas por dia) e, para o Master, o editor de correção.
  * O Master também vê processos ainda abertos e pode excluir em lote.
  */
+import { limitarSnapshot } from '../../lib/jornada';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { CheckCircle2, ChevronDown, ChevronUp, Clock, Download, Gauge, Loader2, MapPin, Pencil, RefreshCw, Scale, Search, Timer, Trash2 } from 'lucide-react';
 import { api } from '../../api/client';
@@ -88,7 +89,7 @@ export const HistoricoRuasFinalizadas: React.FC<{
   const carregar = useCallback(async () => {
     setCarregando(true);
     try {
-      setDados(await api.get<Snapshot>('/operations'));
+      setDados(limitarSnapshot(await api.get<Snapshot>('/operations')));
       setErro(null);
     } catch (e) {
       setErro(e instanceof Error ? e.message : 'Falha ao ler o banco central.');

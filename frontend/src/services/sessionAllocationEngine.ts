@@ -1,3 +1,4 @@
+import { fimEfetivo } from '../lib/jornada.ts';
 export const CLIENTES_OFICIAIS: string[] = [
   'AMAZON GRU5',
   'AMAZON GRU8',
@@ -114,7 +115,7 @@ export function formatMinutesToHHMM(totalMinutes: number): string {
 
 export function calcSessionNetMinutes(aloc: AlocacaoOperador, nowIso?: string): number {
   const start = new Date(aloc.data_hora_inicio).getTime();
-  const end = new Date(aloc.data_hora_fim ?? nowIso ?? new Date().toISOString()).getTime();
+  const end = fimEfetivo(start, new Date(aloc.data_hora_fim ?? nowIso ?? new Date().toISOString()).getTime());
   if (Number.isNaN(start) || Number.isNaN(end) || end <= start) return 0;
   const grossMin = (end - start) / 60000;
   return Math.max(0, grossMin - (aloc.desconto_almoco_min || 0));
